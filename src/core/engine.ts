@@ -1,0 +1,285 @@
+// Event-driven readiness engine. Pure functions over JSON state: no Linq, no network, no clock.
+//
+// Delivery model (matches the at-least-once alarm design in CLAUDE.md):
+//   * handleEvent applies each eventId's state change exactly once.
+//   * A repeated eventId never mutates state; it returns only the replies not yet confirmed
+//     sent (markSent), with the SAME idempotency keys, so a retry after a failed send can
+//     resend safely without re-applying the gift mutation.
+import { parseCommand, type Command } from "./commands";
+import { mergeIntoGift, newGift, sameProduct } from "./gifts";
+import { parseExtraction } from "./extraction";
+import { computeReadiness, inventoryKey } from "./readiness";
+import {
+  giftAdded,
+  giftCorrected,
+  helpText,
+  listText,
+  shopText,
+  tonightText,
+  welcome,
+} from "./render";
+import { normalizeItemName, tokenize } from "./text";
+import type { Gift, HandleResult, HouseholdState, InboundEvent, Outbound, PrepJob } from "./types";
+
+export const MAX_EVENTS = 500;
+const MAX_EVENT_ID = 200;
+
+export interface EngineOptions {
+  /** Public privacy page URL for the START message. Omitted until one exists. */
+  privacyUrl?: string | null;
+}
+
+export function emptyState(): HouseholdState {
+  return {
+    version: 1,
+    nextGiftNumber: 1,
+    gifts: [],
+    inventory: {},
+    ownedTools: [],
+    pending: null,
+    optedOut: false,
+    events: [],
+  };
+}
+
+export function markSent(state: HouseholdState, eventId: string, key: string): HouseholdState {
+  const next = structuredClone(state);
+  const rec = next.events.find((e) => e.eventId === eventId);
+  if (rec && rec.outbound.some((o) => o.idempotencyKey === key) && !rec.sentKeys.includes(key)) {
+    rec.sentKeys.push(key);
+  }
+  return next;
+}
+
+export function handleEvent(state: HouseholdState, event: InboundEvent, opts: EngineOptions = {}): HandleResult {
+  const id = event.eventId;
+  if (typeof id !== "string" || id.length === 0 || id.length > MAX_EVENT_ID) {
+    throw new TypeError("eventId must be a non-empty string of at most 200 characters");
+  }
+
+  const seen = state.events.find((e) => e.eventId === id);
+  if (seen) {
+    return { state, duplicate: true, replies: seen.outbound.filter((o) => !seen.sentKeys.includes(o.idempotencyKey)) };
+  }
+
+  const s = structuredClone(state);
+  const texts = event.kind === "text" ? onText(s, id, event.text, opts) : onPhoto(s, id, event.extraction);
+
+  const outbound: Outbound[] = texts.map((text, i) => ({ idempotencyKey: `bni:${id}:${i + 1}`, text }));
+  s.events.push({ eventId: id, outbound, sentKeys: [] });
+  if (s.events.length > MAX_EVENTS) s.events.splice(0, s.events.length - MAX_EVENTS);
+  return { state: s, duplicate: false, replies: outbound };
+}
+
+// ---------------------------------------------------------------------------------------
+
+function onText(s: HouseholdState, _eventId: string, text: unknown, opts: EngineOptions): string[] {
+  const cmd = parseCommand(typeof text === "string" ? text : "");
+
+  // STOP wins over everything and is always acknowledged (the one permitted reply while opted out).
+  if (cmd.type === "stop") {
+    s.optedOut = true;
+    s.pending = null;
+    return ["You're unsubscribed and I won't message you again. Text START any time to resume."];
+  }
+  if (cmd.type === "start") {
+    s.optedOut = false;
+    return welcome(opts.privacyUrl ?? null);
+  }
+  if (cmd.type === "delete") {
+    wipe(s);
+    return s.optedOut ? [] : ["Done. I've erased your gifts, lists, owned supplies and open questions. Text START any time to begin again."];
+  }
+  if (s.optedOut) return [];
+
+  switch (cmd.type) {
+    case "help":
+      return helpText();
+    case "list":
+      return listText(s);
+    case "shop":
+      return shopText(s);
+    case "tonight":
+      return tonightText(s);
+    case "board":
+      return ["The Christmas Eve Board isn't available yet. LIST, SHOP and TONIGHT work now."];
+    case "check":
+      return ["CHECK isn't available yet. Text LIST to see what I know so far."];
+    case "have":
+      return onHave(s, cmd);
+    case "have_tool":
+      return onHaveTool(s, cmd.item);
+    case "done":
+      return onDone(s, cmd.ref);
+    case "remove":
+      return onRemove(s, cmd.ref);
+    default: {
+      const open = s.pending ? ` Still open: ${s.pending.question}` : "";
+      return [`I didn't catch that. Send a photo of a gift's box, or text HELP for commands.${open}`];
+    }
+  }
+}
+
+/** DELETE: erase gift data, inventory, pending work. Keep only the opt-out flag and dedup ids. */
+function wipe(s: HouseholdState): void {
+  s.gifts = [];
+  s.inventory = {};
+  s.ownedTools = [];
+  s.pending = null;
+  s.nextGiftNumber = 1;
+  // Dedup markers survive so a redelivered old event cannot resurrect deleted data,
+  // but their stored reply text (which can name gifts) is erased.
+  for (const e of s.events) {
+    e.outbound = [];
+    e.sentKeys = [];
+  }
+}
+
+function onPhoto(s: HouseholdState, eventId: string, raw: unknown): string[] {
+  if (s.optedOut) return [];
+  const parsed = parseExtraction(raw);
+  if (!parsed.ok) {
+    return ["I couldn't read that photo reliably. Could you send another one, closer and well lit?"];
+  }
+  const x = parsed.value;
+
+  const pending = s.pending ? s.gifts.find((g) => g.id === s.pending!.giftId) : undefined;
+  if (s.pending && !pending) s.pending = null;
+
+  // A follow-up photo corrects the gift we asked about, unless it clearly shows a different product.
+  if (pending && !(x.identified && pending.identified && !sameProduct(pending, x))) {
+    const merged = mergeIntoGift(pending, x);
+    s.gifts = s.gifts.map((g) => (g.id === merged.id ? merged : g));
+    s.pending = merged.question ? { giftId: merged.id, question: merged.question } : null;
+    return giftCorrected(merged);
+  }
+
+  const number = s.nextGiftNumber++;
+  const gift = newGift(number, eventId, x);
+  // A different event with the same product is an intentional extra gift (not a redelivery,
+  // which is caught by eventId); say so and let the user undo it.
+  const twin = s.gifts.find((g) => sameProduct(g, x));
+  s.gifts.push(gift);
+  if (gift.question) s.pending = { giftId: gift.id, question: gift.question };
+  return giftAdded(gift, twin ? twin.number : null);
+}
+
+// ---------------------------------------------------------------------------------------
+
+function onHave(s: HouseholdState, c: Extract<Command, { type: "have" }>): string[] {
+  const key = inventoryKey(s, c.item);
+  const before = s.inventory[key] ?? 0;
+  const after = c.mode === "add" ? before + c.qty : c.qty;
+  if (after > 100000) return ["That's more than I can track. Try a smaller number."];
+  if (after === 0) delete s.inventory[key];
+  else s.inventory[key] = after;
+
+  const line = computeReadiness(s).shopping.find((l) => l.name === key);
+  const effect = !line
+    ? "None of your current gifts needs that."
+    : line.needed === 0
+      ? "I don't know yet how many your gifts need."
+      : line.toBuy === 0
+        ? `That covers the ${line.needed} your gifts need.`
+        : `Your gifts need ${line.needed}, so you still need to buy ${line.toBuy}.`;
+  return [`Got it: you have ${after} ${key}. ${effect}`];
+}
+
+function onHaveTool(s: HouseholdState, raw: string): string[] {
+  const name = normalizeItemName(raw);
+  if (!name) return ["Which tool do you have?"];
+  const required = s.gifts.some((g) => g.requirements.some((r) => r.kind === "tool" && r.name === name));
+  if (!s.ownedTools.includes(name)) s.ownedTools.push(name);
+  return [`Noted: you have a ${name}.${required ? "" : " None of your current gifts needs it yet."}`];
+}
+
+// ---------------------------------------------------------------------------------------
+
+const STOP_TOKENS = new Set(["the", "a", "an", "my", "it", "with", "gift", "to", "of", "and", "for", "on", "up"]);
+const JOB_SYNONYMS: Record<string, PrepJob> = {
+  charge: "charge", charging: "charge", charged: "charge", charges: "charge",
+  assemble: "assemble", assembly: "assemble", assembled: "assemble", assembling: "assemble", build: "assemble", built: "assemble", building: "assemble",
+  setup: "setup", app: "setup", account: "setup", install: "setup", installed: "setup",
+};
+const singular = (w: string) => (w.length > 3 && w.endsWith("s") && !w.endsWith("ss") ? w.slice(0, -1) : w);
+
+function refTokens(ref: string): string[] {
+  return tokenize(ref).filter((t) => !STOP_TOKENS.has(t)).map((t) => JOB_SYNONYMS[t] ?? singular(t));
+}
+function giftTokens(g: Gift): Set<string> {
+  return new Set([...tokenize(g.name), ...(g.identifier ? tokenize(g.identifier) : [])].map(singular));
+}
+
+type DoneCandidate =
+  | { type: "job"; gift: Gift; job: PrepJob; done: boolean; tokens: Set<string> }
+  | { type: "tool"; name: string; giftNumbers: number[]; tokens: Set<string> };
+
+function onDone(s: HouseholdState, ref: string): string[] {
+  const want = refTokens(ref);
+  if (want.length === 0) return ["Done with what? Text TONIGHT to see your open jobs."];
+
+  const cands: DoneCandidate[] = [];
+  for (const g of s.gifts) {
+    for (const r of g.requirements) {
+      if (r.kind === "prep" && r.included === "yes") {
+        cands.push({
+          type: "job", gift: g, job: r.name as PrepJob, done: r.done,
+          tokens: new Set([...giftTokens(g), r.name, String(g.number)]),
+        });
+      }
+    }
+  }
+  const tools = new Map<string, number[]>();
+  for (const g of s.gifts) {
+    for (const r of g.requirements) {
+      if (r.kind === "tool" && !s.ownedTools.includes(r.name)) tools.set(r.name, [...(tools.get(r.name) ?? []), g.number]);
+    }
+  }
+  for (const [name, giftNumbers] of tools) {
+    cands.push({ type: "tool", name, giftNumbers, tokens: new Set([...tokenize(name).map(singular), ...giftNumbers.map(String)]) });
+  }
+
+  const matches = cands.filter((c) => want.every((t) => c.tokens.has(t)));
+  const open = matches.filter((c) => c.type === "tool" || !c.done);
+  if (open.length === 0) {
+    return matches.length > 0
+      ? ["That one is already marked done."]
+      : ["I couldn't find an open job matching that. Text TONIGHT to see what's left."];
+  }
+  if (open.length > 1) {
+    const opts = open.slice(0, 4).map((c) =>
+      c.type === "job" ? `Gift ${c.gift.number} ${c.gift.name}: ${c.job}` : `tool: ${c.name}`,
+    );
+    return [`Which one? ${opts.join("; ")}. Reply DONE with the gift number and task, like "DONE 2 charge".`];
+  }
+
+  const c = open[0]!;
+  if (c.type === "tool") {
+    s.ownedTools.push(c.name);
+    return [`Marked: you now have a ${c.name}.`];
+  }
+  const gift = s.gifts.find((g) => g.id === c.gift.id)!;
+  const req = gift.requirements.find((r) => r.kind === "prep" && r.name === c.job)!;
+  req.done = true;
+  return [`Done: gift ${gift.number} ${gift.name}, ${c.job === "setup" ? "app/account setup" : c.job}.`];
+}
+
+function onRemove(s: HouseholdState, ref: string): string[] {
+  const num = ref.match(/^(?:gift\s*)?#?(\d{1,6})$/);
+  let matches: Gift[];
+  if (num) {
+    matches = s.gifts.filter((g) => g.number === Number(num[1]));
+  } else {
+    const want = tokenize(ref).filter((t) => !STOP_TOKENS.has(t)).map(singular);
+    matches = want.length ? s.gifts.filter((g) => want.every((t) => giftTokens(g).has(t))) : [];
+  }
+  if (matches.length === 0) return ["I couldn't find that gift. Text LIST to see gift numbers."];
+  if (matches.length > 1) {
+    return [`Which gift? ${matches.slice(0, 4).map((g) => `${g.number}. ${g.name}`).join("; ")}. Reply REMOVE with the number, like "REMOVE ${matches[0]!.number}".`];
+  }
+  const g = matches[0]!;
+  s.gifts = s.gifts.filter((x) => x.id !== g.id);
+  if (s.pending?.giftId === g.id) s.pending = null;
+  return [`Removed gift ${g.number}: ${g.name}. Owned supplies are unchanged.`];
+}
+

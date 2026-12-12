@@ -1,0 +1,227 @@
+import { normalizeBatteryType, normalizeItemName, normalizeName } from "./text";
+import type { Extraction, Gift, PrepJob, Requirement, Resolution, Source, Tri } from "./types";
+
+export const PREP_LABEL: Record<PrepJob, string> = {
+  charge: "charge it",
+  setup: "set up app/account",
+  assemble: "assemble it",
+};
+
+/** Higher wins when a follow-up disagrees with what is already recorded. */
+const SOURCE_RANK: Record<Source, number> = {
+  user: 5,
+  manufacturer: 4,
+  photo_text: 3,
+  estimate: 2,
+  unknown: 1,
+};
+export const rank = (s: Source): number => SOURCE_RANK[s];
+
+function resolveConsumable(
+  count: number | null,
+  included: Tri,
+  source: Source,
+  evidence: string,
+): Resolution {
+  // Unknown is not zero: an unknown inclusion, or an unknown count for something
+  // we must buy, can never be "confirmed".
+  if (included === "unknown" || (included === "no" && count === null)) return "unknown";
+  if (source === "unknown") return "unknown";
+  if (source === "estimate" || !evidence) return "estimated";
+  return "confirmed";
+}
+
+function defaultSource(declared: Source | undefined, evidence: string): Source {
+  return declared ?? (evidence ? "photo_text" : "estimate");
+}
+
+export interface Built {
+  requirements: Requirement[];
+  /** Prep jobs the extraction says are NOT needed, with the strength of that claim. */
+  negated: { key: string; source: Source }[];
+}
+
+export function buildRequirements(x: Extraction): Built {
+  const requirements: Requirement[] = [];
+
+  for (const b of x.batteries) {
+    const name = normalizeBatteryType(b.type);
+    const source = defaultSource(b.source, b.evidence);
+    requirements.push({
+      key: `battery:${name}`,
+      kind: "battery",
+      name,
+      count: b.count,
+      included: b.included,
+      source,
+      evidence: b.evidence,
+      resolution: resolveConsumable(b.count, b.included, source, b.evidence),
+      done: false,
+    });
+  }
+
+  for (const o of x.other_items) {
+    const name = normalizeItemName(o.name);
+    const source = defaultSource(o.source, o.evidence);
+    requirements.push({
+      key: `supply:${name}`,
+      kind: "supply",
+      name,
+      count: o.count,
+      included: o.included,
+      source,
+      evidence: o.evidence,
+      resolution: resolveConsumable(o.count, o.included, source, o.evidence),
+      done: false,
+    });
+  }
+
+  for (const t of x.tools) {
+    const name = normalizeItemName(t.name);
+    const source = defaultSource(t.source, t.evidence);
+    requirements.push({
+      key: `tool:${name}`,
+      kind: "tool",
+      name,
+      count: null,
+      included: "no",
+      source,
+      evidence: t.evidence,
+      resolution: source === "estimate" || source === "unknown" || !t.evidence ? "estimated" : "confirmed",
+      done: false,
+    });
+  }
+
+  const negated: Built["negated"] = [];
+  const prep: [PrepJob, Tri][] = [
+    ["charge", x.charge_needed],
+    ["setup", x.account_or_app_setup],
+    ["assemble", x.assembly],
+  ];
+  for (const [job, flag] of prep) {
+    const evidence = x.prep_evidence?.[job] ?? "";
+    const key = `prep:${job}`;
+    if (flag === "no") {
+      negated.push({ key, source: evidence ? "photo_text" : "estimate" });
+      continue;
+    }
+    const source: Source = flag === "unknown" ? "unknown" : evidence ? "photo_text" : "estimate";
+    requirements.push({
+      key,
+      kind: "prep",
+      name: job,
+      count: null,
+      included: flag, // yes = needed; unknown = unresolved
+      source,
+      evidence,
+      resolution: flag === "unknown" ? "unknown" : evidence ? "confirmed" : "estimated",
+      done: false,
+    });
+  }
+  return { requirements, negated };
+}
+
+/** Questions the core can always ask without the model. */
+export function deriveQuestion(g: Pick<Gift, "identified" | "name" | "requirements">): string | null {
+  if (!g.identified) {
+    return "I couldn't tell what this gift is. Can you send a clearer photo of the front of the box or its label?";
+  }
+  for (const r of g.requirements) {
+    if (r.kind !== "battery" && r.kind !== "supply") continue;
+    if (r.included === "unknown") {
+      return `Does the box say whether the ${r.name} ${r.kind === "battery" ? "batteries are" : "items are"} included with ${g.name}? A photo of the "included" or "requires" text helps.`;
+    }
+    if (r.included === "no" && r.count === null) {
+      return `How many ${r.name} ${r.kind === "battery" ? "batteries" : "items"} does ${g.name} need? A photo of the battery compartment or label helps.`;
+    }
+  }
+  // A qualified guess is still a question: nothing printed backs it up yet.
+  for (const r of g.requirements) {
+    if ((r.kind === "battery" || r.kind === "supply") && r.included === "no" && r.count !== null && r.resolution === "estimated") {
+      return `I'm guessing ${g.name} needs ${r.count} ${r.name}, but nothing I can read confirms it. A photo of the label or battery compartment would settle it.`;
+    }
+  }
+  return null;
+}
+
+export function newGift(number: number, eventId: string, x: Extraction): Gift {
+  const { requirements } = buildRequirements(x);
+  const gift: Gift = {
+    id: `gift-${number}`,
+    number,
+    name: x.product_name ?? "Unidentified gift",
+    identifier: x.model_or_identifier_if_visible,
+    identified: x.identified,
+    requirements,
+    estimatedPrepMinutes: x.estimated_prep_minutes,
+    question: null,
+    createdByEvent: eventId,
+  };
+  gift.question = x.question_for_user ?? deriveQuestion(gift);
+  return gift;
+}
+
+/**
+ * Merge a follow-up extraction into an existing gift. Requirements are matched by key and
+ * replaced (never added) when the new evidence is at least as strong, so nothing is double
+ * counted. Weaker or unknown follow-up data never erases stronger recorded data. `done`
+ * flags on prep jobs are preserved across replacement.
+ */
+export function mergeIntoGift(gift: Gift, x: Extraction): Gift {
+  const built = buildRequirements(x);
+  let reqs = gift.requirements.map((r) => ({ ...r }));
+
+  // A confirmed battery in the follow-up supersedes earlier guesses/unknowns for other types
+  // (e.g. a guessed AA replaced by a printed AAA) so the guess is not counted as well.
+  const newConfirmedBattery = built.requirements.some(
+    (r) => r.kind === "battery" && r.resolution === "confirmed",
+  );
+  if (newConfirmedBattery) {
+    const newKeys = new Set(built.requirements.map((r) => r.key));
+    reqs = reqs.filter(
+      (r) => !(r.kind === "battery" && r.resolution !== "confirmed" && !newKeys.has(r.key)),
+    );
+  }
+
+  for (const n of built.requirements) {
+    const i = reqs.findIndex((r) => r.key === n.key);
+    if (i === -1) {
+      reqs.push(n);
+      continue;
+    }
+    const old = reqs[i]!;
+    if (rank(n.source) >= rank(old.source)) {
+      // Don't let an equal-rank "unknown" overwrite a known value.
+      if (n.resolution === "unknown" && old.resolution !== "unknown" && rank(n.source) === rank(old.source)) {
+        continue;
+      }
+      reqs[i] = { ...n, done: old.done };
+    }
+  }
+
+  for (const neg of built.negated) {
+    const i = reqs.findIndex((r) => r.key === neg.key);
+    if (i !== -1 && rank(neg.source) >= rank(reqs[i]!.source)) reqs.splice(i, 1);
+  }
+
+  const next: Gift = {
+    ...gift,
+    requirements: reqs,
+    identified: gift.identified || x.identified,
+    name: !gift.identified && x.identified && x.product_name ? x.product_name : gift.name,
+    identifier: gift.identifier ?? x.model_or_identifier_if_visible,
+    estimatedPrepMinutes: x.estimated_prep_minutes ?? gift.estimatedPrepMinutes,
+    question: null,
+  };
+  next.question = x.question_for_user ?? deriveQuestion(next);
+  return next;
+}
+
+/** Same product? Used to tell a follow-up photo from a different gift, and to flag likely duplicates. */
+export function sameProduct(g: Gift, x: Extraction): boolean {
+  if (!g.identified || !x.identified || !x.product_name) return false;
+  if (g.identifier && x.model_or_identifier_if_visible) {
+    return normalizeName(g.identifier) === normalizeName(x.model_or_identifier_if_visible);
+  }
+  return normalizeName(g.name) === normalizeName(x.product_name);
+}

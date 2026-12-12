@@ -1,0 +1,104 @@
+// Request handling, kept free of `cloudflare:workers` imports so it can be unit-tested in Node
+// with a fake storage binding and exercised for real under `wrangler dev` (scripts/smoke-local.mjs).
+import pkg from "../../package.json";
+import { renderLanding, validPublicNumber } from "./landing";
+
+export const SERVICE = "batteries-not-included";
+export const VERSION: string = pkg.version;
+
+export interface StorageProbe {
+  health(): Promise<{ schemaVersion: number }>;
+}
+
+/** The slice of the Worker environment this handler needs. */
+export interface AppEnv {
+  AGGREGATE: { getByName(name: string): StorageProbe };
+  /** Public config (not a secret). Absent until a real line is assigned. */
+  LINQ_PHONE_NUMBER?: string;
+}
+
+/** Name of the single aggregate storage object. */
+export const AGGREGATE_NAME = "aggregate";
+const HEALTH_TIMEOUT_MS = 2000;
+
+const SECURITY_HEADERS: Record<string, string> = {
+  "x-content-type-options": "nosniff",
+  "x-frame-options": "DENY",
+  "referrer-policy": "no-referrer",
+  "permissions-policy": "camera=(), microphone=(), geolocation=(), interest-cohort=()",
+  "strict-transport-security": "max-age=31536000",
+};
+
+const HTML_CSP =
+  "default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+
+function json(body: unknown, status: number, extra: Record<string, string> = {}): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: {
+      "content-type": "application/json; charset=utf-8",
+      "cache-control": "no-store",
+      "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
+      ...SECURITY_HEADERS,
+      ...extra,
+    },
+  });
+}
+
+async function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      p,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error("timeout")), ms);
+      }),
+    ]);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
+}
+
+/** 200 only if the Worker is up AND the storage object answers a real read; otherwise 503. No details leak. */
+export async function health(env: AppEnv): Promise<Response> {
+  try {
+    const r = await withTimeout(env.AGGREGATE.getByName(AGGREGATE_NAME).health(), HEALTH_TIMEOUT_MS);
+    if (!Number.isInteger(r.schemaVersion) || r.schemaVersion < 1) throw new Error("bad schema");
+    return json({ ok: true, service: SERVICE, version: VERSION, storage: "ok" }, 200);
+  } catch {
+    // Deliberately no error text in the response or the log line: it may contain internals.
+    console.error("health: storage check failed");
+    return json({ ok: false, service: SERVICE, version: VERSION, storage: "unavailable" }, 503, {
+      "retry-after": "30",
+    });
+  }
+}
+
+export async function handleRequest(request: Request, env: AppEnv): Promise<Response> {
+  const url = new URL(request.url);
+  const method = request.method;
+
+  if (method !== "GET" && method !== "HEAD") {
+    return json({ error: "method_not_allowed" }, 405, { allow: "GET, HEAD" });
+  }
+
+  let res: Response;
+  if (url.pathname === "/") {
+    const html = renderLanding({ phone: validPublicNumber(env.LINQ_PHONE_NUMBER), version: VERSION });
+    res = new Response(html, {
+      status: 200,
+      headers: {
+        "content-type": "text/html; charset=utf-8",
+        "cache-control": "public, max-age=60",
+        "content-security-policy": HTML_CSP,
+        ...SECURITY_HEADERS,
+      },
+    });
+  } else if (url.pathname === "/api/health") {
+    res = await health(env);
+  } else {
+    res = json({ error: "not_found" }, 404);
+  }
+  // HEAD gets the same status and headers with no body.
+  return method === "HEAD" ? new Response(null, { status: res.status, headers: res.headers }) : res;
+}

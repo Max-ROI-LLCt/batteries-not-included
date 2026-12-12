@@ -1,0 +1,181 @@
+// Gift-readiness core types. Pure data: no Linq, no Cloudflare, no network.
+// Everything here is JSON-serialisable so a Durable Object can persist it as-is.
+
+export type Tri = "yes" | "no" | "unknown";
+
+/** Where a requirement came from. `user` and `manufacturer` outrank `photo_text`. */
+export type Source = "photo_text" | "manufacturer" | "user" | "estimate" | "unknown";
+
+/** confirmed = exact claim backed by non-estimate evidence; estimated = a qualified guess; unknown = not known. */
+export type Resolution = "confirmed" | "estimated" | "unknown";
+
+export type RequirementKind = "battery" | "supply" | "tool" | "prep";
+export type PrepJob = "charge" | "setup" | "assemble";
+
+// ---- Recognition output (what a vision model / fixture hands to the core) ----
+
+export interface BatterySpec {
+  type: string;
+  count: number | null;
+  included: Tri;
+  evidence: string;
+  source?: Source;
+}
+export interface ToolSpec {
+  name: string;
+  evidence: string;
+  source?: Source;
+}
+export interface OtherItemSpec {
+  name: string;
+  count: number | null;
+  included: Tri;
+  evidence: string;
+  source?: Source;
+}
+
+/** Mirrors the structured extraction fields in CLAUDE.md. Text inside is untrusted data. */
+export interface Extraction {
+  product_name: string | null;
+  model_or_identifier_if_visible: string | null;
+  identified: boolean;
+  batteries: BatterySpec[];
+  tools: ToolSpec[];
+  other_items: OtherItemSpec[];
+  charge_needed: Tri;
+  account_or_app_setup: Tri;
+  assembly: Tri;
+  estimated_prep_minutes: number | null;
+  question_for_user: string | null;
+  /** Optional printed evidence for the three prep flags. Absent evidence => source "estimate". */
+  prep_evidence?: Partial<Record<PrepJob, string>>;
+}
+
+// ---- Household state ----
+
+export interface Requirement {
+  /** Stable identity within a gift: `${kind}:${normalised name}`. Used for merge/replace. */
+  key: string;
+  kind: RequirementKind;
+  /** Normalised display name: battery type ("AA"), supply/tool name, or prep job. */
+  name: string;
+  /** Consumables only. null = unknown count (unknown is NOT zero). */
+  count: number | null;
+  /** Consumables: is it supplied in the box? Prep jobs: yes = needed, unknown = unresolved. */
+  included: Tri;
+  source: Source;
+  /** Private evidence. Never published; sanitised and length-capped. */
+  evidence: string;
+  resolution: Resolution;
+  /** Prep jobs only. */
+  done: boolean;
+}
+
+export interface Gift {
+  id: string;
+  /** User-facing, monotonically increasing, never reused (REMOVE 2). */
+  number: number;
+  name: string;
+  identifier: string | null;
+  identified: boolean;
+  requirements: Requirement[];
+  estimatedPrepMinutes: number | null;
+  question: string | null;
+  createdByEvent: string;
+}
+
+export interface Outbound {
+  /** Deterministic: derived from the inbound event and reply index. Safe to resend. */
+  idempotencyKey: string;
+  text: string;
+}
+
+export interface EventRecord {
+  eventId: string;
+  outbound: Outbound[];
+  sentKeys: string[];
+}
+
+export interface HouseholdState {
+  version: 1;
+  nextGiftNumber: number;
+  gifts: Gift[];
+  /** Owned consumables by normalised name (e.g. "AA": 12). */
+  inventory: Record<string, number>;
+  ownedTools: string[];
+  pending: { giftId: string; question: string } | null;
+  optedOut: boolean;
+  /** Bounded FIFO of processed events (dedup + reply guard). Array, not a map: ids are external input. */
+  events: EventRecord[];
+}
+
+// ---- Events in / replies out ----
+
+export type InboundEvent =
+  | { eventId: string; kind: "text"; text: string }
+  /** `extraction` is untrusted and is validated by the core before use. */
+  | { eventId: string; kind: "photo"; extraction: unknown };
+
+export interface HandleResult {
+  state: HouseholdState;
+  /** Replies still to be sent. For a duplicate event: only those not yet confirmed sent. */
+  replies: Outbound[];
+  duplicate: boolean;
+}
+
+// ---- Derived views ----
+
+export type ReadyState = "ready" | "needs_action" | "unresolved";
+
+export interface RequirementStatus {
+  giftNumber: number;
+  giftName: string;
+  key: string;
+  label: string;
+  state: ReadyState;
+  detail: string;
+  /** Consumables: units covered from owned inventory (allocated once, in gift order). */
+  coveredByOwned: number;
+  /** Consumables: units still to buy. */
+  shortfall: number;
+}
+
+export interface ShoppingLine {
+  kind: "battery" | "supply";
+  name: string;
+  /** Sum of known counts for items NOT included in the box. */
+  needed: number;
+  /** True if any part of `needed` is a qualified guess rather than confirmed. */
+  estimated: boolean;
+  owned: number;
+  toBuy: number;
+  /** Gifts whose count or inclusion is unknown; `needed` is then a lower bound. */
+  unresolvedGifts: number[];
+}
+
+export interface ToolLine {
+  name: string;
+  giftNumbers: number[];
+  owned: boolean;
+}
+
+export interface Readiness {
+  statuses: RequirementStatus[];
+  shopping: ShoppingLine[];
+  tools: ToolLine[];
+  counts: { ready: number; needsAction: number; unresolved: number };
+}
+
+export interface TonightJob {
+  giftNumber: number;
+  giftName: string;
+  job: PrepJob;
+  label: string;
+}
+
+export interface Tonight {
+  jobs: TonightJob[];
+  /** Sum of per-gift estimates for gifts that still have open jobs. Always an estimate. */
+  estimatedMinutes: number;
+  giftsWithoutEstimate: number;
+}

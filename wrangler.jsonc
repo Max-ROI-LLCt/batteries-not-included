@@ -1,0 +1,19 @@
+{
+  // Batteries Not Included — Kingan Logic / Merry Shipmas 2026.
+  // INTENDED names only. Nothing here has been deployed, and no route or custom
+  // domain is declared on purpose: attaching batteries.kinganlogic.com needs the
+  // owner's explicit approval after a collision check (see handoff/LATEST.md).
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "batteries-not-included",
+  "main": "src/worker/index.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "observability": { "enabled": true },
+  "durable_objects": {
+    "bindings": [{ "name": "AGGREGATE", "class_name": "AggregateStore" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["AggregateStore"] }]
+  // Public (non-secret) config such as LINQ_PHONE_NUMBER, MS_PROJECT_SLUG goes in
+  // "vars" only once real values exist. Secrets are NEVER put here: see
+  // .dev.vars.example for the names; owner enters values via `wrangler secret put`.
+}
