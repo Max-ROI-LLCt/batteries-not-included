@@ -373,6 +373,16 @@ describe("STOP / START / DELETE", () => {
     expect(replies[2]).toEqual([]);
   });
 
+  it("only the STOP acknowledgement asks the sender to override Linq's opt-out block, and the marker survives retries", () => {
+    const stop = handleEvent(emptyState(), text("STOP", "evt-stop"));
+    expect(stop.replies).toHaveLength(1);
+    expect(stop.replies[0]!.overrideOptout).toBe(true);
+    expect(handleEvent(stop.state, text("STOP", "evt-stop")).replies[0]!.overrideOptout).toBe(true);
+    for (const t of ["hello", "list", "delete", "I have 2 AA"]) {
+      for (const r of handleEvent(emptyState(), text(t, `evt-${t}`)).replies) expect(r.overrideOptout).toBeUndefined();
+    }
+  });
+
   it("STOP is matched exactly: a longer sentence containing it, or a product named STOP, does not opt the user out", () => {
     const { state } = run([text("please don't stop the music"), photo({ ...fx.roboPup, product_name: "STOP" })]);
     expect(state.optedOut).toBe(false);

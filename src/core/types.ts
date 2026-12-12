@@ -88,6 +88,12 @@ export interface Outbound {
   /** Deterministic: derived from the inbound event and reply index. Safe to resend. */
   idempotencyKey: string;
   text: string;
+  /**
+   * Set ONLY on the single STOP acknowledgement. Linq rejects every send to an opted-out recipient
+   * (error 2024), including this courtesy message, unless that one request sets `override_optout`.
+   * The sender must apply it to this request only, once, and never inside a retry loop.
+   */
+  overrideOptout?: boolean;
 }
 
 export interface EventRecord {

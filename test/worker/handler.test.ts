@@ -55,12 +55,13 @@ describe("GET /", () => {
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toMatch(/^text\/html/);
     const html = await res.text();
-    expect(html).toContain("Everything under the tree works on Christmas morning.");
+    expect(html).toContain("Everything under the tree <em>works</em> on Christmas morning.");
     expect(html).toContain("Not launched yet");
     expect(html).toContain('aria-disabled="true"');
     expect(html).not.toMatch(/href="sms:/);
     expect(html).toContain("/api/health");
-    expect(html).toContain(`Version ${VERSION}`);
+    expect(html).toContain(`<dd>${VERSION}</dd>`);
+    expect(html).toContain("Online");
     // no fabricated activity, users, reviews or telemetry
     expect(html).not.toMatch(/\b(users|reviews|testimonial|recent turns|last five)\b/i);
     // no scripts of any kind (no /u.js until the dashboard snippet is verified)
@@ -70,8 +71,12 @@ describe("GET /", () => {
   it("is responsive and ships hardened headers", async () => {
     const res = await get("/", okEnv());
     expect(await res.text()).toContain('name="viewport" content="width=device-width, initial-scale=1"');
-    expect(res.headers.get("content-security-policy")).toMatch(/default-src 'none'/);
-    expect(res.headers.get("content-security-policy")).not.toMatch(/script-src/);
+    const csp = res.headers.get("content-security-policy")!;
+    expect(csp).toMatch(/default-src 'none'/);
+    // The only script ever allowed is the zone's first-party bridge path; no 'unsafe-*' for scripts.
+    expect(csp).toContain("script-src https://example.test/.webmcp/bridge.js;");
+    expect(csp).not.toMatch(/script-src[^;]*'unsafe/);
+    expect(csp).toContain("frame-ancestors 'none'");
     expect(res.headers.get("x-content-type-options")).toBe("nosniff");
     expect(res.headers.get("referrer-policy")).toBe("no-referrer");
   });
@@ -105,7 +110,7 @@ describe("routing", () => {
     const post = await get("/api/health", okEnv(), "POST");
     expect(post.status).toBe(405);
     expect(post.headers.get("allow")).toBe("GET, HEAD");
-    for (const p of ["/api/turns", "/api/brain", "/linq/webhook", "/u.js", "/nope"]) {
+    for (const p of ["/api/turns", "/api/brain", "/linq/webhook", "/u.js", "/mcp", "/nope"]) {
       expect((await get(p, okEnv())).status).toBe(404);
     }
   });
@@ -124,6 +129,71 @@ describe("landing helpers", () => {
     expect(displayNumber("+447700900123")).toBe("+447700900123");
   });
   it("escapes the version string", () => {
-    expect(renderLanding({ phone: null, version: '<b>"x"</b>' })).toContain("&lt;b&gt;&quot;x&quot;&lt;/b&gt;");
+    expect(renderLanding({ phone: null, version: '<b>"x"</b>', storageOk: true })).toContain("&lt;b&gt;&quot;x&quot;&lt;/b&gt;");
+  });
+});
+
+describe("redesigned landing page", () => {
+  it("renders a real storage status, and stays 200 (honestly) when storage is down", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const res = await get("/", failingEnv(new Error("boom")));
+    expect(res.status).toBe(200);
+    const html = await res.text();
+    expect(html).toContain("Not responding");
+    expect(html).not.toContain("boom");
+  });
+
+  it("the illustrated conversation is produced by the real core and is labelled as an illustration", async () => {
+    const html = await (await get("/", okEnv())).text();
+    expect(html).toContain("Illustration");
+    expect(html).toContain("not a real conversation");
+    expect(html).toContain("Needs 4 AA batteries, not included");
+    expect(html).toContain("you still need to buy 2");
+    expect(html).toContain("Robo-Pup Walker");
+  });
+
+  it("has landmarks, a skip link, numbered sections and Human | Machine entrances", async () => {
+    const html = await (await get("/", okEnv())).text();
+    expect(html).toContain('<a class="skip" href="#main">');
+    expect(html).toContain("<main");
+    for (const n of ["01 / How it works", "02 / What a reply looks like", "03 / Rules of confidence", "04 / Two entrances", "05 / Status", "06 / Privacy"]) {
+      expect(html).toContain(n);
+    }
+    expect(html).toContain('<a href="/llms.txt">Machine</a>');
+  });
+
+  it("makes no claim of live users, reviews or telemetry", async () => {
+    const html = (await (await get("/", okEnv())).text()).toLowerCase();
+    for (const bad of ["testimonial", "5-star", "★", "customers love", "as seen", "thousands", "trusted by"]) {
+      expect(html).not.toContain(bad);
+    }
+  });
+});
+
+describe("GET /llms.txt and /robots.txt", () => {
+  it("llms.txt is text/plain and strictly states pre-launch status and what is not live", async () => {
+    const res = await get("/llms.txt", okEnv());
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toMatch(/^text\/plain/);
+    const body = await res.text();
+    expect(body).toContain("PRE-LAUNCH");
+    expect(body).toContain("Texting is not live. No phone number exists yet.");
+    expect(body).toContain("/api/turns, /api/brain, /linq/webhook, /mcp");
+    expect(body).toContain("Unknown is never zero");
+    expect(body).toContain(`Version ${VERSION}`);
+  });
+
+  it("llms.txt names the line only when a valid number is configured", async () => {
+    const on = await (await get("/llms.txt", okEnv({ LINQ_PHONE_NUMBER: "+15551234567" }))).text();
+    expect(on).toContain("Texting line: +15551234567 (send START).");
+    const bad = await (await get("/llms.txt", okEnv({ LINQ_PHONE_NUMBER: "<script>" }))).text();
+    expect(bad).not.toContain("<script>");
+    expect(bad).toContain("Texting is not live");
+  });
+
+  it("robots.txt allows crawling", async () => {
+    const res = await get("/robots.txt", okEnv());
+    expect(res.status).toBe(200);
+    expect(await res.text()).toBe("User-agent: *\nAllow: /\n");
   });
 });

@@ -65,7 +65,12 @@ export function handleEvent(state: HouseholdState, event: InboundEvent, opts: En
   const s = structuredClone(state);
   const texts = event.kind === "text" ? onText(s, id, event.text, opts) : onPhoto(s, id, event.extraction);
 
-  const outbound: Outbound[] = texts.map((text, i) => ({ idempotencyKey: `bni:${id}:${i + 1}`, text }));
+  const isStop = event.kind === "text" && parseCommand(typeof event.text === "string" ? event.text : "").type === "stop";
+  const outbound: Outbound[] = texts.map((text, i) => ({
+    idempotencyKey: `bni:${id}:${i + 1}`,
+    text,
+    ...(isStop && i === 0 ? { overrideOptout: true } : {}),
+  }));
   s.events.push({ eventId: id, outbound, sentKeys: [] });
   if (s.events.length > MAX_EVENTS) s.events.splice(0, s.events.length - MAX_EVENTS);
   return { state: s, duplicate: false, replies: outbound };

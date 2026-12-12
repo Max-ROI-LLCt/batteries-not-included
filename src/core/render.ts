@@ -57,7 +57,7 @@ function requirementLines(g: Gift): string[] {
       else if (r.count === null) out.push(`${name}: needed, ${unresolvedWord(r)}`);
       else out.push(`Needs ${r.count} ${name}, not included${q}`);
     } else if (r.kind === "tool") {
-      out.push(`Tool: ${r.name}${r.resolution === "confirmed" ? "" : " (probably)"}`);
+      out.push(`Tool: ${r.name.charAt(0).toUpperCase()}${r.name.slice(1)}${r.resolution === "confirmed" ? "" : " (probably)"}`);
     } else if (r.included === "unknown") {
       prepUnknown.push(PREP_LABEL[r.name as PrepJob]);
     } else {

@@ -59,7 +59,7 @@ const timed = async (url, init) => {
 await withDev(8791, [], async (base) => {
   const home = await timed(`${base}/`);
   check("GET / -> 200 text/html", home.res.status === 200 && /^text\/html/.test(home.res.headers.get("content-type") ?? ""), `${home.ms}ms, ${home.body.length} bytes`);
-  check("landing: headline + honest pre-launch state", home.body.includes("Everything under the tree works on Christmas morning.") && home.body.includes("Not launched yet"));
+  check("landing: headline + honest pre-launch state", home.body.includes("Everything under the tree <em>works</em> on Christmas morning.") && home.body.includes("Not launched yet"));
   check("landing: no sms: link and no <script> without a configured number", !/href="sms:/.test(home.body) && !/<script/i.test(home.body));
   check("landing: CSP + nosniff headers present", /default-src 'none'/.test(home.res.headers.get("content-security-policy") ?? "") && home.res.headers.get("x-content-type-options") === "nosniff");
 
@@ -70,11 +70,14 @@ await withDev(8791, [], async (base) => {
   check("health stays 200 on a second call (object reused)", h2.res.status === 200, `${h2.ms}ms`);
   check("health body has no secret-looking fields", Object.keys(j1).sort().join(",") === "ok,service,storage,version");
 
+  const llms = await timed(`${base}/llms.txt`);
+  check("GET /llms.txt -> 200 text/plain, states PRE-LAUNCH", llms.res.status === 200 && /^text\/plain/.test(llms.res.headers.get("content-type") ?? "") && llms.body.includes("PRE-LAUNCH"));
+  check("landing shows real storage status from the Durable Object", home.body.includes("Online") && home.body.includes("Robo-Pup Walker") && home.body.includes("Illustration"));
   const head = await fetch(`${base}/api/health`, { method: "HEAD" });
   check("HEAD /api/health -> 200, empty body", head.status === 200 && (await head.text()) === "");
   const post = await fetch(`${base}/api/health`, { method: "POST" });
   check("POST /api/health -> 405", post.status === 405);
-  for (const p of ["/api/turns", "/api/brain", "/linq/webhook", "/u.js"]) {
+  for (const p of ["/api/turns", "/api/brain", "/linq/webhook", "/u.js", "/mcp"]) {
     const r = await fetch(`${base}${p}`);
     check(`GET ${p} -> 404 (not built yet, not faked)`, r.status === 404);
   }

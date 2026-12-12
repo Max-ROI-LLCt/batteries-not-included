@@ -1,35 +1,35 @@
-# Handoff — Execution Package 001 (build step 1 + local part of step 2)
+# Handoff — Execution Package 002 (first real release)
 
-Date: 2026-12-12 · Base commit: `cb016e5` · Package commit: the commit that adds this file (SHA reported in the reply and visible via `git log -1 -- handoff/LATEST.md`).
-Full evidence, commands and caveats: `SHIP-LOG.md` (entry "Execution Package 001").
+Date: 2026-12-12 · Base: `8236925` · Package commit: the commit that adds this file (SHA reported in the reply; `git log -1 -- handoff/LATEST.md`).
+Evidence and commands: `SHIP-LOG.md` ("Execution Package 002" and the auth/collision entry). Linq route and owner actions: `handoff/LINQ-ROUTE.md`.
 
-## Status
-**Local implementation complete; nothing live.** No deploy, DNS, paid resource, real message or existing-infrastructure change was made.
-
-| Item | Result |
+## Status: LIVE (landing + health only)
+| URL | Result |
 |---|---|
-| Repo/remote verified | `tlogandavis-crypto/batteries-not-included`, clean, `pull --ff-only` cb016e5 |
-| Merry Shipmas MCP | **Blocked: needs human OAuth.** Registered; `/mcp` is a web page, real endpoint is `/api/mcp` (from the server's own OAuth metadata; I re-registered there). Status `Needs authentication`, 401. `ms_next_step` **not called**; no tools inspected |
-| Linq docs | Inspected (webhook signing, retries, ZDR, error 2008, SDK 0.90.2, Claude plugin). Plugin and SDK **not installed** (plugin `execute` can send real messages; SDK Workers-compat untested) |
-| Core | Implemented, independent of Linq/network/clock |
-| Tests | `npm run check`: tsc clean; **94/94** vitest tests (commands 35, engine 46, worker 13) |
-| Local runtime | `npm run smoke:local` (wrangler dev --local / workerd): **16/16**. `/` 200 (20 ms), `/api/health` 200 `{"ok":true,...,"storage":"ok"}` (15 ms, real SQLite DO), HEAD/405/404 as designed |
-| Deploy preflight | `wrangler deploy --dry-run` OK (9.88 KiB); Wrangler **not authenticated**; no `CLOUDFLARE_*` env vars; nothing uploaded |
+| https://batteries.kinganlogic.com/ | 200 text/html, valid TLS, HTTP/2 |
+| https://batteries.kinganlogic.com/api/health | 200 `{"ok":true,"service":"batteries-not-included","version":"0.2.0","storage":"ok"}` (real SQLite Durable Object read) |
+| https://batteries.kinganlogic.com/llms.txt | 200 text/plain (states PRE-LAUNCH, what is not live) |
+| https://batteries-not-included.t-logandavis.workers.dev/ (+ `/api/health`, `/llms.txt`) | same, 200 |
+| `/api/turns`, `/mcp`, `/linq/webhook`, `/u.js` | 404 (not built, not faked) |
 
-## Changed files (all new unless noted)
-`package.json`, `package-lock.json`, `tsconfig.json`, `vitest.config.ts`, `wrangler.jsonc`, `.dev.vars.example` (names only), `.gitignore` (+generated types), `README.md` (updated), `SHIP-LOG.md` (appended), `handoff/LATEST.md`, `src/core/{types,text,extraction,gifts,readiness,commands,render,engine,index}.ts`, `src/worker/{handler,landing,storage,index}.ts`, `test/core/{engine,commands}.test.ts`, `test/worker/handler.test.ts`, `test/fixtures/extractions.ts`, `scripts/smoke-local.mjs`.
+**Worker version (current):** `c310c573-c275-4f67-9e4e-8b4268b81360` (package 0.2.0). History: `c54fcb14-…` (0.1.0), `e44c5d0d-…` (0.2.0).
+**Tests:** 102/102 vitest, tsc clean, 19/19 local workerd smoke checks.
 
-## Evidence ceiling
-Local tests + local workerd only. Fixtures are labelled hand-written data, not live proof. Not verified: live HTTPS, Linq line/webhook/send, OpenAI, MCP tools, telemetry, `/u.js`, Shelled, Luxor, users/reviews. The landing page was not viewed in a browser. Localhost latencies are not production latency.
+## What changed
+Deployed Worker + SQLite DO; attached `batteries.kinganlogic.com` via the Cloudflare API with all overrides **false** after a clean changeset (`conflicting: []`); redesigned landing (consumer identity, Kingan Logic structure, core-generated labelled illustration, live storage status, Human|Machine); `/llms.txt`, `/robots.txt`; well-formed CSP; STOP `overrideOptout` marker in the core; docs. Files: `src/worker/{landing,handler,sample}.ts`, `src/core/{types,engine,render}.ts`, `test/worker/handler.test.ts`, `test/core/engine.test.ts`, `scripts/smoke-local.mjs`, `wrangler.jsonc` (comment), `package.json`/lock (0.2.0), `SHIP-LOG.md`, `handoff/*`.
 
-## Blockers (exact)
-1. **MCP auth (owner, human):** in Claude Code run `/mcp` -> `merry-shipmas` -> approve in browser (restart session if tools don't appear). Then `ms_next_step` can be called.
-2. **Cloudflare auth (owner, human):** `npx wrangler login` in the owner's terminal (OAuth) — or an API token the owner exports themselves; I never see it. Exact token scopes were not verified in docs; OAuth login avoids guessing.
-3. **Collision check (owner, dashboard) before first deploy:** confirm which Cloudflare account owns zone `kinganlogic.com` (NS are Cloudflare's: `elma`/`carmelo`); confirm no existing Worker named `batteries-not-included`, no Workers route, and no DNS record/custom domain for `batteries.kinganlogic.com` (public DNS shows no A/AAAA/CNAME, which is not proof). A Custom Domain cannot be created over an existing CNAME. Durable Objects with SQLite work on the Free plan per Cloudflare docs; no paid plan is needed for this slice.
-4. **Release approval:** one explicit approval for a bounded first release.
+## Things the controller should know
+1. **Wrangler hazard:** in a non-TTY shell, Wrangler overrides existing DNS records for `custom_domain` routes without asking. Never declare the custom domain in `wrangler.jsonc`; the attach was done by direct API with overrides false. Domain persists across deploys (verified).
+2. **Zone injection (not ours, not changed):** WebMCP bridge script, Cloudflare analytics beacon, speculation rules. Our CSP allows only `/.webmcp/bridge.js`; the beacon is blocked (real browser: `csp` failure); cookies `[]`.
+3. **Scoped auth:** Wrangler OAuth has only account/user/zone read + Workers scripts/routes write + tail read; it cannot read DNS. OAuth cannot be limited to one Worker; only `batteries-not-included` was acted on. No other Worker/domain/route/zone setting was touched (custom domains 10 -> 11).
+4. Merry Shipmas MCP still needs owner OAuth (`/mcp` -> `merry-shipmas`); not a blocker for this package.
 
-## Exact next action
-After blockers 1-4: `npx wrangler whoami` (confirm account) -> `npm run check` -> `npx wrangler deploy` to `workers.dev` first, record the real HTTPS 200s for `/` and `/api/health` plus the version; then, after the collision check, add `"routes": [{"pattern": "batteries.kinganlogic.com", "custom_domain": true}]` and deploy again. Then build step 3 (secrets via `wrangler secret put` entered by the owner, Linq webhook verification/dedup, media fetch, real owner/family photo exchange). Do not start step 3 before the release is proven.
+## Evidence ceiling / not verified
+Live: page, health, llms.txt only. Not verified: any Linq account/line/webhook/send, OpenAI call, MCP tools, telemetry, Lighthouse/axe, physical-phone rendering, load behaviour. Latencies are single-client Codespace measurements.
 
-## Carried-forward open items
-START/privacy copy to finalize once the public mirror + exclusion + privacy page exist; `/u.js` and CSP `script-src` only after the dashboard snippet is verified; telemetry owner/test exclusion; `@linqapp/sdk` Workers compatibility; text answers to clarifications are not parsed (follow-up photos only); `BOARD`/`CHECK` are honest stubs; `/api/turns`, `/api/brain`, `/linq/webhook` intentionally 404.
+## Next actions (owner first; details in `handoff/LINQ-ROUTE.md` section 4)
+1. Linq sandbox sign-up and the **public line number** (I then set `LINQ_PHONE_NUMBER`).
+2. Enter secrets yourself (`wrangler secret put`): `LINQ_API_KEY`, `OPENAI_API_KEY` (or choose Azure OpenAI), later `MS_INGEST_KEY`, `OWNER_PHONE`; authorize me to generate `ID_SALT` privately.
+3. Approve spend caps and the step-3 release (subscription + first owner photo exchange).
+4. Merry Shipmas MCP approval so `ms_next_step` can be called and the project snippet verified.
+Then: build step 3 (`src/linq/` adapter, `ChatDO`, media fetch, vision call, subscription script) per the route.

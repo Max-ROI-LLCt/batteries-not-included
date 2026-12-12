@@ -1,8 +1,11 @@
 {
   // Batteries Not Included — Kingan Logic / Merry Shipmas 2026.
-  // INTENDED names only. Nothing here has been deployed, and no route or custom
-  // domain is declared on purpose: attaching batteries.kinganlogic.com needs the
-  // owner's explicit approval after a collision check (see handoff/LATEST.md).
+  // Deployed 2026-12-12 (see SHIP-LOG.md). The custom domain batteries.kinganlogic.com is attached
+  // to this Worker but is DELIBERATELY NOT declared under "routes" here: in a non-interactive shell
+  // Wrangler sets override_existing_dns_record/override_existing_origin = true for custom domains and
+  // skips its confirmation prompts, which could overwrite an existing record in this shared zone.
+  // It was attached via the Cloudflare API with every override false after a clean changeset
+  // (conflicting: []). A plain `wrangler deploy` leaves it in place (verified twice).
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "batteries-not-included",
   "main": "src/worker/index.ts",

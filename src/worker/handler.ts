@@ -1,7 +1,7 @@
 // Request handling, kept free of `cloudflare:workers` imports so it can be unit-tested in Node
 // with a fake storage binding and exercised for real under `wrangler dev` (scripts/smoke-local.mjs).
 import pkg from "../../package.json";
-import { renderLanding, validPublicNumber } from "./landing";
+import { renderLanding, renderLlmsTxt, validPublicNumber } from "./landing";
 
 export const SERVICE = "batteries-not-included";
 export const VERSION: string = pkg.version;
@@ -29,8 +29,35 @@ const SECURITY_HEADERS: Record<string, string> = {
   "strict-transport-security": "max-age=31536000",
 };
 
-const HTML_CSP =
-  "default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+/**
+ * The Kingan Logic zone injects a first-party WebMCP bridge at /.webmcp/bridge.js. We allow exactly that
+ * path (as tooloffer does) so the injected CSP stays well-formed; every other script, including the
+ * zone's optional analytics beacon, remains blocked.
+ */
+function htmlCsp(origin: string): string {
+  return [
+    "default-src 'none'",
+    `script-src ${origin}/.webmcp/bridge.js`,
+    "connect-src 'self'",
+    "style-src 'unsafe-inline'",
+    "img-src data:",
+    "base-uri 'none'",
+    "form-action 'none'",
+    "frame-ancestors 'none'",
+  ].join("; ");
+}
+
+function text(body: string, contentType: string, cache: string): Response {
+  return new Response(body, {
+    status: 200,
+    headers: {
+      "content-type": contentType,
+      "cache-control": cache,
+      "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
+      ...SECURITY_HEADERS,
+    },
+  });
+}
 
 function json(body: unknown, status: number, extra: Record<string, string> = {}): Response {
   return new Response(JSON.stringify(body), {
@@ -59,19 +86,27 @@ async function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
   }
 }
 
-/** 200 only if the Worker is up AND the storage object answers a real read; otherwise 503. No details leak. */
-export async function health(env: AppEnv): Promise<Response> {
+/** True only if the storage object answers a real read. Never throws; never logs error text. */
+export async function storageOk(env: AppEnv): Promise<boolean> {
   try {
     const r = await withTimeout(env.AGGREGATE.getByName(AGGREGATE_NAME).health(), HEALTH_TIMEOUT_MS);
     if (!Number.isInteger(r.schemaVersion) || r.schemaVersion < 1) throw new Error("bad schema");
-    return json({ ok: true, service: SERVICE, version: VERSION, storage: "ok" }, 200);
+    return true;
   } catch {
-    // Deliberately no error text in the response or the log line: it may contain internals.
+    // Deliberately no error text in the log line: it may contain internals.
     console.error("health: storage check failed");
-    return json({ ok: false, service: SERVICE, version: VERSION, storage: "unavailable" }, 503, {
-      "retry-after": "30",
-    });
+    return false;
   }
+}
+
+/** 200 only if the Worker is up AND the storage object answers a real read; otherwise 503. No details leak. */
+export async function health(env: AppEnv): Promise<Response> {
+  if (await storageOk(env)) {
+    return json({ ok: true, service: SERVICE, version: VERSION, storage: "ok" }, 200);
+  }
+  return json({ ok: false, service: SERVICE, version: VERSION, storage: "unavailable" }, 503, {
+    "retry-after": "30",
+  });
 }
 
 export async function handleRequest(request: Request, env: AppEnv): Promise<Response> {
@@ -84,16 +119,28 @@ export async function handleRequest(request: Request, env: AppEnv): Promise<Resp
 
   let res: Response;
   if (url.pathname === "/") {
-    const html = renderLanding({ phone: validPublicNumber(env.LINQ_PHONE_NUMBER), version: VERSION });
+    const html = renderLanding({
+      phone: validPublicNumber(env.LINQ_PHONE_NUMBER),
+      version: VERSION,
+      storageOk: await storageOk(env),
+    });
     res = new Response(html, {
       status: 200,
       headers: {
         "content-type": "text/html; charset=utf-8",
-        "cache-control": "public, max-age=60",
-        "content-security-policy": HTML_CSP,
+        "cache-control": "public, max-age=30",
+        "content-security-policy": htmlCsp(url.origin),
         ...SECURITY_HEADERS,
       },
     });
+  } else if (url.pathname === "/llms.txt") {
+    res = text(
+      renderLlmsTxt({ phone: validPublicNumber(env.LINQ_PHONE_NUMBER), version: VERSION }),
+      "text/plain; charset=utf-8",
+      "public, max-age=300",
+    );
+  } else if (url.pathname === "/robots.txt") {
+    res = text("User-agent: *\nAllow: /\n", "text/plain; charset=utf-8", "public, max-age=3600");
   } else if (url.pathname === "/api/health") {
     res = await health(env);
   } else {
