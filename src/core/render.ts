@@ -1,8 +1,8 @@
 // Plain-text reply rendering. SMS/iMessage text: no markdown, short messages, at most four.
 import { PREP_LABEL } from "./gifts";
-import { batteryLabel } from "./text";
+import { batteryLabel, countedBatteries } from "./text";
 import { computeReadiness, computeTonight } from "./readiness";
-import type { Gift, HouseholdState, PrepJob, Requirement } from "./types";
+import type { Gift, HouseholdState, PrepJob, Requirement, RequirementStatus, Source } from "./types";
 
 export const MAX_MESSAGES = 4;
 const MAX_CHARS = 450;
@@ -42,23 +42,21 @@ export function helpText(): string[] {
   ];
 }
 
-const unresolvedWord = (r: Requirement) =>
-  r.included === "unknown" ? "not sure if included" : "quantity unknown";
-
-/** Findings (what the box/sources actually say) vs. things we could not see. Unseen prep is NOT a task. */
-function requirementParts(g: Gift): { found: string[]; unseen: string[] } {
+/** Findings (what the box/sources actually say) vs. things we could not see. Unseen prep is NOT a task.
+ *  `head` = the source already named in the message heading: it is not repeated on every line. */
+function requirementParts(g: Gift, head?: Source): { found: string[]; unseen: string[] } {
   const found: string[] = [];
   const prepYes: string[] = [];
   const prepUnseen: string[] = [];
   for (const r of g.requirements) {
     const q = r.resolution === "confirmed" ? "" : " (estimate, unconfirmed)";
-    const via = r.source === "manufacturer" ? " (maker's site)" : r.source === "listing" ? " (retailer listing)" : "";
+    const via = r.source === head ? "" : r.source === "manufacturer" ? " (maker's site)" : r.source === "listing" ? " (retailer listing)" : "";
     if (r.kind === "battery" || r.kind === "supply") {
-      const name = r.kind === "battery" ? batteryLabel(r.name) : r.name;
-      if (r.included === "yes") found.push(`${name}: ${r.resolution === "confirmed" ? "included" : "probably included, unconfirmed"}${via}`);
-      else if (r.included === "unknown") found.push(`${name}: not clear if included`);
-      else if (r.count === null) found.push(`${name}: needed, how many isn't clear`);
-      else found.push(`Needs ${r.count} ${name}, not included${q}${via}`);
+      const what = r.kind === "battery" ? countedBatteries(r.name, r.count) : r.count === null ? r.name : `${r.count} ${r.name}`;
+      if (r.included === "yes") found.push(`${what} — ${r.resolution === "confirmed" ? "included" : "probably included, unconfirmed"}${via}`);
+      else if (r.included === "unknown") found.push(`${what} — not clear if included${via}`);
+      else if (r.count === null) found.push(`${what} — needed, how many isn't clear${via}`);
+      else found.push(`Needs ${what} — not included${q}${via}`);
     } else if (r.kind === "tool") {
       found.push(`Tool: ${r.name.charAt(0).toUpperCase()}${r.name.slice(1)}${r.resolution === "confirmed" ? "" : " (probably)"}${via}`);
     } else if (r.included === "unknown") {
@@ -68,7 +66,7 @@ function requirementParts(g: Gift): { found: string[]; unseen: string[] } {
     }
   }
   if (prepYes.length) found.push(`To do: ${prepYes.join(", ")}`);
-  if (g.estimatedPrepMinutes !== null) found.push(`Prep time: about ${g.estimatedPrepMinutes} min (estimate)`);
+  if (g.estimatedPrepMinutes !== null && g.estimatedPrepMinutes > 0) found.push(`Prep time: about ${g.estimatedPrepMinutes} min (estimate)`);
   const unseen: string[] = [];
   if (prepUnseen.length) unseen.push(`nothing shown about ${prepUnseen.map((p) => p.replace(/^set up app\/account$/, "app setup").replace(/ it$/, "")).join(" or ")}`);
   return { found, unseen };
@@ -100,17 +98,27 @@ export function giftCorrected(g: Gift): string[] {
   return [head, ...(reqs.length ? chunk(reqs, 2) : []), tail];
 }
 
+const statusText = (g: Gift, st: RequirementStatus): string => {
+  const r = g.requirements.find((q) => q.key === st.key);
+  const what = r && (r.kind === "battery" || r.kind === "supply") && r.count !== null ? `${r.count} ${st.label}` : st.label;
+  return `${what} (${st.detail})`;
+};
+
 export function listText(state: HouseholdState): string[] {
   if (state.gifts.length === 0) return ["No gifts yet. Send me a photo of a gift's box to start your list."];
   const r = computeReadiness(state);
-  const lines = [
-    `${state.gifts.length} gift${state.gifts.length === 1 ? "" : "s"}: ${r.counts.ready} ready, ${r.counts.needsAction} to do, ${r.counts.unresolved} unresolved.`,
-  ];
-  for (const g of [...state.gifts].sort((a, b) => a.number - b.number)) {
-    const open = r.statuses.filter((s) => s.giftNumber === g.number && s.state !== "ready");
-    const ready = r.statuses.filter((s) => s.giftNumber === g.number && s.state === "ready").length;
-    const detail = open.map((s) => `${s.label} (${s.detail})`).join("; ");
-    lines.push(`${g.number}. ${g.name}: ${ready} ready${open.length ? `; ${detail}` : ""}`);
+  const gifts = [...state.gifts].sort((a, b) => a.number - b.number);
+  const status = (g: Gift) => {
+    const mine = r.statuses.filter((s) => s.giftNumber === g.number);
+    return { mine, open: mine.filter((s) => s.state !== "ready"), ready: mine.filter((s) => s.state === "ready") };
+  };
+  const done = gifts.filter((g) => { const x = status(g); return x.ready.length > 0 && x.open.length === 0; }).length;
+  const lines = [`${gifts.length} gift${gifts.length === 1 ? "" : "s"}: ${done} ready${gifts.length - done ? `, ${gifts.length - done} still to sort out` : ""}.`];
+  for (const g of gifts) {
+    const { mine, open, ready } = status(g);
+    if (mine.length === 0) lines.push(`${g.number}. ${g.name}: nothing found yet about what it needs`);
+    else if (open.length === 0) lines.push(`${g.number}. ${g.name}: ready. ${ready.map((s) => statusText(g, s)).join("; ")}`);
+    else lines.push(`${g.number}. ${g.name}: ${open.map((s) => statusText(g, s)).join("; ")}${ready.length ? `. Ready: ${ready.map((s) => statusText(g, s)).join("; ")}` : ""}`);
   }
   return chunk(lines);
 }
@@ -144,10 +152,12 @@ export function shopText(state: HouseholdState): string[] {
 export function tonightText(state: HouseholdState): string[] {
   if (state.gifts.length === 0) return ["Nothing planned yet. Send me a photo of a gift's box."];
   const t = computeTonight(state);
-  if (t.jobs.length === 0) return ["No preparation jobs left that I know of. Text LIST to check for unresolved items."];
+  if (t.jobs.length === 0) return ["Nothing to prepare tonight that I know of. Text LIST to see where each gift stands."];
   const lines = t.jobs.map((j) => `Gift ${j.giftNumber} ${j.giftName}: ${j.label}`);
   lines.push(
-    `Estimated time: about ${t.estimatedMinutes} min${t.giftsWithoutEstimate ? ` plus ${t.giftsWithoutEstimate} gift(s) with no estimate` : ""}. Text DONE <item> as you go.`,
+    t.estimatedMinutes > 0
+      ? `Estimated time: about ${t.estimatedMinutes} min${t.giftsWithoutEstimate ? ` plus ${t.giftsWithoutEstimate} gift(s) with no estimate` : ""}. Text DONE <item> as you go.`
+      : "Text DONE <item> as you go.",
   );
   return chunk(lines);
 }
@@ -158,13 +168,32 @@ export function giftLookingUp(g: Gift, duplicateOf: number | null): string[] {
   return [`${gotIt(g)}${dup} Nothing about batteries on this part of the box, so I'm checking online.`];
 }
 
-/** Reply once the lookup has been applied. `found` = lookup produced usable requirement lines. */
-export function lookupResult(g: Gift, host: string, source: "manufacturer" | "listing" | "estimate", renamedFrom: string | null): string[] {
-  const { found } = requirementParts(g);
-  const via = source === "manufacturer" ? `the maker's site (${host})` : source === "listing" ? `a retailer listing (${host})` : `online sources (${host})`;
-  const head = source === "estimate" ? `Online sources suggest this, but I couldn't confirm it on the page:` : `From ${via}:`;
-  const rename = renamedFrom && renamedFrom !== g.name ? `\nName corrected to ${g.name}.` : "";
-  return [`${head}\n${found.join("\n")}${rename}`, g.question ?? NEXT];
+/** What the finding means for the household, in one plain sentence: the answer the parent actually wants. */
+function outcomeLine(g: Gift, state: HouseholdState): string {
+  const r = computeReadiness(state);
+  const mine = r.statuses.filter((x) => x.giftNumber === g.number);
+  const buy = mine.filter((x) => x.state === "needs_action" && x.shortfall > 0).map((x) => `${x.shortfall} ${x.label}`);
+  const tools = mine.filter((x) => x.state === "needs_action" && x.shortfall === 0 && !/^(charge|assemble|set up)/.test(x.label)).map((x) => x.label);
+  const todo = g.requirements.filter((q) => q.kind === "prep" && q.included === "yes" && !q.done).map((q) => PREP_LABEL[q.name as PrepJob]);
+  const open = mine.some((x) => x.state === "unresolved");
+  const parts: string[] = [];
+  if (buy.length) parts.push(`You need to buy ${buy.join(" and ")}. Text SHOP for the full list.`);
+  if (tools.length) parts.push(`You'll need ${tools.join(" and ")}.`);
+  if (todo.length) parts.push(`To do before Christmas: ${todo.join(", ")}. Text TONIGHT for your plan.`);
+  if (parts.length) return parts.join(" ");
+  if (open) return g.question ?? NEXT;
+  const gotBatteries = g.requirements.some((q) => q.kind === "battery" && q.included === "yes");
+  return gotBatteries ? "Nothing to buy for this one: the batteries come in the box. Send the next box whenever you're ready." : "Nothing to buy or prepare for this one. Send the next box whenever you're ready.";
+}
+
+/** Reply once the lookup has been applied. Two messages: what was found (with the page), then what it means. */
+export function lookupResult(g: Gift, state: HouseholdState, host: string, source: "manufacturer" | "listing" | "estimate"): string[] {
+  const { found } = requirementParts(g, source);
+  const via = source === "manufacturer" ? "the maker's site" : source === "listing" ? "a retailer listing" : "online sources";
+  const head = source === "estimate" ? `${g.name}: online sources suggest this, but I couldn't confirm it on the page.` : `${g.name}, from ${via}:`;
+  const page = g.sourcePage && source !== "estimate" ? `\n${g.sourcePage.url}` : source === "estimate" ? "" : `\n(${host})`;
+  const body = source === "estimate" ? [head, ...found].join("\n") : `${head}\n${found.join("\n")}${page}`;
+  return [body, source === "estimate" ? (g.question ?? NEXT) : outcomeLine(g, state)];
 }
 
 export function lookupNothing(g: Gift): string[] {

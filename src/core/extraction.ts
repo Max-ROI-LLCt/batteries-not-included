@@ -117,7 +117,7 @@ export function parseExtraction(raw: unknown): ParseResult {
       if (typeof m !== "number" || !Number.isFinite(m) || m < 0 || m > MAX_MINUTES) {
         throw new Error(`estimated_prep_minutes must be 0..${MAX_MINUTES} or null`);
       }
-      minutes = Math.round(m);
+      minutes = Math.round(m) > 0 ? Math.round(m) : null; // "0 minutes" is never evidence of anything: no estimate
     }
 
     const out: Extraction = {

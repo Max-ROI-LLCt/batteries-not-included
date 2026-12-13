@@ -19,7 +19,7 @@ const NO_INFO = {
   charge_needed: "unknown", account_or_app_setup: "unknown", assembly: "unknown", estimated_prep_minutes: null, question_for_user: null,
 };
 const FOUND: LookupFinding = {
-  source: "manufacturer", host: "zeta.example", canonicalName: "Zeta Widget Brain Rot Brian",
+  source: "manufacturer", host: "zeta.example", url: "https://zeta.example/products/zeta-brain-rot-brian", canonicalName: "Zeta Widget Brain Rot Brian",
   extraction: { ...NO_INFO, batteries: [{ type: "AA", count: 3, included: "yes", evidence: "Batteries 3 x AA required, included" }] },
 };
 
@@ -378,7 +378,10 @@ describe("automatic lookup stage", () => {
     expect(h.lookupCalls).toBe(1);
     const texts = h.sends.map((x) => x.text);
     expect(texts[0]).toMatch(/checking online/i);
-    expect(texts.join("\n")).toMatch(/maker's site \(zeta\.example\)/);
+    expect(texts.join("\n")).toMatch(/from the maker's site:/);
+    expect(texts.join("\n")).toContain("https://zeta.example/products/zeta-brain-rot-brian");
+    expect(texts.join("\n")).toMatch(/3 AA batteries — included/);
+    expect(texts.join("\n")).toMatch(/Nothing to buy for this one/);
     expect(texts.join("\n")).not.toMatch(/unknown/i);
     expect(h.storage.getState()?.gifts[0]).toMatchObject({ name: "Zeta Widget Brain Rot Brian", lookup: "done" });
     expect(new Set(h.sends.map((x) => x.key)).size).toBe(h.sends.length);

@@ -84,6 +84,8 @@ export interface Gift {
   createdByEvent: string;
   /** Online lookup state: "pending" = a lookup was promised and has not been applied yet. Absent = never looked up. */
   lookup?: "pending" | "done";
+  /** Where researched requirements came from: exact page URL, host and market (from the URL locale, e.g. "US"). */
+  sourcePage?: { url: string; host: string; region: string | null };
 }
 
 export interface Outbound {
@@ -134,6 +136,8 @@ export interface LookupFinding {
   host: string;
   /** Page-verified product name, only for an exact product match. */
   canonicalName: string | null;
+  /** Exact https URL of the page whose text was checked (manufacturer/listing only). Validated again by the core. */
+  url?: string | null;
 }
 
 export type InboundEvent =

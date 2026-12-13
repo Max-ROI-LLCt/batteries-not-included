@@ -24,12 +24,18 @@
   ],
   // PUBLIC (non-secret) config only. Secrets are NEVER put here: LINQ_API_KEY, LINQ_WEBHOOK_SECRET,
   // AZURE_OPENAI_API_KEY, ID_SALT, OWNER_PHONE, ADMIN_TOKEN live in Worker secrets (see .dev.vars.example).
-  // PUBLIC_LAUNCH is deliberately absent: until it is "1" the landing page does not show the number or the
-  // START button, even though the line exists. Go-live flips that one var after the first verified exchange.
+  // PUBLIC_LAUNCH="1" (2026-12-13, owner-approved after the acceptance gate) shows the number and the one-tap START button.
+  // Removing it hides both again. Telemetry is the dashboard-confirmed Merry Shipmas contract (src/telemetry/ms.ts).
   "vars": {
     "LINQ_PHONE_NUMBER": "+14152946420",
     "AZURE_OPENAI_BASE_URL": "https://npl-q1-oai-0dc85b24.openai.azure.com/openai/v1",
     "AZURE_OPENAI_DEPLOYMENT": "npl-q1-gpt54mini-20260317",
-    "VISION_DAILY_CAP": "300"
+    "VISION_DAILY_CAP": "300",
+    "LOOKUP_DAILY_CAP": "150",
+    "BRAIN_DAILY_CAP": "150",
+    "MS_PROJECT_ID": "batteries-not-included",
+    "MS_PROJECT_SLUG": "batteries-not-included",
+    "TELEMETRY_ENABLED": "1",
+    "PUBLIC_LAUNCH": "1"
   }
 }

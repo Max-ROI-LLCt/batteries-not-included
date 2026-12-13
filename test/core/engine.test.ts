@@ -51,7 +51,7 @@ describe("LIST / SHOP / TONIGHT", () => {
   it("LIST summarises every gift with ready / to do / unresolved counts and no percentage", () => {
     const { replies } = run([photo(fx.roboPup), photo(fx.glowGlobe), text("LIST")]);
     const list = replies[2]!.join("\n");
-    expect(list).toMatch(/2 gifts: 0 ready, 2 to do, 1 unresolved\./);
+    expect(list).toMatch(/2 gifts: 0 ready, 2 still to sort out\./);
     expect(list).toMatch(/1\. Robo-Pup Walker/);
     expect(list).toMatch(/2\. Glow Globe/);
     expect(list).not.toMatch(/%/);
@@ -278,7 +278,7 @@ describe("arithmetic: needs, owned inventory, unknowns", () => {
 
   it("a guessed requirement is qualified, never reported as confirmed, and cannot be 'ready' from stock alone", () => {
     const { state, replies } = run([photo(fx.mysteryRobot), text("I have 10 AA")]);
-    expect(replies[0]!.join("\n")).toMatch(/Needs 3 AA batteries, not included \(estimate, unconfirmed\)/);
+    expect(replies[0]!.join("\n")).toMatch(/Needs 3 AA batteries — not included \(estimate, unconfirmed\)/);
     const s = computeReadiness(state).statuses[0]!;
     expect(s.state).toBe("unresolved");
     expect(s.detail).toMatch(/not confirmed/);
@@ -507,7 +507,7 @@ describe("owner-observed usability fixes (first real exchange)", () => {
     expect(e.state.gifts[0]!.requirements.some((r) => r.kind === "battery")).toBe(false);
     // TONIGHT must not list unconfirmed prep as a job.
     const t = handleEvent(e.state, { eventId: "t1", kind: "text", text: "TONIGHT" });
-    expect(t.replies.map((r) => r.text).join(" ")).toMatch(/No preparation jobs/);
+    expect(t.replies.map((r) => r.text).join(" ")).toMatch(/Nothing to prepare tonight/);
   });
 
   it("a battery entry of unspecified size (but printed 'batteries required') never shows the word UNKNOWN", () => {

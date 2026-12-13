@@ -120,6 +120,11 @@ export interface LandingOptions {
   stats?: { replies: number; medianReplyMs: number | null } | null;
 }
 
+/** Official Merry Shipmas visit counter (the dashboard's "Connect your app" web snippet): <script src=".../u.js" data-project="<slug>">. */
+export const MS_ORIGIN = "https://app.merryshipmas.com";
+export const MS_SCRIPT_URL = `${MS_ORIGIN}/u.js`;
+export const MS_SLUG = "batteries-not-included";
+
 export function renderLanding(opts: LandingOptions): string {
   const { phone, version, storageOk } = opts;
   const turns = opts.turns ?? [];
@@ -262,7 +267,7 @@ ${turns.length === 0 ? '<li class="empty">No live conversations yet. This list o
 <p class="label">08 / Privacy</p>
 <h2 id="priv-h">Plain-language privacy.</h2>
 <div class="grid two">
-<div class="card"><h3>This page</h3><p>Sets no cookies and collects nothing about you. It runs no analytics: the host's optional analytics beacon is blocked by this page's security policy. Cloudflare's agent bridge script for AI tools may load; it sets no cookies.</p></div>
+<div class="card"><h3>This page</h3><p>We set no cookies and collect nothing about you ourselves. This page loads the competition's visit counter (<code>app.merryshipmas.com/u.js</code>), which keeps a random visitor ID in your browser and sends it, with the project name, to the competition so it can count visits. It never sees your photos or messages. The host's own analytics beacon is blocked. Cloudflare's agent bridge script for AI tools may load; it sets no cookies.</p></div>
 <div class="card"><h3>Texting</h3><p>You text first. Text DELETE to erase your gift list, or STOP to end the conversation, any time. For adults only: please don't send photos of children. The text message provider may keep messages under its own policy, so we can't promise it keeps none. <a href="/privacy">Read the full privacy notice.</a></p></div>
 </div>
 </section>
@@ -273,6 +278,7 @@ ${turns.length === 0 ? '<li class="empty">No live conversations yet. This list o
 </footer>
 </div>
 <script src="/app.js" defer></script>
+<script src="${MS_SCRIPT_URL}" data-project="${MS_SLUG}" defer></script>
 </body>
 </html>
 `;
@@ -324,7 +330,7 @@ export function renderPrivacy(opts: { telemetryOn: boolean; version: string }): 
     ["Other companies involved", "Linq (the messaging service) carries your messages and may keep them under its own policy, so we cannot promise zero retention. Microsoft Azure OpenAI reads photos and runs lookups; we ask it not to store the exchange, and Microsoft may retain data for abuse monitoring under its own terms. Cloudflare hosts the service and keeps ordinary operational logs. Our logs contain event names and counts, never your messages, photos or identifiers."],
     ["The public activity list", "The home page and /api/turns show the last five activity lines as generic phrases such as \"Sent a photo of a gift box\" or \"Replied in 2.1 s\", rounded to the minute. They never contain your words, gift names, photos or number. Text MIRROR OFF to keep your activity out of it, MIRROR ON to return. DELETE keeps your choice."],
     ["The competition counter", telemetryOn ? "This project is entered in NERDCONF Merry Shipmas. The first time a person messages the line, a one-way hash derived from their number (never the number itself, never any message content) is sent to the competition platform so it can count real users once. The builder's own and designated test numbers are excluded, and STOP or DELETE messages are never reported." : "This project is entered in NERDCONF Merry Shipmas. The competition's user counter is not switched on yet. When it is, only a one-way hash derived from a sender's number, never the number or any message content, will be sent once per person, with the builder's own and test numbers excluded. This notice will be updated when that happens."],
-    ["The web test", "The web test on the home page keeps nothing on our servers: your list lives in your browser tab, photos are sent to the same AI reader and then discarded, and it cannot send messages to anyone. To enforce daily limits we keep a one-way hash of your network address, with a counter, for up to three days. This page and the site set no cookies and run no analytics."],
+    ["The web test", "The web test on the home page keeps nothing on our servers: your list lives in your browser tab, photos are sent to the same AI reader and then discarded, and it cannot send messages to anyone. To enforce daily limits we keep a one-way hash of your network address, with a counter, for up to three days. We set no cookies and run no analytics of our own. The home page (not this page) also loads the competition's visit counter from app.merryshipmas.com, which stores a random visitor ID in your browser's local storage and sends it, with the project name, to the competition to count visits; it receives nothing you type or upload."],
     ["Your choices", "Text DELETE to erase your data, STOP to end the conversation (we will not message you again unless you text START), MIRROR OFF to leave the public list. For anything else, open an issue on the project's GitHub page."],
   ];
   return `<!doctype html>

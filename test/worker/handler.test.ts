@@ -66,9 +66,9 @@ describe("GET /", () => {
     expect(html).not.toMatch(/\b(reviews|testimonial)\b/i);
     expect(html).toContain("No live conversations yet");
     expect(html).not.toMatch(/<li class="[ps]">/); // the feed is empty until real traffic
-    // only our own script; no /u.js until the dashboard snippet is verified
-    expect(html).not.toContain("/u.js");
-    expect([...html.matchAll(/<script[^>]*>/gi)].map((m) => m[0])).toEqual(['<script src="/app.js" defer>']);
+    // our own script plus the official competition counter, exactly as the dashboard snippet specifies (and nothing else)
+    expect(html).toContain('<script src="https://app.merryshipmas.com/u.js" data-project="batteries-not-included" defer></script>');
+    expect([...html.matchAll(/<script[^>]*>/g)].map((m) => m[0])).toEqual(['<script src="/app.js" defer>', '<script src="https://app.merryshipmas.com/u.js" data-project="batteries-not-included" defer>']);
   });
 
   it("is responsive and ships hardened headers", async () => {
@@ -77,7 +77,8 @@ describe("GET /", () => {
     const csp = res.headers.get("content-security-policy")!;
     expect(csp).toMatch(/default-src 'none'/);
     // The only script ever allowed is the zone's first-party bridge path; no 'unsafe-*' for scripts.
-    expect(csp).toContain("script-src 'self' https://example.test/.webmcp/bridge.js;");
+    expect(csp).toContain("script-src 'self' https://example.test/.webmcp/bridge.js https://app.merryshipmas.com/u.js;");
+    expect(csp).toContain("connect-src 'self' https://app.merryshipmas.com;");
     expect(csp).not.toMatch(/script-src[^;]*'unsafe/);
     expect(csp).toContain("frame-ancestors 'none'");
     expect(res.headers.get("x-content-type-options")).toBe("nosniff");
@@ -95,7 +96,7 @@ describe("GET /", () => {
     for (const bad of ['+1555"><script>alert(1)</script>', "5551234567", "+0123456789", "", "   ", "tel:+15551234567"]) {
       const html = await (await get("/", okEnv({ LINQ_PHONE_NUMBER: bad, PUBLIC_LAUNCH: "1" }))).text();
       expect(html).not.toMatch(/href="sms:/);
-      expect(html).not.toMatch(/href="sms:/); expect(html).not.toMatch(/<script(?![^>]*src="\/app\.js")/);
+      expect(html).not.toMatch(/href="sms:/); expect(html).not.toMatch(/<script(?![^>]*src="(\/app\.js|https:\/\/app\.merryshipmas\.com\/u\.js)")/);
       expect(html).toContain("Texting hasn't opened yet");
     }
   });
@@ -150,7 +151,7 @@ describe("redesigned landing page", () => {
     const html = await (await get("/", okEnv())).text();
     expect(html).toContain("Illustration");
     expect(html).toContain("not a real conversation");
-    expect(html).toContain("Needs 4 AA batteries, not included");
+    expect(html).toContain("Needs 4 AA batteries — not included");
     expect(html).toContain("you still need to buy 2");
     expect(html).toContain("Robo-Pup Walker");
   });

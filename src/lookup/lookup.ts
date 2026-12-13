@@ -53,6 +53,7 @@ export function verifyClaim(
   pageText: string | null,
   host: string,
   photoName: string,
+  url: string | null = null,
 ): LookupFinding | null {
   if (claim["product_match"] !== "exact") return null;
   const page = pageText === null ? null : norm(pageText);
@@ -77,6 +78,7 @@ export function verifyClaim(
     return {
       source: maker ? "manufacturer" : "listing",
       host,
+      url,
       canonicalName: nameOnPage ? canonicalRaw : null,
       extraction: { ...claim, batteries: vb, tools: vt, other_items: vi, charge_needed: charge, account_or_app_setup: setup, assembly, question_for_user: null,
         prep_evidence: { charge: charge === "yes" ? String(prep["charge"] ?? "") : "", setup: setup === "yes" ? String(prep["setup"] ?? "") : "", assemble: assembly === "yes" ? String(prep["assemble"] ?? "") : "" } },
@@ -134,6 +136,6 @@ export async function lookupGift(cfg: LookupConfig, q: { name: string; identifie
   if (!url || !host) return { ok: true, finding: null, ms: ms(), why: "no_source_url" };
 
   const page = await fetchPage(url, cfg.page ?? DEFAULT_PAGE_LIMITS, f);
-  const finding = verifyClaim(claim, page.ok ? page.text : null, host, q.name);
+  const finding = verifyClaim(claim, page.ok ? page.text : null, host, q.name, page.ok ? (page.finalUrl ?? url) : null);
   return { ok: true, finding, ms: ms(), why: finding ? `${finding.source}${page.ok ? "" : `:page_${page.reason}`}` : "unverified_empty" };
 }

@@ -69,3 +69,23 @@ export function normalizeItemName(input: string): string {
 export function batteryLabel(name: string): string {
   return name === "UNKNOWN" || name === "" ? "Batteries (size not shown)" : `${name} batteries`;
 }
+
+/** "3 AA batteries" / "2 AAA batteries"; "AA batteries" when the count is not known. */
+export function countedBatteries(name: string, count: number | null): string {
+  return count === null ? batteryLabel(name) : `${count} ${batteryLabel(name)}`;
+}
+
+/** A page URL we are willing to show: https, no credentials, bounded, no fragment. Anything else -> null. */
+export function safePageUrl(raw: unknown): { url: string; host: string; region: string | null } | null {
+  if (typeof raw !== "string" || raw.length > 400 || /\s/.test(raw)) return null;
+  let u: URL;
+  try { u = new URL(raw); } catch { return null; }
+  if (u.protocol !== "https:" || u.username || u.password || (u.port && u.port !== "443")) return null;
+  u.hash = "";
+  const host = u.hostname.toLowerCase().replace(/^www\./, "");
+  if (!host.includes(".") || !/^[a-z0-9.-]+$/.test(host)) return null;
+  const url = u.toString();
+  if (url.length > 400) return null;
+  const loc = u.pathname.split("/").find((seg) => /^[a-z]{2}[-_][A-Za-z]{2}$/.test(seg));
+  return { url, host, region: loc ? loc.slice(3).toUpperCase() : null };
+}

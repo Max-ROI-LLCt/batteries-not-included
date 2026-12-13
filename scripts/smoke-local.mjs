@@ -60,7 +60,7 @@ await withDev(8791, [], async (base) => {
   const home = await timed(`${base}/`);
   check("GET / -> 200 text/html", home.res.status === 200 && /^text\/html/.test(home.res.headers.get("content-type") ?? ""), `${home.ms}ms, ${home.body.length} bytes`);
   check("landing: headline + honest pre-launch state", home.body.includes("Everything under the tree <em>works</em> on Christmas morning.") && home.body.includes("Texting hasn't opened yet"));
-  check("landing: the configured line number is NOT shown before PUBLIC_LAUNCH=1 (no sms: link, no number); only our own script", !/href="sms:/.test(home.body) && !home.body.includes("4152946420") && JSON.stringify([...home.body.matchAll(/<script[^>]*>/gi)].map((m) => m[0])) === '["<script src=\\"/app.js\\" defer>"]');
+  check("landing: the configured line number is NOT shown before PUBLIC_LAUNCH=1 (no sms: link, no number); our script plus the official u.js", !/href="sms:/.test(home.body) && !home.body.includes("4152946420") && JSON.stringify([...home.body.matchAll(/<script[^>]*>/gi)].map((m) => m[0])) === '["<script src=\\"/app.js\\" defer>","<script src=\\"https://app.merryshipmas.com/u.js\\" data-project=\\"batteries-not-included\\" defer>"]');
   check("landing: CSP + nosniff headers present", /default-src 'none'/.test(home.res.headers.get("content-security-policy") ?? "") && home.res.headers.get("x-content-type-options") === "nosniff");
 
   const h1 = await timed(`${base}/api/health`);

@@ -163,7 +163,7 @@ try {
   const ltexts = sent().slice(lbase.sent).map((m) => m.text);
   check("lookup: first reply is the short 'checking online' note", /checking online/i.test(ltexts[0] ?? ""), (ltexts[0] ?? "").slice(0, 100));
   check("lookup: ran exactly one search, fetched the cited page itself, one vision call", mock.search === lbase.search + 1 && mock.pages === lbase.pages + 1 && mock.azure === lbase.azure + 1);
-  check("lookup: result is attributed to its source, carries the verified requirement, corrects the name", /listing \(127\.0\.0\.1\)/.test(ltexts.join(" ")) && /3|AA/.test(ltexts.join(" ")) && /Zeta Widget Brain Rot Brian/.test(ltexts.join(" ")), ltexts.join(" | ").replace(/\n/g, " / ").slice(0, 200));
+  check("lookup: result is attributed to its source, carries the verified requirement, corrects the name", /from a retailer listing/.test(ltexts.join(" ")) && /3 AA batteries — included/.test(ltexts.join(" ")) && /3|AA/.test(ltexts.join(" ")) && /Zeta Widget Brain Rot Brian/.test(ltexts.join(" ")), ltexts.join(" | ").replace(/\n/g, " / ").slice(0, 200));
   check("lookup: no internal 'UNKNOWN' wording reaches the user", !/unknown/i.test(ltexts.join(" ")));
   const lkeys = sent().slice(lbase.sent).map((m) => m.key);
   check("lookup: reply keys are distinct and the second stage has its own key", new Set(lkeys).size === lkeys.length && lkeys.some((k) => k.includes(":lookup")));

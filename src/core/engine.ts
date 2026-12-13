@@ -21,7 +21,7 @@ import {
   tonightText,
   welcome,
 } from "./render";
-import { normalizeItemName, tokenize } from "./text";
+import { normalizeItemName, safePageUrl, tokenize } from "./text";
 import type { Gift, HandleResult, HouseholdState, InboundEvent, Outbound, PrepJob } from "./types";
 
 export const MAX_EVENTS = 500;
@@ -207,12 +207,13 @@ function onLookup(s: HouseholdState, giftId: string, finding: import("./types").
     return lookupNothing(g);
   }
   const x = { ...usable, batteries: stamp(usable.batteries), tools: stamp(usable.tools), other_items: stamp(usable.other_items), question_for_user: null };
-  const before = g.name;
   const merged = mergeIntoGift(g, x, finding.canonicalName);
   merged.lookup = "done";
+  const page = finding.source === "estimate" ? null : safePageUrl(finding.url);
+  if (page) merged.sourcePage = page;
   s.gifts = s.gifts.map((y) => (y.id === merged.id ? merged : y));
   s.pending = merged.question ? { giftId: merged.id, question: merged.question } : null;
-  return lookupResult(merged, finding.host, finding.source, before);
+  return lookupResult(merged, s, finding.host, finding.source);
 }
 
 // ---------------------------------------------------------------------------------------

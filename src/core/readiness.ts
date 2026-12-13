@@ -114,6 +114,7 @@ export function computeReadiness(state: HouseholdState): Readiness {
       } else {
         const job = r.name as PrepJob;
         const label = PREP_LABEL[job];
+        if (r.included === "unknown" && r.source === "unknown") continue; // never seen anywhere: not a task, not an open item
         if (r.included === "unknown") {
           statuses.push({ ...base, label, state: "unresolved", detail: "not known whether this is needed", coveredByOwned: 0, shortfall: 0 });
         } else if (r.done) {

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { INGEST_URL, isExcluded, personHash, reportIfEligible, type TelemetryEnv } from "../../src/telemetry/ms";
+import { createHmac } from "node:crypto";
+import { INGEST_URL, isExcluded, personHash, reportIfEligible, resetTelemetryWarningsForTests, type TelemetryEnv } from "../../src/telemetry/ms";
 
 const OWNER = "+447700900111", USER = "+447700900222";
 function env(over: Partial<TelemetryEnv> = {}) {
@@ -70,5 +71,50 @@ describe("reportIfEligible", () => {
     expect(await reportIfEligible(e, USER, "hi", okFetch(calls))).toBe("sent");
     const boom = (async () => { throw new Error("net"); }) as unknown as typeof fetch;
     expect(await reportIfEligible(env().e, "+447700900444", "hi", boom)).toBe("failed");
+  });
+});
+
+describe("the dashboard snippet contract", () => {
+  const snippet = (key: string, project: string, raw: string) => "u_" + createHmac("sha256", key.trim()).update(`${project}:linq:${raw.trim()}`).digest("hex").slice(0, 24);
+
+  it("is byte-for-byte equivalent to the snippet's node createHmac for many keys and senders", async () => {
+    const keys = ["k", "a-much-longer-ingest-key-0123456789abcdef", " padded-key \n", "ms_ingest_\u00e9"];
+    const senders = ["+14155550123", "+447700900111", " +14155550123 ", "person@example.com", "+819012345678"];
+    for (const k of keys) for (const x of senders) expect(await personHash(k, "batteries-not-included", x)).toBe(snippet(k, "batteries-not-included", x));
+  });
+
+  it("posts exactly {project_id, channel, hashed_person_id} as application/json with redirect:'error' and a 3 s timeout", async () => {
+    resetTelemetryWarningsForTests();
+    const seen: RequestInit[] = [];
+    const f = (async (_u: string, init: RequestInit) => { seen.push(init); return new Response("{}", { status: 200 }); }) as unknown as typeof fetch;
+    const { e } = env({ MS_PROJECT_ID: "batteries-not-included", MS_INGEST_KEY: " key-with-space \n" });
+    expect(await reportIfEligible(e, "+14155550123", "hi", f)).toBe("sent");
+    const init = seen[0]!;
+    expect(init.redirect).toBe("error");
+    expect(init.signal).toBeInstanceOf(AbortSignal);
+    expect((init.headers as Record<string, string>)["content-type"]).toBe("application/json");
+    expect((init.headers as Record<string, string>)["x-ms-ingest-key"]).toBe("key-with-space");
+    expect(JSON.parse(String(init.body))).toEqual({ project_id: "batteries-not-included", channel: "linq", hashed_person_id: snippet("key-with-space", "batteries-not-included", "+14155550123") });
+  });
+
+  it("warns once per reason (missing key, HTTP status, network) and never prints identifiers or keys", async () => {
+    resetTelemetryWarningsForTests();
+    const warns: string[] = [];
+    const orig = console.warn; console.warn = (m: string) => { warns.push(String(m)); };
+    try {
+      const noKey = env({ MS_INGEST_KEY: "  " }).e;
+      await reportIfEligible(noKey, "+14155550123", "hi"); await reportIfEligible(noKey, "+14155550124", "hi");
+      const http = (async () => new Response("x", { status: 401 })) as unknown as typeof fetch;
+      const net = (async () => { throw new TypeError("fetch failed +14155550125"); }) as unknown as typeof fetch;
+      for (let i = 0; i < 3; i++) await reportIfEligible(env().e, "+1415555010" + i, "hi", http);
+      for (let i = 0; i < 3; i++) await reportIfEligible(env().e, "+1415555020" + i, "hi", net);
+    } finally { console.warn = orig; }
+    expect(warns.map((w) => JSON.parse(w).reason)).toEqual(["missing_key", "http_401", "network"]);
+    expect(warns.join("")).not.toMatch(/4155550|test-ingest-key/);
+  });
+
+  it("a redirect response (fetch rejects under redirect:'error') is a quiet failure, never an exception", async () => {
+    const redir = (async () => { throw new TypeError("redirect mode is set to error"); }) as unknown as typeof fetch;
+    expect(await reportIfEligible(env().e, USER, "hi", redir)).toBe("failed");
   });
 });

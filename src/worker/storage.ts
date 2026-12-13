@@ -5,7 +5,7 @@ export const SCHEMA_VERSION = 1;
 const LATENCY_KEEP = 1000;
 
 export interface KindStats { kind: string; count: number; ok: number; p50: number | null; p95: number | null; max: number | null }
-export interface MetricsSummary { visionToday: number; lookupToday: number; day: string; stats: KindStats[] }
+export interface MetricsSummary { visionToday: number; lookupToday: number; day: string; stats: KindStats[]; recent: Array<{ at: string; kind: string; ms: number; ok: boolean }> }
 
 /**
  * Small aggregate storage object (SQLite-backed Durable Object).
@@ -121,6 +121,8 @@ export class AggregateStore extends DurableObject<Env> {
       return { kind, count: rows.length, ok: rows.filter((r) => r.ok === 1).length, p50: q(0.5), p95: q(0.95), max: ms.length ? ms[ms.length - 1]! : null };
     });
     const lookups = [...sql.exec<{ n: number }>("SELECT n FROM budget_kind WHERE day = ? AND kind = 'lookup'", day)][0]?.n ?? 0;
-    return { visionToday: used, lookupToday: lookups, day, stats };
+    const recent = [...sql.exec<{ ts: number; kind: string; ms: number; ok: number }>("SELECT ts, kind, ms, ok FROM latency ORDER BY id DESC LIMIT 30")]
+      .reverse().map((r) => ({ at: new Date(Math.floor(r.ts / 1000) * 1000).toISOString(), kind: r.kind, ms: r.ms, ok: r.ok === 1 }));
+    return { visionToday: used, lookupToday: lookups, day, stats, recent };
   }
 }

@@ -46,11 +46,12 @@ const SECURITY_HEADERS: Record<string, string> = {
  * path (as tooloffer does) so the injected CSP stays well-formed; every other script, including the
  * zone's optional analytics beacon, remains blocked.
  */
+import { MS_ORIGIN, MS_SCRIPT_URL } from "./landing";
 function htmlCsp(origin: string): string {
   return [
     "default-src 'none'",
-    `script-src 'self' ${origin}/.webmcp/bridge.js`,
-    "connect-src 'self'",
+    `script-src 'self' ${origin}/.webmcp/bridge.js ${MS_SCRIPT_URL}`,
+    `connect-src 'self' ${MS_ORIGIN}`, // the competition's visit counter posts a beacon here (see /privacy)
     "style-src 'unsafe-inline'",
     "img-src data: blob:",
     "base-uri 'none'",

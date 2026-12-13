@@ -1,9 +1,14 @@
 // Merry Shipmas "real user" ping. Sent from the server only; the raw sender never leaves the Worker.
 //
-// CONTRACT STATUS: endpoint, header name (X-MS-Ingest-Key), channel "linq" and the u_<24 hex> form are confirmed by the
-// challenge text read through the authenticated MCP. The exact HMAC INPUT STRING and the project_id value are NOT stated
-// there; they must come from the dashboard's "Connect your app" panel. Until the owner confirms them and sets
-// TELEMETRY_ENABLED=1, nothing is sent. Intended input (CLAUDE.md): HMAC-SHA256(MS_INGEST_KEY, `${MS_PROJECT_ID}:linq:${sender}`).
+// CONTRACT (authoritative: the project's "Connect your app" dashboard snippet, supplied by the owner 2026-12-13):
+//   POST https://app.merryshipmas.com/api/v1/public/users
+//   headers  X-MS-Ingest-Key: <MS_INGEST_KEY>, Content-Type: application/json
+//   body     { project_id: "batteries-not-included", channel: "linq", hashed_person_id }
+//   hashed_person_id = "u_" + hex(HMAC-SHA256(key = MS_INGEST_KEY.trim(), msg = `${project_id}:linq:${sender.trim()}`)).slice(0, 24)
+//   timeout 3000 ms, redirect "error"; failures never block a reply; missing-key / HTTP / network warnings are emitted once per reason.
+// Workers adaptation: crypto.subtle HMAC instead of node:crypto createHmac (equivalence is unit-tested against node's createHmac).
+// `sender` is the webhook handle after normalizeHandle(): E.164 phone numbers pass through unchanged (identical to the raw
+// handle); e-mail handles are lower-cased so one person always maps to one hash.
 import { parseCommand } from "../core";
 import { normalizeHandle } from "../linq/events";
 
@@ -21,10 +26,19 @@ export interface TelemetryEnv {
 }
 
 export async function personHash(ingestKey: string, projectId: string, sender: string): Promise<string> {
-  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(ingestKey), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-  const sig = new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(`${projectId}:linq:${sender}`)));
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(ingestKey.trim()), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const sig = new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(`${projectId}:linq:${sender.trim()}`)));
   return "u_" + [...sig].map((b) => b.toString(16).padStart(2, "0")).join("").slice(0, 24);
 }
+
+const warned = new Set<string>();
+/** One console warning per reason per isolate; never contains an identifier, a key or a response body. */
+function warnOnce(reason: string): void {
+  if (warned.has(reason)) return;
+  warned.add(reason);
+  console.warn(JSON.stringify({ event: "telemetry_warning", reason }));
+}
+export function resetTelemetryWarningsForTests(): void { warned.clear(); }
 
 export function isExcluded(env: TelemetryEnv, sender: string): boolean {
   const s = normalizeHandle(sender);
@@ -40,27 +54,30 @@ export type ReportOutcome = "disabled" | "excluded" | "ineligible" | "duplicate"
  */
 export async function reportIfEligible(env: TelemetryEnv, sender: string, text: string | null, fetchImpl: typeof fetch = fetch): Promise<ReportOutcome> {
   try {
-    if (env.TELEMETRY_ENABLED !== "1" || !env.MS_INGEST_KEY || !env.MS_PROJECT_ID || !env.AGGREGATE) return "disabled";
+    if (env.TELEMETRY_ENABLED !== "1" || !env.MS_PROJECT_ID || !env.AGGREGATE) return "disabled";
+    const key = (env.MS_INGEST_KEY ?? "").trim();
+    if (!key) { warnOnce("missing_key"); return "disabled"; }
     if (isExcluded(env, sender)) return "excluded";
     if (text !== null) {
       const t = parseCommand(text).type;
       if (t === "stop" || t === "delete") return "ineligible"; // never ping for opt-out/erasure
     }
-    const hash = await personHash(env.MS_INGEST_KEY, env.MS_PROJECT_ID, normalizeHandle(sender));
+    const hash = await personHash(key, env.MS_PROJECT_ID, normalizeHandle(sender));
     const agg = env.AGGREGATE.getByName("aggregate");
     if (!(await agg.markReported(hash))) return "duplicate";
     const res = await fetchImpl(INGEST_URL, {
       method: "POST",
-      headers: { "content-type": "application/json", "x-ms-ingest-key": env.MS_INGEST_KEY },
+      headers: { "content-type": "application/json", "x-ms-ingest-key": key },
       body: JSON.stringify({ project_id: env.MS_PROJECT_ID, channel: "linq", hashed_person_id: hash }),
-      signal: AbortSignal.timeout(5000),
+      signal: AbortSignal.timeout(3000),
+      redirect: "error",
     });
     void res.body?.cancel();
-    if (!res.ok) { await agg.unmarkReported(hash); console.log(JSON.stringify({ event: "telemetry", status: res.status })); return "failed"; }
+    if (!res.ok) { await agg.unmarkReported(hash); warnOnce(`http_${res.status}`); return "failed"; }
     console.log(JSON.stringify({ event: "telemetry", status: res.status }));
     return "sent";
   } catch {
-    console.log(JSON.stringify({ event: "telemetry", status: "error" }));
+    warnOnce("network");
     return "failed";
   }
 }
