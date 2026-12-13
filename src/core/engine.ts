@@ -123,7 +123,7 @@ function onText(s: HouseholdState, _eventId: string, text: unknown, opts: Engine
 
   switch (cmd.type) {
     case "help":
-      return helpText();
+      return helpText(opts.check === true);
     case "list":
       return listText(s);
     case "shop":

@@ -173,7 +173,7 @@ const media = (host = `127.0.0.1:${MOCK_PORT}`) => [{ type: "media", id: "att_" 
 const vars = {
   LOCAL_TEST_MODE: "1", LOCAL_LINQ_BASE_URL: `http://127.0.0.1:${MOCK_PORT}`, LOCAL_MEDIA_HOSTS: `127.0.0.1:${MOCK_PORT}`,
   AZURE_OPENAI_BASE_URL: `http://127.0.0.1:${MOCK_PORT}`, AZURE_OPENAI_DEPLOYMENT: "local-mock", AZURE_OPENAI_API_KEY: "fake-azure",
-  ...(EXEC_MODE ? { CHECK_EXECUTOR_URL: `http://127.0.0.1:${MOCK_PORT}/exec`, CHECK_EXEC_SECRET: EXEC_SECRET } : { LUXOR_API_KEY: "fake-luxor", LOCAL_LUXOR_BASE_URL: `http://127.0.0.1:${MOCK_PORT}` }), CHECK_MODE: "on", LINQ_API_KEY: "fake-linq", LINQ_WEBHOOK_SECRET: WH_SECRET, ID_SALT: "local-e2e-salt", LINQ_PHONE_NUMBER: LINE, OPS_TOKEN: ADMIN, BOARD_ENABLED: "1",
+  ...(EXEC_MODE ? { CHECK_EXECUTOR_URL: `http://127.0.0.1:${MOCK_PORT}/exec`, CHECK_EXEC_SECRET: EXEC_SECRET } : { CHECK_EXECUTOR_URL: "", LUXOR_API_KEY: "fake-luxor", LOCAL_LUXOR_BASE_URL: `http://127.0.0.1:${MOCK_PORT}` }), CHECK_MODE: "on", LINQ_API_KEY: "fake-linq", LINQ_WEBHOOK_SECRET: WH_SECRET, ID_SALT: "local-e2e-salt", LINQ_PHONE_NUMBER: LINE, OPS_TOKEN: ADMIN, BOARD_ENABLED: "1",
 };
 const args = ["dev", "--local", "--ip", "127.0.0.1", "--port", String(DEV_PORT), "--persist-to", `/tmp/bni-e2e-${process.pid}`, ...Object.entries(vars).flatMap(([k, v]) => ["--var", `${k}:${v}`])];
 const child = spawn(path.join(root, "node_modules/.bin/wrangler"), args, { cwd: root, env: { ...process.env, WRANGLER_SEND_METRICS: "false", NO_COLOR: "1", CI: "1" }, stdio: ["ignore", "pipe", "pipe"], detached: true });

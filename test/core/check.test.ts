@@ -119,3 +119,14 @@ describe("CHECK: applying a sandbox-verified outcome", () => {
     expect(texts(step(s, { eventId: "c:check", kind: "check", giftId: "gift-1", outcome: ok([{ type: "AA", count: 3, included: "yes" }]) }))).toEqual([]);
   });
 });
+
+describe("HELP advertises CHECK only when it is available to this chat", () => {
+  it("off: no CHECK line; on: one plain line with the limit", () => {
+    const off = texts(handleEvent(withGift(), { kind: "text", eventId: "h1", text: "HELP" } as never, { lookup: true })).join(" ");
+    expect(off).not.toMatch(/CHECK/);
+    const on = texts(handleEvent(withGift(), { kind: "text", eventId: "h2", text: "HELP" } as never, { lookup: true, check: true })).join(" ");
+    expect(on).toMatch(/Text CHECK \(or CHECK 2\)/);
+    expect(on).toMatch(/exact sentence is really on it/);
+    expect(on).toMatch(/3 per day/);
+  });
+});

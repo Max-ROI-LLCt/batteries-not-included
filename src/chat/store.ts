@@ -73,7 +73,7 @@ export class ChatStore extends DurableObject<Env> {
           }),
       // Sandbox CHECK: off unless a way to reach Luxor AND CHECK_MODE ("owner" first, "on" once proven) are configured.
       // Preferred: the full-Node executor (CHECK_EXECUTOR_URL + CHECK_EXEC_SECRET). Fallback: the Worker's own fetch client with LUXOR_API_KEY.
-      ...(checkAccess(e) && (e["CHECK_MODE"] === "owner" || e["CHECK_MODE"] === "on")
+      ...(checkAccess(e) && ((e["CHECK_MODE"] as string | undefined) === "owner" || (e["CHECK_MODE"] as string | undefined) === "on")
         ? {
             check: {
               mode: e["CHECK_MODE"] as "owner" | "on",

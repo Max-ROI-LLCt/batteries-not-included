@@ -1,6 +1,6 @@
 # Luxor executor on AWS Lambda (Package 008)
 
-Status 2026-12-13: **deployed executor proof PASSED (owner-run, real Luxor, session `01a26ded-6d83-7c8f-9fea-990003f88931`, terminated). Worker 0.8.0 is connected to it (`CHECK_EXECUTOR_URL`, three Worker secrets) and the Worker's own `LUXOR_API_KEY` is deleted. The Worker-to-executor call from a real chat (phone test) has not happened yet.** CHECK is owner-only (`CHECK_MODE=owner`) and unadvertised.
+Status 2026-12-13: **in production.** Deployed executor proof passed (owner-run, session `01a26ded-…`), Worker connected (0.8.0), and the owner's real phone round trip passed (session `01a27060-7472-7544-8ca4-68cacc173195`, 3593 ms Worker-side, details in `handoff/LUXOR-SPONSOR-PROOF.md`). Worker 0.9.0 has `CHECK_MODE=on` (public, caps 20/day global, 3/day/chat). The Worker holds no Luxor key.
 
 ## Why this exists
 Two production CHECKs failed at `ready:bad_data_plane_host` (our own endpoint allowlist; the Worker fetch transport was never exercised) and Connect's bidirectional streaming needs HTTP/2, which Workers' stubbed `node:http2` cannot give. The official `@luxorai/sandbox` SDK is proven from Node (owner receipts, below), so a tiny Node service runs it and the Worker calls it. Alternatives considered (Azure Functions, Cloudflare Containers, more fetch-transport work) are in the Package 007R notes in SHIP-LOG.

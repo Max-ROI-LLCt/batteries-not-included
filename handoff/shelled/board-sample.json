@@ -1,0 +1,151 @@
+{
+  "_note": "MADE-UP SAMPLE for building the UI against: invented toys, not real data, not a real conversation. Real data comes from GET /api/board after a parent texts BOARD.",
+  "view": {
+    "gifts": [
+      {
+        "number": 1,
+        "name": "Robo-Pup Walker",
+        "identifier": "RP-200",
+        "sourcePage": null,
+        "question": null,
+        "requirements": [
+          {
+            "key": "battery:AA",
+            "kind": "battery",
+            "label": "AA batteries",
+            "count": 4,
+            "state": "needs_action",
+            "detail": "need 4, 2 covered by what you own, buy 2",
+            "source": "photo_text",
+            "resolution": "confirmed",
+            "done": false
+          },
+          {
+            "key": "tool:phillips screwdriver",
+            "kind": "tool",
+            "label": "phillips screwdriver",
+            "count": null,
+            "state": "needs_action",
+            "detail": "need a phillips screwdriver",
+            "source": "photo_text",
+            "resolution": "confirmed",
+            "done": false
+          }
+        ]
+      },
+      {
+        "number": 2,
+        "name": "Star Projector Lamp",
+        "identifier": "SP-9",
+        "sourcePage": null,
+        "question": "If it needs batteries, send the back or side of the box. I haven't assumed anything.",
+        "requirements": [
+          {
+            "key": "prep:charge",
+            "kind": "prep",
+            "label": "charge it",
+            "count": null,
+            "state": "ready",
+            "detail": "done",
+            "source": "estimate",
+            "resolution": "estimated",
+            "done": true
+          }
+        ]
+      },
+      {
+        "number": 3,
+        "name": "Mystery Drone Kit",
+        "identifier": null,
+        "sourcePage": null,
+        "question": "How many AAA does the controller take?",
+        "requirements": [
+          {
+            "key": "battery:AAA",
+            "kind": "battery",
+            "label": "AAA batteries",
+            "count": null,
+            "state": "unresolved",
+            "detail": "not known whether the box includes them",
+            "source": "estimate",
+            "resolution": "unknown",
+            "done": false
+          },
+          {
+            "key": "prep:assemble",
+            "kind": "prep",
+            "label": "assemble it",
+            "count": null,
+            "state": "needs_action",
+            "detail": "to do (estimated)",
+            "source": "estimate",
+            "resolution": "estimated",
+            "done": false
+          }
+        ]
+      }
+    ],
+    "shopping": [
+      {
+        "kind": "battery",
+        "item": "AA",
+        "label": "AA batteries",
+        "needed": 4,
+        "owned": 2,
+        "toBuy": 2,
+        "estimated": false,
+        "unresolvedGifts": []
+      },
+      {
+        "kind": "battery",
+        "item": "AAA",
+        "label": "AAA batteries",
+        "needed": 0,
+        "owned": 0,
+        "toBuy": 0,
+        "estimated": false,
+        "unresolvedGifts": [
+          3
+        ]
+      }
+    ],
+    "tools": [
+      {
+        "name": "phillips screwdriver",
+        "giftNumbers": [
+          1
+        ],
+        "owned": false
+      }
+    ],
+    "tonight": {
+      "jobs": [
+        {
+          "giftNumber": 2,
+          "giftName": "Star Projector Lamp",
+          "job": "charge",
+          "label": "charge it",
+          "done": true
+        },
+        {
+          "giftNumber": 3,
+          "giftName": "Mystery Drone Kit",
+          "job": "assemble",
+          "label": "assemble it",
+          "done": false
+        }
+      ],
+      "openCount": 1,
+      "estimatedMinutes": 5
+    },
+    "inventory": {
+      "AA": 2
+    },
+    "counts": {
+      "ready": 1,
+      "needsAction": 3,
+      "unresolved": 1
+    }
+  },
+  "expiresAt": 1798000000000
+}

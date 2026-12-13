@@ -36,9 +36,10 @@ export function welcome(privacyUrl: string | null, providerNotice = false): stri
   ];
 }
 
-export function helpText(): string[] {
+export function helpText(check = false): string[] {
   return [
     "Send a photo of a gift's box to add it. Then: LIST (gifts and status), SHOP (what to buy), TONIGHT (what to do), I have 12 AA (what you own), DONE <item>, REMOVE <gift number>, MIRROR OFF (hide from the public feed), DELETE (erase my data), STOP.",
+    ...(check ? ["Not sure a battery count is right? Text CHECK (or CHECK 2): I read the maker's own page in a locked-down sandbox, confirm the exact sentence is really on it, and show you the link. Limit: 3 per day."] : []),
   ];
 }
 

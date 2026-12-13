@@ -1,14 +1,14 @@
 # Live judge demonstration (Batteries Not Included)
 
 Updated 2026-12-13 (Package 008). Live service: https://batteries.kinganlogic.com/ . Line: +1 (415) 294-6420 (tap the START button on the page). Sponsor proof: `handoff/LUXOR-SPONSOR-PROOF.md`.
-**CHECK is owner-only until a genuine phone-to-Luxor-to-phone run succeeds** (the deployed executor itself has passed: session `01a26ded-6d83-7c8f-9fea-990003f88931`, 3 AA included, about 2.6 s inside the executor): sections marked (CHECK) are demonstrable only after the owner switches `CHECK_MODE` to `on`. Until then show the receipt instead.
+**CHECK is public (Worker 0.9.0)** after the owner's genuine phone-to-Luxor-to-phone run (session `01a27060-7472-7544-8ca4-68cacc173195`, 3 AA included, about 4 s receipt to result, 1.9 s of sandbox work): sections marked (CHECK) run live. Caps: 3 per chat per day, 20 per day overall. A judge who has used up the chat cap should be shown the recorded receipt instead.
 
 ## 90-second path (parent's view)
 1. **Landing page** on a phone: one tap opens a text to START. Show the privacy card and the live public feed (`/api/turns`): five genuine, generic lines, no names or numbers.
 2. **Text START**: welcome in 3 short messages (privacy, DELETE/STOP).
 3. **Photo of a gift box** (the Brian box works): reply in ~2 s names the gift; "checking online" then the maker's page result, e.g. "3 AA batteries — included", with the exact page link, and one outcome sentence. The Linq main challenge: this is a stateful readiness plan, not Q&A.
 4. **LIST / SHOP / TONIGHT / I have 12 AA / DONE charge**: same list everywhere; owned stock is never deducted twice.
-5. **(CHECK)** Text `CHECK`: "Checking gift 1 ... in an isolated sandbox", then about 5-15 s later "Checked in an isolated sandbox: the maker's page for ... says 3 AA batteries (included)" with the link and "That matches your list". Show the public feed line "Verified a gift against the maker's page in an isolated sandbox".
+5. **(CHECK)** Text `CHECK` (the gift needs a maker page the service found; a photo of the Brian box does): "Checking gift 1 ... in an isolated sandbox", then about 5-15 s later "Checked in an isolated sandbox: the maker's page for ... says 3 AA batteries (included)" with the link and "That matches your list". Show the public feed line "Verified a gift against the maker's page in an isolated sandbox".
 6. **Show the proof**: the three execution receipts in the sponsor-proof page (the last one is through the deployed AWS executor, with the CloudWatch line); `node scripts/luxor-exec-probe.mjs <URL>` shows the endpoint rejecting unsigned/forged/oversize requests; sponsor-proof page; re-run the two `curl` commands there to show the document hash equals the receipt's; the Luxor dashboard session list for the session id and its terminated state.
 
 ## What each sponsor sees

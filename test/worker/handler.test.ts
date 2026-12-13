@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { handleRequest, VERSION, type AppEnv } from "../../src/worker/handler";
-import { displayNumber, renderLanding, validPublicNumber } from "../../src/worker/landing";
+import { checkIsPublic } from "../../src/luxor/access";
+import { displayNumber, renderLanding, renderPrivacy, validPublicNumber } from "../../src/worker/landing";
 
 const okEnv = (extra: Partial<AppEnv> = {}): AppEnv => ({
   AGGREGATE: { getByName: () => ({ health: async () => ({ schemaVersion: 1 }) }) },
@@ -214,5 +215,28 @@ describe("launch gating", () => {
     }
     const live = okEnv({ LINQ_PHONE_NUMBER: "+14152946420", PUBLIC_LAUNCH: "1" });
     expect(await (await get("/", live)).text()).toContain('href="sms:+14152946420?&amp;body=START"');
+  });
+});
+
+describe("CHECK on the public pages", () => {
+  it("home page and privacy notice mention CHECK only when it is public", () => {
+    const off = renderLanding({ phone: "+14152946420", version: "x", storageOk: true });
+    expect(off).not.toMatch(/Text CHECK|id="check"/);
+    const on = renderLanding({ phone: "+14152946420", version: "x", storageOk: true, checkPublic: true });
+    expect(on).toMatch(/Not sure\? Text CHECK\./);
+    expect(on).toMatch(/Our own code then checks that very sentence is on the page/);
+    expect(on).toMatch(/Up to 3 checks per chat per day/);
+    expect(on).not.toMatch(/lambda|AWS_IAM|SigV4|HMAC/i); // plain language, no internals on the consumer page
+    expect(renderPrivacy({ telemetryOn: true, version: "x" })).not.toMatch(/Sandbox checks/);
+    const p = renderPrivacy({ telemetryOn: true, version: "x", checkOn: true });
+    expect(p).toMatch(/Sandbox checks \(CHECK\)/);
+    expect(p).toMatch(/never your photos, messages, name or number/);
+  });
+  it("checkIsPublic needs mode on AND a configured route", () => {
+    const base = { CHECK_EXECUTOR_URL: "https://abcd.lambda-url.us-east-1.on.aws/", CHECK_EXEC_SECRET: "s", CHECK_AWS_KEY_ID: "k", CHECK_AWS_SECRET: "x" };
+    expect(checkIsPublic({ ...base, CHECK_MODE: "on" })).toBe(true);
+    expect(checkIsPublic({ ...base, CHECK_MODE: "owner" })).toBe(false);
+    expect(checkIsPublic({ CHECK_MODE: "on" })).toBe(false);
+    expect(checkIsPublic({ ...base, CHECK_MODE: "on", CHECK_AWS_SECRET: "" })).toBe(false);
   });
 });
