@@ -31,6 +31,10 @@ export interface CheckOptions {
   now?: () => number;
   /** Where pypdf (pinned) is installed inside the VM, for PDFs. Skipped when the document is not a PDF. */
   pypdfSpec?: string;
+  /** Receives the raw failure (for sanitized monitoring by the caller). Never shown to users. */
+  onError?: (e: unknown) => void;
+  /** Local test harness only: allow these http hosts in the URL check. */
+  testHosts?: readonly string[];
 }
 
 export interface VerifiedFinding { type: string; count: number; included: "yes" | "no" | "unknown"; quote: string; confirmedByWorker: "text" | "hash" }
@@ -50,7 +54,23 @@ const DOC_PATH = `${WORK}/doc.bin`;
 const PARSER_PATH = `${WORK}/parse.py`;
 const DEPS = `${WORK}/deps`;
 
-const norm = (s: string) => s.replace(/\u00d7/g, "x").replace(/\u00a0/g, " ").replace(/[\u2013\u2014]/g, "-").replace(/\s+/g, " ").trim().toLowerCase();
+/** Letters and digits only, one space between runs: robust to entities, punctuation, dashes and spacing differences between two extractors. */
+const norm = (s: string) => ` ${s.normalize("NFKC").toLowerCase().replace(/\u00d7/g, "x").replace(/[^\p{L}\p{N}]+/gu, " ").trim()} `;
+/**
+ * The quote must appear in the Worker's own text on token boundaries. The parser may have cut the quote mid-word at either end
+ * (it caps quotes at 300 characters), so the first and last tokens are not required to be whole words; every token between them is.
+ */
+export function containsQuote(hay: string, quote: string): boolean {
+  const tokens = norm(quote).trim().split(" ").filter(Boolean);
+  if (tokens.length === 0) return false;
+  const core = tokens.length > 2 ? tokens.slice(1, -1) : tokens;
+  return hay.includes(` ${core.join(" ")} `);
+}
+/** The quote itself must name the battery type as a whole word (so a finding for "AA" cannot rest on a quote about "AAA"). */
+export function quoteNamesType(quote: string, type: string): boolean {
+  if (!/^[A-Za-z0-9]{1,8}$/.test(type)) return false;
+  return new RegExp(`(^|[^A-Za-z0-9])${type}([^A-Za-z0-9]|$)`, "i").test(quote);
+}
 const hex64 = /^[0-9a-f]{64}$/;
 
 /** Strict validation of the parser's one JSON line: unknown shapes are rejected, never half-trusted. */
@@ -96,7 +116,8 @@ export async function runCheck(client: SandboxClientLike, doc: WorkerDocument, o
   const mode = opts.mode ?? "auto";
   const deadline = opts.deadlineMs ?? 45_000;
   const t0 = now();
-  if (!checkPageUrl(doc.url, {}) || !checkPageUrl(doc.finalUrl, {})) return { ok: false, reason: "bad_url" };
+  const th = opts.testHosts ? { testHosts: opts.testHosts } : {};
+  if (!checkPageUrl(doc.url, th) || !checkPageUrl(doc.finalUrl, th)) return { ok: false, reason: "bad_url" };
   const isPdf = doc.contentType === "application/pdf" || (doc.bytes[0] === 0x25 && doc.bytes[1] === 0x50 && doc.bytes[2] === 0x44 && doc.bytes[3] === 0x46);
   const isHtmlOrText = /^(text\/|application\/xhtml)/.test(doc.contentType);
   if (!isPdf && !isHtmlOrText) return { ok: false, reason: "unsupported_document" };
@@ -109,7 +130,7 @@ export async function runCheck(client: SandboxClientLike, doc: WorkerDocument, o
       const needsNet = mode !== "transfer" || isPdf;
       try {
         holder.session = await client.create({ name: `bni-check-${crypto.randomUUID().slice(0, 8)}`, allowInbound: false, allowOutbound: needsNet, ...(needsNet ? { allowDomains: egress(doc, isPdf, mode) } : {}), maxDurationMs: Math.max(60_000, deadline + 15_000), cpuCores: 1, memoryMb: 1024 });
-      } catch { return { ok: false, reason: "sandbox_unavailable" }; }
+      } catch (e) { try { opts.onError?.(e); } catch { /* monitoring only */ } return { ok: false, reason: "sandbox_unavailable" }; }
       const s: SandboxSessionLike = holder.session;
       await s.exec(["mkdir", "-p", DEPS], { timeoutMs: 5_000 });
       await s.writeFile(PARSER_PATH, PARSER_PY);
@@ -158,7 +179,7 @@ export async function runCheck(client: SandboxClientLike, doc: WorkerDocument, o
       const findings: VerifiedFinding[] = [];
       let rejected = 0;
       for (const f of parsed.findings) {
-        if (workerText !== null && !workerText.includes(norm(f.quote))) { rejected++; continue; }
+        if ((workerText !== null && !containsQuote(workerText, f.quote)) || !quoteNamesType(f.quote, f.type)) { rejected++; continue; }
         findings.push({ ...f, confirmedByWorker: workerText === null ? "hash" : "text" });
       }
       return {
@@ -171,7 +192,8 @@ export async function runCheck(client: SandboxClientLike, doc: WorkerDocument, o
     };
     const r = await withDeadline(run(), deadline);
     return r === "timeout" ? { ok: false, reason: "timeout" } : r;
-  } catch {
+  } catch (e) {
+    try { opts.onError?.(e); } catch { /* monitoring never changes the result */ }
     return { ok: false, reason: "sandbox_unavailable" };
   } finally {
     // Always closed, on success, failure and timeout, with its own short bound so cleanup can never hang the caller.

@@ -4,7 +4,8 @@
 //   * the readiness core applies each event's mutation exactly once, and replays only UNSENT replies
 //     with the SAME idempotency keys, so a retry can never double-apply a gift or double-send a reply;
 //   * failures are bounded (MAX_ATTEMPTS, backoff); an opt-out (Linq 2024) is honoured and never retried.
-import { emptyState, handleEvent, markSent, parseCommand, type HouseholdState, type InboundEvent, type LookupFinding, type Outbound } from "../core";
+import { emptyState, handleEvent, markSent, parseCommand, resolveCheckTarget, type HouseholdState, type InboundEvent, type LookupFinding, type Outbound } from "../core";
+import type { CheckOutcome } from "../core";
 import type { VisionResult } from "../azure/vision";
 import type { MediaResult } from "../linq/media";
 import type { LookupOutcome } from "../lookup/lookup";
@@ -34,6 +35,18 @@ export interface ProcessorDeps {
     budget(): Promise<boolean>;
     run(name: string, identifier: string | null): Promise<LookupOutcome>;
   };
+  /**
+   * Sandbox CHECK (Luxor). Absent = off. mode "owner" = only messages from the owner's own number (staged rollout before it is
+   * advertised); "on" = everyone, bounded by the global and per-chat daily caps.
+   */
+  check?: {
+    mode: "owner" | "on";
+    perChatDaily: number;
+    budget(): Promise<boolean>;
+    run(url: string, host: string): Promise<CheckOutcome>;
+  };
+  /** Local test harness only. */
+  testLoopbackPages?: boolean;
   /** Off unless the owner approves and configures a contact card: share it at most once per UTC day per chat, after our first reply. */
   shareContactCard?: boolean;
   /** Mention the provider's automatic sandbox notice in the welcome (remove when the line is no longer a test line). */
@@ -65,6 +78,7 @@ export class ChatProcessor {
         nextAt: now,
         attempts: 0,
         ...(msg.media ? { media: { id: msg.media.id, url: msg.media.url } } : { text: msg.text ?? "" }),
+        ...(msg.fromOwner ? { owner: true } : {}),
       };
       if (!s.insertJob(job)) return "duplicate"; // Linq redelivery: already queued or already handled
       if (s.bumpRate(Math.floor(now / 3_600_000)) > RATE_PER_HOUR) {
@@ -128,7 +142,8 @@ export class ChatProcessor {
             extraction: job.vision?.state === "done" ? job.vision.extraction : null,
             unavailable: job.vision?.state === "failed" && job.vision.reason === "unavailable",
           };
-    const opts: { privacyUrl: string | null; lookup: boolean; providerNotice: boolean; boardLink?: string } = { privacyUrl: this.d.privacyUrl, lookup: this.d.lookup !== undefined, providerNotice: this.d.providerNotice === true };
+    const checkOn = this.d.check !== undefined && (this.d.check.mode === "on" || job.owner === true);
+    const opts: { privacyUrl: string | null; lookup: boolean; providerNotice: boolean; boardLink?: string; check: boolean; testLoopbackPages?: boolean } = { privacyUrl: this.d.privacyUrl, lookup: this.d.lookup !== undefined, providerNotice: this.d.providerNotice === true, check: checkOn, ...(this.d.testLoopbackPages ? { testLoopbackPages: true } : {}) };
     const cmd = job.kind === "text" ? parseCommand(job.text ?? "").type : null;
     if (cmd === "board" && this.d.board?.issue && s.getState()?.optedOut !== true) {
       // Checkpointed: an at-least-once retry reuses the same link instead of rotating it again.
@@ -167,6 +182,23 @@ export class ChatProcessor {
         status = await this.sendAll(job, `${job.eventId}:lookup`, lres.replies);
         if (status === "retry") return "retry";
         if (status === "ok") await this.d.recordMetric("photo_done", this.d.now() - job.receivedAt, true);
+      }
+    }
+
+    // 4b'. Sandbox CHECK (explicit command only). Checkpointed like the lookup: the outcome is a separate, duplicate-safe event
+    //      with its own idempotency keys, and a VM is never started twice for one message.
+    if (status === "ok" && job.kind === "text" && cmd === "check" && checkOn && s.getState()?.optedOut !== true) {
+      const st = s.getState();
+      const arg = (parseCommand(job.text ?? "") as { arg?: string }).arg ?? "";
+      const target = st ? resolveCheckTarget(st, arg) : null;
+      if (target?.kind === "gift") {
+        // A late redelivery of a CHECK message that already completed must not spend a second sandbox: the result event is known.
+        const checkEventId = `${job.eventId}:check`;
+        const resultKnown = st?.events.some((e) => e.eventId === checkEventId) === true;
+        if (!resultKnown && !job.check?.outcome) await this.runCheck(job, target.giftId);
+        const cres = apply({ eventId: checkEventId, kind: "check", giftId: target.giftId, outcome: job.check?.outcome ?? { ok: false, reason: "unavailable" } });
+        status = await this.sendAll(job, `${job.eventId}:check`, cres.replies);
+        if (status === "retry") return "retry";
       }
     }
 
@@ -229,6 +261,36 @@ export class ChatProcessor {
       return "retry";
     }
     return "ok";
+  }
+
+  private async runCheck(job: Job, giftId: string): Promise<void> {
+    const { storage: s } = this.d;
+    const check = this.d.check!;
+    const finish = (outcome: CheckOutcome) => { job.check = { giftId, state: "done", outcome }; s.putJob(job); };
+    if (job.check?.state === "started") {
+      // An earlier attempt began and did not record a result (crash or restart). Never start a second sandbox for one message.
+      this.d.log("check_interrupted");
+      return finish({ ok: false, reason: "unavailable" });
+    }
+    const g = s.getState()?.gifts.find((x) => x.id === giftId);
+    if (!g?.sourcePage) return finish({ ok: false, reason: "document" });
+    const day = new Date(this.d.now()).toISOString().slice(0, 10);
+    const meta = s.getMeta();
+    const used = meta?.checkDay?.day === day ? meta.checkDay.n : 0;
+    if (used >= check.perChatDaily) return finish({ ok: false, reason: "limit" });
+    if (!(await check.budget())) { this.d.log("check_budget_exhausted"); return finish({ ok: false, reason: "budget" }); }
+    // Checkpoint BEFORE the paid run; the per-chat count is consumed with it.
+    s.transaction(() => {
+      if (meta) s.putMeta({ ...meta, checkDay: { day, n: used + 1 } });
+      job.check = { giftId, state: "started" };
+      s.putJob(job);
+    });
+    const t0 = this.d.now();
+    let outcome: CheckOutcome;
+    try { outcome = await check.run(g.sourcePage.url, g.sourcePage.host); } catch { outcome = { ok: false, reason: "unavailable" }; }
+    await this.d.recordMetric("check", this.d.now() - t0, outcome.ok);
+    this.d.log("check", { ok: outcome.ok, reason: outcome.ok ? "ok" : outcome.reason, ms: this.d.now() - t0 });
+    finish(outcome);
   }
 
   private async runLookup(job: Job, giftId: string): Promise<void> {

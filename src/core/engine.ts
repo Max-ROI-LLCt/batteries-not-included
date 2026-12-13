@@ -6,10 +6,14 @@
 //     sent (markSent), with the SAME idempotency keys, so a retry after a failed send can
 //     resend safely without re-applying the gift mutation.
 import { parseCommand, type Command } from "./commands";
-import { deriveQuestion as deriveGiftQuestion, mergeIntoGift, needsLookup, newGift, sameProduct } from "./gifts";
+import { applyManufacturerBatteries, deriveQuestion as deriveGiftQuestion, mergeIntoGift, needsLookup, newGift, sameProduct } from "./gifts";
 import { parseExtraction } from "./extraction";
 import { computeReadiness, inventoryKey } from "./readiness";
 import {
+  checkFailed,
+  checkNoFinding,
+  checkResultText,
+  checkStarted,
   giftAdded,
   giftCorrected,
   giftLookingUp,
@@ -22,7 +26,7 @@ import {
   welcome,
 } from "./render";
 import { normalizeItemName, safePageUrl, tokenize } from "./text";
-import type { Gift, HandleResult, HouseholdState, InboundEvent, Outbound, PrepJob } from "./types";
+import type { CheckOutcome, Gift, HandleResult, HouseholdState, InboundEvent, Outbound, PrepJob } from "./types";
 
 export const MAX_EVENTS = 500;
 const MAX_EVENT_ID = 256;
@@ -36,6 +40,10 @@ export interface EngineOptions {
   boardLink?: string | null;
   /** True when the worker can run an automatic online lookup after a photo. Off = ask the user instead. */
   lookup?: boolean;
+  /** True when the worker can run a sandbox CHECK for this sender. Off = CHECK says it isn't open. */
+  check?: boolean;
+  /** Local test harness only: accept an http://127.0.0.1 maker page. Never set in production. */
+  testLoopbackPages?: boolean;
 }
 
 export function emptyState(): HouseholdState {
@@ -76,8 +84,10 @@ export function handleEvent(state: HouseholdState, event: InboundEvent, opts: En
     event.kind === "text"
       ? onText(s, id, event.text, opts)
       : event.kind === "lookup"
-        ? onLookup(s, event.giftId, event.finding)
-        : onPhoto(s, id, event.extraction, event.unavailable === true, opts);
+        ? onLookup(s, event.giftId, event.finding, opts.testLoopbackPages === true)
+        : event.kind === "check"
+          ? onCheck(s, event.giftId, event.outcome)
+          : onPhoto(s, id, event.extraction, event.unavailable === true, opts);
 
   const isStop = event.kind === "text" && parseCommand(typeof event.text === "string" ? event.text : "").type === "stop";
   const outbound: Outbound[] = texts.map((text, i) => ({
@@ -129,8 +139,11 @@ function onText(s: HouseholdState, _eventId: string, text: unknown, opts: Engine
       return opts.boardLink
         ? [`Your Christmas Eve board, a private page for your gifts, shopping list and tonight's jobs:\n${opts.boardLink}`, "The link works for 7 days and anyone who has it can see your list, so keep it to yourself. Text BOARD again for a new link; that turns this one off."]
         : ["The Christmas Eve Board isn't open yet. LIST, SHOP and TONIGHT work now."];
-    case "check":
-      return ["CHECK isn't available yet. Text LIST to see what I know so far."];
+    case "check": {
+      if (!opts.check) return ["CHECK isn't available yet. Text LIST to see what I know so far."];
+      const t = resolveCheckTarget(s, cmd.arg);
+      return t.kind === "reply" ? [t.text] : [checkStarted(s.gifts.find((g) => g.id === t.giftId)!)];
+    }
     case "have":
       return onHave(s, cmd);
     case "have_tool":
@@ -199,7 +212,7 @@ function onPhoto(s: HouseholdState, eventId: string, raw: unknown, unavailable: 
 }
 
 /** Apply the outcome of an online lookup. Silent if the gift was removed/deleted meanwhile or the user opted out. */
-function onLookup(s: HouseholdState, giftId: string, finding: import("./types").LookupFinding | null): string[] {
+function onLookup(s: HouseholdState, giftId: string, finding: import("./types").LookupFinding | null, testLoopback = false): string[] {
   const g = s.gifts.find((x) => x.id === giftId);
   if (!g || s.optedOut) return [];
   g.lookup = "done";
@@ -215,11 +228,66 @@ function onLookup(s: HouseholdState, giftId: string, finding: import("./types").
   const x = { ...usable, batteries: stamp(usable.batteries), tools: stamp(usable.tools), other_items: stamp(usable.other_items), question_for_user: null };
   const merged = mergeIntoGift(g, x, finding.canonicalName);
   merged.lookup = "done";
-  const page = finding.source === "estimate" ? null : safePageUrl(finding.url);
+  const page = finding.source === "estimate" ? null : safePageUrl(finding.url, testLoopback);
   if (page) merged.sourcePage = page;
   s.gifts = s.gifts.map((y) => (y.id === merged.id ? merged : y));
   s.pending = merged.question ? { giftId: merged.id, question: merged.question } : null;
   return lookupResult(merged, s, finding.host, finding.source);
+}
+
+// ---------------------------------------------------------------------------------------
+
+export type CheckTarget = { kind: "gift"; giftId: string } | { kind: "reply"; text: string };
+
+/** Which gift does `CHECK <arg>` mean, and can it be checked at all? Pure, so the worker and the core always agree. */
+export function resolveCheckTarget(s: HouseholdState, arg: string): CheckTarget {
+  if (s.gifts.length === 0) return { kind: "reply", text: "There's nothing to check yet. Send a photo of a gift's box first." };
+  const ref = arg.trim();
+  let matches: Gift[];
+  if (!ref) matches = s.gifts;
+  else {
+    const num = ref.match(/^(?:gift\s*)?#?(\d{1,6})$/);
+    if (num) matches = s.gifts.filter((g) => g.number === Number(num[1]));
+    else {
+      const want = tokenize(ref).filter((t) => !STOP_TOKENS.has(t)).map(singular);
+      matches = want.length ? s.gifts.filter((g) => want.every((t) => giftTokens(g).has(t))) : [];
+    }
+  }
+  if (matches.length === 0) return { kind: "reply", text: "I couldn't find that gift. Text LIST to see gift numbers." };
+  if (matches.length > 1) {
+    return { kind: "reply", text: `Which gift? ${matches.slice(0, 4).map((g) => `${g.number}. ${g.name}`).join("; ")}. Reply CHECK with the number, like "CHECK ${matches[0]!.number}".` };
+  }
+  const g = matches[0]!;
+  if (!g.sourcePage) return { kind: "reply", text: `I don't have the maker's page for gift ${g.number} (${g.name}) yet, so there's nothing to check. Send a clear photo of the front of the box and I'll look it up first.` };
+  return { kind: "gift", giftId: g.id };
+}
+
+function onCheck(s: HouseholdState, giftId: string, outcome: CheckOutcome): string[] {
+  const g = s.gifts.find((x) => x.id === giftId);
+  if (!g || s.optedOut) return [];
+  if (!outcome.ok) return checkFailed(g, outcome.reason);
+
+  // Group verified statements by battery type; a page that states different counts for the same type is a conflict, not a guess.
+  const byType = new Map<string, Extract<CheckOutcome, { ok: true }>["findings"]>();
+  for (const f of outcome.findings) byType.set(f.type, [...(byType.get(f.type) ?? []), f]);
+  const usable: Extract<CheckOutcome, { ok: true }>["findings"] = [];
+  const conflicts: string[] = [];
+  for (const [type, list] of byType) {
+    const first = list[0]!;
+    if (list.every((f) => f.count === first.count && f.included === first.included)) usable.push(first);
+    else conflicts.push(type);
+  }
+  const prov = outcome.provenance;
+  const record = (result: NonNullable<Gift["checked"]>["result"]) => ({ at: prov.retrievedAt, result, sha256: prov.sha256, sessionId: prov.sessionId, mode: prov.mode, bytes: prov.bytes, vmMs: prov.vmMs, url: prov.url });
+  if (usable.length === 0) {
+    g.checked = record(conflicts.length > 0 ? "conflict" : "no_finding");
+    return checkNoFinding(g, conflicts);
+  }
+  const applied = applyManufacturerBatteries(g, usable);
+  const next = { ...applied.gift, checked: record(applied.changes.every((c) => c.same) ? "confirmed" : "updated") };
+  s.gifts = s.gifts.map((y) => (y.id === next.id ? next : y));
+  s.pending = next.question ? { giftId: next.id, question: next.question } : s.pending?.giftId === next.id ? null : s.pending;
+  return checkResultText(next, s, applied.changes, outcome.identifiers ?? null, conflicts);
 }
 
 // ---------------------------------------------------------------------------------------

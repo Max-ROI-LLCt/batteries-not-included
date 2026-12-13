@@ -199,3 +199,39 @@ export function lookupResult(g: Gift, state: HouseholdState, host: string, sourc
 export function lookupNothing(g: Gift): string[] {
   return [`I couldn't find battery or setup details online for gift ${g.number}. ${g.question ?? "If it runs on batteries, send the back or side of the box and I'll read it. I haven't assumed anything."}`];
 }
+
+// ---- CHECK (sandbox verification against the maker's page) ----
+
+export function checkStarted(g: Gift): string {
+  return `Checking gift ${g.number} (${g.name}) against the maker's page in an isolated sandbox. This takes a few seconds.`;
+}
+
+const STATED: Record<string, string> = { yes: "included", no: "not included", unknown: "not clear if included" };
+
+export function checkResultText(g: Gift, state: HouseholdState, changes: Array<{ type: string; before: string | null; after: string; same: boolean }>, ids: { item?: string; upc?: string } | null, conflicts: string[]): string[] {
+  const said = g.requirements.filter((r) => r.kind === "battery" && changes.some((c) => c.type === r.name)).map((r) => `${countedBatteries(r.name, r.count)} (${STATED[r.included]})`);
+  const idText = ids?.item ? ` (item ${ids.item})` : "";
+  const head = `Checked in an isolated sandbox: the maker's page for ${g.name}${idText} says ${said.join(" and ")}.`;
+  const link = g.sourcePage ? `\n${g.sourcePage.url}` : "";
+  const conflict = conflicts.length ? ` It also gives different counts for ${conflicts.join(" and ")}, so I left that part alone.` : "";
+  const allSame = changes.every((c) => c.same);
+  if (allSame) return [`${head}${link}`, `That matches your list, so nothing changed.${conflict}`];
+  const was = changes.filter((c) => !c.same).map((c) => (c.before ? `${c.type}: was ${c.before}` : `${c.type}: new`)).join("; ");
+  return [`${head}${link}`, `I updated your list (${was}).${conflict} ${outcomeLine(g, state)}`];
+}
+
+export function checkNoFinding(g: Gift, conflicts: string[]): string[] {
+  return conflicts.length
+    ? [`The maker's page for ${g.name} gives different counts for ${conflicts.join(" and ")}, so I couldn't settle it and left your list as it was.`]
+    : [`The sandbox read the maker's page for ${g.name} but found no exact battery statement, so I left your list as it was.`];
+}
+
+export function checkFailed(g: Gift, reason: "budget" | "limit" | "unavailable" | "timeout" | "document" | "unreadable"): string[] {
+  switch (reason) {
+    case "budget": return ["Today's sandbox checks are all used. Try CHECK again tomorrow. LIST, SHOP and TONIGHT still work."];
+    case "limit": return ["You've used today's sandbox checks for this chat. Try CHECK again tomorrow."];
+    case "document": return [`I couldn't open the maker's page for gift ${g.number} just now, so your list is unchanged. Try CHECK again in a minute.`];
+    case "unreadable": return [`I couldn't read the maker's page for gift ${g.number} reliably, so your list is unchanged.`];
+    default: return [`I couldn't finish the sandbox check for gift ${g.number} just now, so your list is unchanged. Try CHECK again in a minute.`];
+  }
+}

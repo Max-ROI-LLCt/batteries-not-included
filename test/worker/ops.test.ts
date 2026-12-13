@@ -4,9 +4,10 @@ import { handleOps, isOps, linqReadOnlyState, tokenMatches, type OpsEnv } from "
 const TOKEN = "t".repeat(48);
 const SECRETS = { LINQ_API_KEY: "linq-secret-XYZ", AZURE_OPENAI_API_KEY: "azure-secret-ABC", LINQ_WEBHOOK_SECRET: "whsec_SECRETVALUE", ID_SALT: "salt-secret-123", OWNER_PHONE: "+19998887777" };
 const agg = {
-  metrics: async () => ({ visionToday: 1, lookupToday: 0, day: "2026-12-13", stats: [], recent: [] }),
+  metrics: async () => ({ visionToday: 1, lookupToday: 0, checkToday: 2, day: "2026-12-13", stats: [], recent: [] }),
   recentWebhooks: async () => [{ at: "2026-12-13T02:43:00.000Z", outcome: "queued", kind: "text", etype: "message.received", count: 1 }],
   reportedSummary: async () => ({ count: 1, at: ["2026-12-13T02:43:00.000Z"] }),
+  recentChecks: async () => [{ at: "2026-12-13T04:36:52.000Z", ok: true, reason: "ok", stage: null, mode: "transfer", findings: 1, rejected: 0, totalMs: 1866, vmMs: 1708, sessionId: "01a26db0", terminated: "terminated", host: "zeta.example", docSha12: "07e5df4dd17f" }],
 };
 const env = (extra: Partial<OpsEnv> = {}): OpsEnv => ({
   OPS_TOKEN: TOKEN, ...SECRETS, LINQ_PHONE_NUMBER: "+14152946420", AZURE_OPENAI_BASE_URL: "https://res.openai.azure.com/openai/v1",
@@ -100,5 +101,26 @@ describe("read-only Linq state", () => {
     const out = await linqReadOnlyState(env(), { client: boom });
     expect(out).toMatchObject({ line: { error: 403 }, contact_card: [], subscriptions: { error: "network" }, chats: { error: 500 } });
     expect(JSON.stringify(out)).not.toContain("+1555");
+  });
+});
+
+describe("ops: sandbox CHECK monitoring", () => {
+  it("/ops/checks reports mode, cap, today's count and content-free rows; never keys", async () => {
+    const r = await call("/ops/checks", { headers: auth }, env({ LUXOR_API_KEY: "lx_secret_key_value", CHECK_MODE: "owner" }));
+    expect(r.status).toBe(200);
+    const text = await r.text();
+    const j = JSON.parse(text);
+    expect(j).toMatchObject({ mode: "owner", configured: true, today: 2, dailyCap: 20 });
+    expect(j.checks[0]).toMatchObject({ ok: true, terminated: "terminated", vmMs: 1708 });
+    expect(text).not.toMatch(/lx_secret_key_value|\+1999|salt-secret/);
+  });
+  it("/ops/checks is a 404 without the token and for non-GET", async () => {
+    expect((await call("/ops/checks")).status).toBe(404);
+    expect((await call("/ops/checks", { method: "POST", headers: auth })).status).toBe(404);
+  });
+  it("/ops/status shows whether the Luxor key is configured, not the key", async () => {
+    const text = await (await call("/ops/status", { headers: auth }, env({ LUXOR_API_KEY: "lx_secret_key_value", CHECK_MODE: "owner" }))).text();
+    expect(JSON.parse(text).configured.LUXOR_API_KEY).toBe(true);
+    expect(text).not.toContain("lx_secret_key_value");
   });
 });

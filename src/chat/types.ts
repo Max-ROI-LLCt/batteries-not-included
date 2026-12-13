@@ -17,6 +17,10 @@ export interface Job {
   vision?: { state: "done"; extraction: unknown } | { state: "failed"; reason: "unreadable" | "unavailable" };
   /** Checkpoint of the online lookup so a retry never repeats a (paid) search. */
   lookup?: { giftId: string; finding: import("../core").LookupFinding | null };
+  /** The message came from the owner's own number (set by the webhook; used only to stage CHECK). */
+  owner?: boolean;
+  /** CHECK checkpoint: "started" is written BEFORE the sandbox runs, so a crash/retry can never start a second VM. */
+  check?: { giftId: string; state: "started" | "done"; outcome?: import("../core").CheckOutcome };
   firstReplyAt?: number;
   /** The board link issued for this BOARD message (a capability: deleted with the job, never logged). */
   board?: { url: string };
@@ -26,6 +30,8 @@ export interface ChatMeta {
   linqChatId: string;
   /** UTC day (YYYY-MM-DD) on which we last offered the contact card in this chat (at most once a day). */
   cardDay?: string;
+  /** Sandbox CHECKs started in this chat today (UTC), for the per-chat cap. */
+  checkDay?: { day: string; n: number };
 }
 
 /** Everything the processor needs from persistence. Backed by Durable Object SQLite in production. */

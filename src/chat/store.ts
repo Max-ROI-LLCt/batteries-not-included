@@ -4,6 +4,7 @@ import { DEFAULT_ALLOWED_HOSTS, DEFAULT_MAX_BYTES, fetchMedia } from "../linq/me
 import type { InboundMessage } from "../linq/events";
 import { createSender } from "../linq/sender";
 import { lookupGift } from "../lookup/lookup";
+import { performCheck } from "../luxor/service";
 import { DEFAULT_PAGE_LIMITS } from "../lookup/page";
 import { AGGREGATE_NAME } from "../worker/handler";
 import { ChatProcessor } from "./processor";
@@ -16,6 +17,8 @@ export const DEFAULT_VISION_CAP = 300;
 export const DEFAULT_VISION_TIMEOUT_MS = 9000;
 export const DEFAULT_LOOKUP_CAP = 150;
 export const LOOKUP_SEARCH_TIMEOUT_MS = 9000;
+export const DEFAULT_CHECK_CAP = 20;
+export const DEFAULT_CHECK_PER_CHAT = 3;
 const PRIVACY_URL = "https://batteries.kinganlogic.com/privacy";
 const BOARD_ORIGIN = "https://batteries.kinganlogic.com";
 
@@ -67,11 +70,28 @@ export class ChatStore extends DurableObject<Env> {
                 ),
             },
           }),
+      // Sandbox CHECK: off unless a Luxor key AND CHECK_MODE ("owner" first, "on" once proven) are configured.
+      ...(e["LUXOR_API_KEY"] && (e["CHECK_MODE"] === "owner" || e["CHECK_MODE"] === "on")
+        ? {
+            check: {
+              mode: e["CHECK_MODE"] as "owner" | "on",
+              perChatDaily: Number(e["CHECK_PER_CHAT_DAILY"] ?? DEFAULT_CHECK_PER_CHAT) || DEFAULT_CHECK_PER_CHAT,
+              budget: () => agg.consumeBudget("check", Number(e["CHECK_DAILY_CAP"] ?? DEFAULT_CHECK_CAP) || DEFAULT_CHECK_CAP),
+              run: (url: string, host: string) =>
+                performCheck(url, host, {
+                  apiKey: e["LUXOR_API_KEY"]!,
+                  ...(testMode && e["LOCAL_LUXOR_BASE_URL"] ? { baseUrl: e["LOCAL_LUXOR_BASE_URL"], allowLocalHttp: true, testHosts: hosts } : {}),
+                  record: (r) => agg.recordCheck(r),
+                }),
+            },
+          }
+        : {}),
       board: {
         revoke: () => this.storage.clearBoard(),
         // Off unless BOARD_ENABLED=1 (the page itself is the Shelled-built UI; see handoff/SHELLED-BRIEF.md).
         ...(e["BOARD_ENABLED"] === "1" ? { issue: () => this.boardIssue() } : {}),
       },
+      ...(testMode ? { testLoopbackPages: true } : {}),
       shareContactCard: e["CONTACT_CARD_SHARE"] === "1",
       providerNotice: e["PROVIDER_NOTICE"] === "1",
       privacyUrl: PRIVACY_URL,

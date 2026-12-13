@@ -37,6 +37,13 @@
     "MS_PROJECT_SLUG": "batteries-not-included",
     "TELEMETRY_ENABLED": "1",
     "PUBLIC_LAUNCH": "1",
-    "PROVIDER_NOTICE": "1"
+    "PROVIDER_NOTICE": "1",
+    // Contact card created and verified is_active 2026-12-13 (owner ran contact-card.mjs --apply; /ops/linq confirms). Shared at most once per UTC day per iMessage chat after our first reply.
+    "CONTACT_CARD_SHARE": "1",
+    // Sandbox CHECK (Luxor). Dormant until the LUXOR_API_KEY secret exists. "owner" = only messages from OWNER_PHONE can run it;
+    // switch to "on" only after a genuine deployed owner run succeeds and billing controls are confirmed. Never advertised before that.
+    "CHECK_MODE": "owner",
+    "CHECK_DAILY_CAP": "20",
+    "CHECK_PER_CHAT_DAILY": "3"
   }
 }

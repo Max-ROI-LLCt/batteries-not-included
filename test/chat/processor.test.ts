@@ -552,3 +552,137 @@ describe("Christmas Eve Board link", () => {
     expect(calls.issued).toBe(2); // opted out: no new link
   });
 });
+
+describe("sandbox CHECK stage (fakes: proves staging, caps, idempotency, never a second VM)", () => {
+  const OK_OUTCOME = (count = 3): import("../../src/core").CheckOutcome => ({
+    ok: true, rejected: 0, identifiers: { item: "71172" },
+    findings: [{ type: "AA", count, included: "yes", quote: "Batteries 3 x AA required, included" }],
+    provenance: { sha256: "b".repeat(64), bytes: 224012, retrievedAt: 1_800_000_000_000, mode: "transfer", sessionId: "sess-xyz", vmMs: 1700, url: "https://zeta.example/products/zeta-brain-rot-brian" },
+  });
+  const withCheck = (mode: "owner" | "on" = "on", over: Partial<NonNullable<ProcessorDeps["check"]>> = {}) => {
+    const calls = { runs: 0, budget: 100, urls: [] as string[] };
+    h.deps.check = { mode, perChatDaily: 3, budget: async () => calls.budget-- > 0, run: async (url) => { calls.runs++; calls.urls.push(url); return OK_OUTCOME(); }, ...over };
+    return calls;
+  };
+  /** START, then a photo whose lookup finds the maker page, so gift 1 has a source page. */
+  async function withGift() {
+    h.visionScript = [visionOk(NO_INFO)];
+    h.p.enqueue(h.photo("p1")); await h.drain(); h.sends.length = 0;
+  }
+  const ownerText = (id: string, text: string): InboundMessage => ({ ...h.text(id, text), fromOwner: true });
+
+  it("is off by default: CHECK says it isn't available and nothing runs", async () => {
+    await withGift();
+    h.p.enqueue(h.text("c1", "CHECK")); await h.drain();
+    expect(h.sends.map((s) => s.text).join(" ")).toMatch(/CHECK isn't available yet/);
+  });
+  it("owner-only mode: the owner gets the sandbox check; everyone else is told it isn't available", async () => {
+    const calls = withCheck("owner");
+    await withGift();
+    h.t += 10; h.p.enqueue(h.text("c0", "CHECK")); await h.drain();
+    expect(calls.runs).toBe(0);
+    expect(h.sends.map((s) => s.text).join(" ")).toMatch(/isn't available yet/);
+    h.sends.length = 0;
+    h.t += 10; h.p.enqueue(ownerText("c1", "CHECK")); await h.drain();
+    expect(calls.runs).toBe(1);
+    expect(h.sends[0]!.text).toMatch(/Checking gift 1/);
+    expect(h.sends.map((s) => s.text).join("\n")).toMatch(/Checked in an isolated sandbox: the maker's page for .* \(item 71172\) says 3 AA batteries \(included\)/);
+  });
+  it("sends the progress message first, then the result with its own stable keys; uses the gift's maker page URL", async () => {
+    const calls = withCheck("on");
+    await withGift();
+    h.t += 10; h.p.enqueue(h.text("c1", "CHECK 1")); await h.drain();
+    expect(calls.urls).toEqual(["https://zeta.example/products/zeta-brain-rot-brian"]);
+    const keys = h.sends.map((s) => s.key);
+    expect(keys[0]).toBe("bni:c1:1");
+    expect(keys.slice(1).every((k) => k.startsWith("bni:c1:check:"))).toBe(true);
+    expect(new Set(keys).size).toBe(keys.length);
+    expect(h.metrics.some((m) => m.kind === "check" && m.ok)).toBe(true);
+  });
+  it("a failed result send retries WITHOUT starting a second sandbox or re-applying the list change", async () => {
+    const calls = withCheck("on", { run: async () => { calls0.runs++; return OK_OUTCOME(4); } });
+    const calls0 = { runs: 0 };
+    await withGift();
+    h.t += 10;
+    h.sendScript = [{ ok: true }, { ok: false, kind: "retryable", status: 503, code: 4004 }]; // progress ok, first result send fails
+    h.p.enqueue(h.text("c1", "CHECK")); await h.drain();
+    expect(calls0.runs).toBe(1);
+    const result = h.sends.filter((s) => s.key.startsWith("bni:c1:check:"));
+    expect(new Set(result.map((s) => s.key)).size).toBe(result.length);
+    const st = h.storage.getState()!;
+    expect(st.gifts[0]!.requirements.filter((q) => q.kind === "battery")).toHaveLength(1);
+    expect(st.gifts[0]!.requirements.find((q) => q.kind === "battery")).toMatchObject({ count: 4 });
+    void calls;
+  });
+  it("a job that was interrupted after the sandbox started never starts a second one", async () => {
+    const calls = withCheck("on");
+    await withGift();
+    h.t += 10; h.p.enqueue(h.text("c1", "CHECK")); 
+    // Simulate a crash: the checkpoint says started, no outcome.
+    const job = h.storage.jobs.get("c1")!; job.check = { giftId: "gift-1", state: "started" }; h.storage.putJob(job);
+    await h.drain();
+    expect(calls.runs).toBe(0);
+    expect(h.sends.map((s) => s.text).join(" ")).toMatch(/couldn't finish the sandbox check/);
+  });
+  it("a late redelivery of a completed CHECK message spends no second sandbox and sends nothing", async () => {
+    const calls = withCheck("on");
+    await withGift();
+    h.t += 10; h.p.enqueue(h.text("c1", "CHECK")); await h.drain();
+    const sent0 = h.sends.length;
+    expect(calls.runs).toBe(1);
+    h.p.enqueue(h.text("c1", "CHECK")); await h.drain(); // Linq redelivers after the job was deleted
+    expect(calls.runs).toBe(1);
+    expect(h.sends.length).toBe(sent0);
+  });
+  it("global daily budget exhausted: explicit message, no sandbox", async () => {
+    const calls = withCheck("on", { budget: async () => false });
+    await withGift();
+    h.t += 10; h.p.enqueue(h.text("c1", "CHECK")); await h.drain();
+    expect(calls.runs).toBe(0);
+    expect(h.sends.map((s) => s.text).join(" ")).toMatch(/Today's sandbox checks are all used/);
+  });
+  it("per-chat daily cap: the third check runs, the fourth is refused, a new UTC day resets", async () => {
+    const calls = withCheck("on");
+    await withGift();
+    for (let i = 1; i <= 4; i++) { h.t += 10; h.p.enqueue(h.text(`c${i}`, "CHECK")); await h.drain(); }
+    expect(calls.runs).toBe(3);
+    expect(h.sends.map((s) => s.text).join(" ")).toMatch(/used today's sandbox checks for this chat/);
+    h.t += 24 * 3600_000; h.p.enqueue(h.text("c5", "CHECK")); await h.drain();
+    expect(calls.runs).toBe(4);
+  });
+  it("a service that throws or hangs-up becomes an explicit failure message; the list is unchanged", async () => {
+    withCheck("on", { run: async () => { throw new Error("boom lx_secret"); } });
+    await withGift();
+    const before = JSON.stringify(h.storage.getState()!.gifts);
+    h.t += 10; h.p.enqueue(h.text("c1", "CHECK")); await h.drain();
+    expect(h.sends.map((s) => s.text).join(" ")).toMatch(/couldn't finish the sandbox check/);
+    expect(h.sends.map((s) => s.text).join(" ")).not.toMatch(/lx_secret|boom/);
+    expect(JSON.stringify(h.storage.getState()!.gifts)).toBe(before);
+  });
+  it("opted-out chats are never checked or messaged", async () => {
+    const calls = withCheck("on");
+    await withGift();
+    h.t += 10; h.p.enqueue(h.text("s1", "STOP")); await h.drain(); h.sends.length = 0;
+    h.t += 10; h.p.enqueue(h.text("c1", "CHECK")); await h.drain();
+    expect(calls.runs).toBe(0);
+    expect(h.sends).toHaveLength(0);
+  });
+  it("CHECK with no maker page, an unknown gift or two gifts asks instead of spending a sandbox", async () => {
+    const calls = withCheck("on");
+    h.lookupScript = [{ ok: false, retryable: false, why: "none", ms: 100 }];
+    h.visionScript = [visionOk(NO_INFO)];
+    h.p.enqueue(h.photo("p1")); await h.drain(); h.sends.length = 0; // lookup found nothing: no source page
+    h.t += 10; h.p.enqueue(h.text("c1", "CHECK")); await h.drain();
+    expect(calls.runs).toBe(0);
+    expect(h.sends.map((s) => s.text).join(" ")).toMatch(/don't have the maker's page/);
+  });
+  it("the public feed gets only generic check lines", async () => {
+    withCheck("on");
+    const kinds: string[] = [];
+    h.deps.mirror = async (k) => { kinds.push(k); };
+    await withGift();
+    h.t += 10; h.p.enqueue(h.text("c1", "CHECK")); await h.drain();
+    expect(kinds).toContain("check_completed");
+    expect(kinds.filter((k) => !/^[a-z_]+$/.test(k))).toEqual([]);
+  });
+});

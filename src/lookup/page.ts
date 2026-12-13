@@ -31,6 +31,8 @@ export function checkPageUrl(raw: string, limits: Pick<PageLimits, "testHosts">)
   return u;
 }
 
+const NAMED: Record<string, string> = { middot: "\u00b7", bull: "\u2022", ndash: "\u2013", mdash: "\u2014", hellip: "\u2026", rsquo: "\u2019", lsquo: "\u2018", rdquo: "\u201d", ldquo: "\u201c", trade: "\u2122", reg: "\u00ae", copy: "\u00a9", deg: "\u00b0", frac12: "\u00bd", frac14: "\u00bc", frac34: "\u00be", plusmn: "\u00b1", ensp: " ", emsp: " ", thinsp: " " };
+
 export function htmlToText(html: string): string {
   const ld: string[] = [];
   html = html.replace(/<script[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi, (_m, body: string) => { ld.push(body); return " "; });
@@ -39,6 +41,8 @@ export function htmlToText(html: string): string {
   const text = (html + " " + ld.join(" "))
     .replace(/&nbsp;|&#160;/gi, " ").replace(/&amp;/gi, "&").replace(/&quot;|&#34;/gi, '"').replace(/&#39;|&apos;/gi, "'")
     .replace(/&times;|&#215;/gi, "x").replace(/&lt;/gi, "<").replace(/&gt;/gi, ">")
+    .replace(/&(middot|bull|ndash|mdash|hellip|rsquo|lsquo|rdquo|ldquo|trade|reg|copy|deg|frac12|frac14|frac34|plusmn|ensp|emsp|thinsp);/gi, (_m, n: string) => NAMED[n.toLowerCase()] ?? " ")
+    .replace(/&#x([0-9a-f]+);/gi, (_m, n: string) => String.fromCodePoint(Math.min(parseInt(n, 16), 0x10ffff)))
     .replace(/&#(\d+);/g, (_m, n: string) => String.fromCodePoint(Math.min(Number(n), 0x10ffff)));
   return text.replace(/\s+/g, " ").trim();
 }

@@ -1,4 +1,4 @@
-# Luxor CHECK plan (code prepared, never run against Luxor; needs the owner's workspace key)
+# Luxor CHECK plan (Package 007: owner-proven receipt; Worker integration deployed owner-only; deployed execution pending)
 
 Updated 2026-12-13 (Package 006). Docs re-read: https://luxor.ai/docs/sandbox/quickstart, /sdk, /docs/account/free-credits (the SDK pages are "last updated Dec 11, 2026"). Installed typings of `@luxorai/sandbox` 1.12.0 were read to write the adapter.
 
@@ -31,14 +31,21 @@ Provenance records which path produced the result (`mode`, `directAttempt`: `ok 
 ## Bounds and cleanup
 1 CPU / 1 GiB, `allowInbound:false`, no env, no secrets, no tokens ever enter the VM; egress `allowDomains` = the document host (direct) and `pypi.org` + `files.pythonhosted.org` (PDF only), nothing for HTML transfer. Whole-run deadline 45 s (VM max duration deadline + 15 s as a backstop); every exec has its own timeout. **The session is closed in `finally` on success, failure and timeout** (close bounded to 8 s; a throwing close cannot change the result). Tested with a hung VM (still closed) and a throwing close. Product limits still to configure when wired: per-chat and global daily CHECK caps (suggest 20/day), progress text immediately, result as a later duplicate-safe reply to an explicit `CHECK` only.
 
-## Where it runs (decision needed, not taken)
-`src/luxor/sdk.ts` adapts the real SDK to the orchestrator and is **not imported by the Worker** (the deployed bundle is unchanged). The SDK is Node-oriented (connect-node HTTP/2 + ws). A throwaway spike showed it bundles and constructs under workerd with `nodejs_compat`, but real network calls from a Worker are **unverified**. Options once a key exists: (1) run the owner's first real CHECK from Node with `scripts/luxor-check-demo.mjs` to get genuine proof; (2) then try the same adapter inside a Worker; if connect-node fails there, a small `connect-web`/`fetch` adapter behind the same `SandboxClientLike` interface. No new infrastructure either way.
+## Where it runs (decided in Package 007)
+The official SDK cannot run in a Worker (evidence: `handoff/spikes/luxor-worker-compat/`): default transport fails with `The http2.connect method is not implemented`; the data plane (`exec`, writes) hard-codes `node:http2` and a bidirectional stream RPC and accepts no injected transport; the Luxor docs describe no REST or fetch interface. The Worker therefore uses `src/luxor/client.ts` (Connect JSON over fetch). `src/luxor/sdk.ts` (the SDK adapter) is kept only for Node, used by `scripts/luxor-check-demo.mjs` and `scripts/luxor-session-status.mjs`. The one open technical question, whether Luxor accepts the half-duplex `Run` call over fetch, is settled only by the first deployed run (`/ops/checks` records the failing stage if not). If it fails, the fallback is a scoped decision for the owner, not infrastructure sprawl: e.g. ask Luxor for a unary exec endpoint.
 
-## Owner steps
-1. Create the Luxor workspace (https://luxor.ai/events/merry-shipmas) and an `lx_` key. Do not paste it in chat.
-2. In your own terminal: `node scripts/luxor-check-demo.mjs <manufacturer URL or PDF> --mode auto` (dry run, shows the Worker-side retrieval and hash), then add `--run` (creates one real sandbox session; hidden key prompt; prints the sanitized receipt). Try `--mode direct` to learn whether your workspace's network is restricted.
-3. Decide whether to purchase credits/add a payment method (unlocks full network, may auto-reload): not required, the transfer path works without it.
-4. Later: `npx wrangler secret put LUXOR_API_KEY` only if CHECK is wired into the Worker, and approve a daily cap.
+## Billing controls (Package 007)
+- Rates (https://luxor.ai/docs/pricing.md): sandbox vCPU $0.000014/s, memory $0.0000045/GiB/s, disk 5 GiB free. One CHECK = 1 vCPU + 1 GiB, ceiling 60 s lifetime: **at most about $0.0011 per CHECK**; the owner's measured run (1.7 s) is about $0.00003.
+- Our caps: 20 CHECKs/day globally (`CHECK_DAILY_CAP`), 3/day per chat (`CHECK_PER_CHAT_DAILY`), both enforced before a session is created; a message can never start two sessions (checkpoint written before the run, and a late redelivery is recognized). Worst case 20 x $0.0011 = **$0.022/day, about $0.15 through Dec 20**, against $100 of assigned credits.
+- Sessions cannot linger: `maxDuration` 60 s set at creation, plus terminate-in-`finally` and re-read of the state; every row in `/ops/checks` shows whether termination was confirmed. `node scripts/luxor-session-status.mjs` (no id) lists any non-terminated session.
+- **Owner must confirm in the Luxor dashboard (I cannot see it):** no payment method / auto-reload is attached (the free-credits page says adding one triggers auto-reload of $20 when the balance falls under $5), and that spend alerts are set if offered. Until confirmed, keep `CHECK_MODE=owner`.
+
+## Owner steps (current)
+1. `LUXOR_API_KEY` is already installed as a Worker secret (`/ops/status` shows `configured.LUXOR_API_KEY: true`; I did not set it). Confirm it is the Kingan Logic key without Secrets access.
+2. Confirm billing (above).
+3. From your own phone (OWNER_PHONE) in the existing chat: if the Brian gift is still on your list, text `CHECK`; otherwise send the box photo, wait for the maker-page result, then text `CHECK`. Tell me when you have; I read `/ops/checks` (session id, timings, stage, termination) and record the receipt. If it fails I fix from the recorded stage.
+4. Run `node scripts/luxor-session-status.mjs 01a26db0-758e-735d-96a0-f9854b77441d` and the new session id: confirm both TERMINATED.
+5. Only then: approve `CHECK_MODE=on` (public), and I update HELP/landing.
 
 ## Evidence ceiling
-Tests use a local fake VM that runs the real parser in real python3 (21 tests). That proves the orchestration, validation, hash binding, fallback and cleanup logic, **not Luxor**. No Luxor API call has been made.
+Local tests prove orchestration, validation, hash binding, fallback, cleanup and the fetch client against fakes and a workerd stand-in (CHECK e2e 54/54 total). They do **not** prove Luxor accepts our fetch-based calls. Proven against Luxor: the owner's Node/SDK run in section 1 of `LUXOR-SPONSOR-PROOF.md`. Not yet proven: any deployed Worker execution.

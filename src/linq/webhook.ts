@@ -1,7 +1,7 @@
 // POST /linq/webhook. Verify -> validate -> persist a minimal job in the chat's Durable Object -> 200.
 // Nothing slow happens here: Linq's delivery timeout is 10 s and it retries 5xx, so persistence
 // failures return 503 (retryable) and everything else returns 200.
-import { parseInbound, type InboundMessage } from "./events";
+import { normalizeHandle, parseInbound, type InboundMessage } from "./events";
 import { verifyWebhook } from "./verify";
 import type { EnqueueResult } from "../chat/types";
 import { reportIfEligible, type TelemetryEnv } from "../telemetry/ms";
@@ -72,7 +72,8 @@ export async function handleWebhook(request: Request, env: WebhookEnv, ctx?: { w
 
   try {
     const id = await chatId(env.ID_SALT, parsed.message.sender);
-    const outcome = await env.CHAT.getByName(id).enqueue(parsed.message);
+    const fromOwner = !!env.OWNER_PHONE && normalizeHandle(env.OWNER_PHONE) !== "" && normalizeHandle(env.OWNER_PHONE) === normalizeHandle(parsed.message.sender);
+    const outcome = await env.CHAT.getByName(id).enqueue({ ...parsed.message, ...(fromOwner ? { fromOwner: true } : {}) });
     console.log(JSON.stringify({ event: "webhook_accepted", outcome, kind: parsed.message.media ? "photo" : "text" }));
     logArrival(outcome, parsed.message.media ? "photo" : "text", etypeOf(json));
     // Real-user ping (off until the contract is confirmed). Only for a newly queued human message; never blocks the reply.

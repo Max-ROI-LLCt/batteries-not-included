@@ -13,6 +13,8 @@ export const MIRROR_KINDS = {
   photo_unreadable: { side: "service", text: "Could not read the photo and asked for another" },
   list_updated: { side: "service", text: "Updated the shopping list or plan" },
   list_viewed: { side: "service", text: "Showed the list, shopping or tonight plan" },
+  check_completed: { side: "service", text: "Verified a gift against the maker's page in an isolated sandbox" },
+  check_inconclusive: { side: "service", text: "Ran a sandbox check that left the list unchanged" },
   reply_sent: { side: "service", text: "Replied" },
 } as const;
 export type MirrorKind = keyof typeof MIRROR_KINDS;

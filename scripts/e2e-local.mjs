@@ -10,6 +10,9 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { createRequire } from "node:module";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const require = createRequire(root + "/");
@@ -29,13 +32,56 @@ const EXTRACTION = {
   estimated_prep_minutes: null, question_for_user: null, prep_evidence: { charge: "", setup: "", assemble: "" },
 };
 
+// ---- local stand-in for Luxor (Connect JSON over HTTP): runs the REAL in-VM parser with real python3. Proves our client in workerd, not Luxor. ----
+const PARSER_PY = /String\.raw`([\s\S]*)`;/.exec(readFileSync(path.join(root, "src/luxor/parser-source.ts"), "utf8"))[1];
+const luxor = { sessions: 0, terminated: 0, writes: 0, runs: 0, failRun: false, createBodies: [], dataAuth: [], controlAuth: [], dir: mkdtempSync(path.join(tmpdir(), "bni-e2e-luxor-")), state: "RUNNING" };
+const lenv = (flags, obj) => { const p = Buffer.from(JSON.stringify(obj)); const h = Buffer.alloc(5); h[0] = flags; h.writeUInt32BE(p.length, 1); return Buffer.concat([h, p]); };
+function luxorHandler(req, res, raw) {
+  const url = req.url ?? "";
+  const m = /^\/tenki\.sandbox\.v1\.(SandboxService|SandboxSessionDataPlaneService)\/(\w+)$/.exec(url);
+  if (!m) return false;
+  const [, svc, method] = m;
+  const stream = (req.headers["content-type"] ?? "").startsWith("application/connect+json");
+  const json = (o, st = 200) => { res.writeHead(st, { "content-type": "application/json" }); res.end(JSON.stringify(o)); return true; };
+  if (svc === "SandboxService") {
+    luxor.controlAuth.push(req.headers["authorization"]);
+    if (req.headers["authorization"] !== "Bearer fake-luxor") return json({ code: "unauthenticated" }, 401);
+    const body = stream ? null : JSON.parse(raw.toString() || "{}");
+    if (method === "CreateSession") { luxor.sessions++; luxor.createBodies.push(body); return json({ session: { id: "sess-e2e-" + luxor.sessions, state: "SESSION_STATE_RUNNING" }, dataPlaneEndpoint: `http://127.0.0.1:${MOCK_PORT}`, credential: { credential: "cert-e2e" } }); }
+    if (method === "TerminateSession") { luxor.terminated++; luxor.state = "TERMINATED"; return json({}); }
+    if (method === "GetSession") return json({ session: { id: "x", state: luxor.state === "TERMINATED" ? "SESSION_STATE_TERMINATED" : "SESSION_STATE_RUNNING" } });
+    return json({ code: "unimplemented" }, 404);
+  }
+  luxor.dataAuth.push({ cert: req.headers["x-tenki-session-cert"], auth: req.headers["authorization"] ?? null });
+  if (req.headers["x-tenki-session-cert"] !== "cert-e2e" || req.headers["authorization"]) return json({ code: "unauthenticated" }, 401);
+  if (method === "WriteFile") { luxor.writes++; const r = JSON.parse(raw.toString()).request; writeFileSync(path.join(luxor.dir, path.basename(r.path)), Buffer.from(r.content, "base64")); return json({}); }
+  if (method === "Run") {
+    luxor.runs++;
+    const len = raw.readUInt32BE(1); const start = JSON.parse(raw.subarray(5, 5 + len).toString()).frame.start;
+    const [cmd, ...a] = start.cmd;
+    let stdout = "", exitCode = 0;
+    if (luxor.failRun) { res.writeHead(200, { "content-type": "application/connect+json" }); res.end(lenv(2, { error: { code: "internal", message: "x" } })); return true; }
+    if (cmd === "python3" && a[0] !== "-m") {
+      writeFileSync(path.join(luxor.dir, "parse.py"), PARSER_PY);
+      try { stdout = execFileSync("python3", a.map((x) => (x.startsWith("/home/tenki/bni/") ? path.join(luxor.dir, path.basename(x)) : x)), { encoding: "utf8", timeout: 20000 }); } catch { exitCode = 1; }
+    }
+    const parts = [lenv(0, { frame: { started: {} } })];
+    if (stdout) parts.push(lenv(0, { frame: { stdout: Buffer.from(stdout).toString("base64") } }));
+    parts.push(lenv(0, { frame: { exit: { exitCode, timedOut: false } } }), lenv(2, {}));
+    res.writeHead(200, { "content-type": "application/connect+json" }); res.end(Buffer.concat(parts)); return true;
+  }
+  return json({ code: "unimplemented" }, 404);
+}
+
 // ---- mocks ----
 const mock = { visionMode: "full", pageHasQuote: true, search: 0, pages: 0, linq: [], azure: 0, media: 0, deletes: [], typing: 0, failNextSend: 0, azureStatus: 200 };
 const server = createServer((req, res) => {
   const chunks = [];
   req.on("data", (c) => chunks.push(c));
   req.on("end", () => {
-    const body = Buffer.concat(chunks).toString();
+    const raw = Buffer.concat(chunks);
+    if (luxorHandler(req, res, raw)) return;
+    const body = raw.toString();
     const url = req.url ?? "";
     if (req.method === "GET" && url.startsWith("/media/")) { mock.media++; res.writeHead(200, { "content-type": "image/jpeg" }); return res.end(JPEG); }
     if (req.method === "GET" && url.startsWith("/page/")) {
@@ -102,10 +148,10 @@ const media = (host = `127.0.0.1:${MOCK_PORT}`) => [{ type: "media", id: "att_" 
 const vars = {
   LOCAL_TEST_MODE: "1", LOCAL_LINQ_BASE_URL: `http://127.0.0.1:${MOCK_PORT}`, LOCAL_MEDIA_HOSTS: `127.0.0.1:${MOCK_PORT}`,
   AZURE_OPENAI_BASE_URL: `http://127.0.0.1:${MOCK_PORT}`, AZURE_OPENAI_DEPLOYMENT: "local-mock", AZURE_OPENAI_API_KEY: "fake-azure",
-  LINQ_API_KEY: "fake-linq", LINQ_WEBHOOK_SECRET: WH_SECRET, ID_SALT: "local-e2e-salt", LINQ_PHONE_NUMBER: LINE, OPS_TOKEN: ADMIN, BOARD_ENABLED: "1",
+  LUXOR_API_KEY: "fake-luxor", CHECK_MODE: "on", LOCAL_LUXOR_BASE_URL: `http://127.0.0.1:${MOCK_PORT}`, LINQ_API_KEY: "fake-linq", LINQ_WEBHOOK_SECRET: WH_SECRET, ID_SALT: "local-e2e-salt", LINQ_PHONE_NUMBER: LINE, OPS_TOKEN: ADMIN, BOARD_ENABLED: "1",
 };
 const args = ["dev", "--local", "--ip", "127.0.0.1", "--port", String(DEV_PORT), "--persist-to", `/tmp/bni-e2e-${process.pid}`, ...Object.entries(vars).flatMap(([k, v]) => ["--var", `${k}:${v}`])];
-const child = spawn(path.join(root, "node_modules/.bin/wrangler"), args, { cwd: root, env: { ...process.env, WRANGLER_SEND_METRICS: "false", NO_COLOR: "1", CI: "1" }, stdio: ["ignore", "pipe", "pipe"] });
+const child = spawn(path.join(root, "node_modules/.bin/wrangler"), args, { cwd: root, env: { ...process.env, WRANGLER_SEND_METRICS: "false", NO_COLOR: "1", CI: "1" }, stdio: ["ignore", "pipe", "pipe"], detached: true });
 let log = ""; child.stdout.on("data", (d) => (log += d)); child.stderr.on("data", (d) => (log += d));
 const exited = new Promise((r) => child.on("exit", r));
 
@@ -214,6 +260,35 @@ try {
   const m = await (await fetch(`${base}/ops/metrics`, { headers: { authorization: `Bearer ${ADMIN}` } })).json();
   check("receipt-to-reply latency recorded in the aggregate store (photo + vision)", m?.photo?.n >= 1 || JSON.stringify(m).includes("photo"), JSON.stringify(m).slice(0, 200));
 
+  // 10a. CHECK: the maker's page parsed inside a (local stand-in) sandbox, in workerd, through the real processor and Durable Object
+  {
+    const cb = { sent: sent().length, sessions: luxor.sessions, pages: mock.pages };
+    const ck = event(text("CHECK 2"));
+    await post(ck);
+    check("CHECK: progress message, then the sandbox result", await waitFor(() => sent().length >= cb.sent + 3, 30000));
+    const ctexts = sent().slice(cb.sent).map((m) => m.text);
+    check("CHECK: first reply is the short progress note", /^Checking gift 2/.test(ctexts[0] ?? ""), (ctexts[0] ?? "").slice(0, 90));
+    check("CHECK: result states the maker's page said 3 AA included and that it matches the list", /Checked in an isolated sandbox/.test(ctexts.join(" ")) && /3 AA batteries \(included\)/.test(ctexts.join(" ")) && /matches your list/.test(ctexts.join(" ")), ctexts.join(" | ").replace(/\n/g, " / ").slice(0, 220));
+    check("CHECK: exactly one sandbox, one document write, one parser run, session terminated", luxor.sessions === cb.sessions + 1 && luxor.writes >= 1 && luxor.runs >= 2 && luxor.terminated >= 1, `sessions=${luxor.sessions} terminated=${luxor.terminated} ops=${JSON.stringify((await (await fetch(`${base}/ops/checks`, { headers: { authorization: `Bearer ${ADMIN}` } })).json()).checks?.at(-1) ?? null)}`);
+    const cbody = luxor.createBodies.at(-1);
+    check("CHECK: the sandbox was created closed to inbound and (transfer mode) outbound, with no env or secrets", cbody.allowInbound === false && cbody.allowOutbound === false && !("env" in cbody) && !JSON.stringify(cbody).includes("fake-"), JSON.stringify(cbody).slice(0, 160));
+    check("CHECK: the API key reached only the control plane; the session cert only the data plane", luxor.controlAuth.every((a) => a === "Bearer fake-luxor") && luxor.dataAuth.every((d) => d.cert === "cert-e2e" && d.auth === null));
+    const ckeys = sent().slice(cb.sent).map((m) => m.key);
+    check("CHECK: reply keys are distinct, the result stage has its own key", new Set(ckeys).size === ckeys.length && ckeys.some((k) => k.includes(":check:")));
+    // redelivery of the same CHECK message: no second sandbox, no second reply
+    const sc = luxor.sessions, s5 = sent().length;
+    await post(ck); await sleep(2000);
+    check("CHECK: a redelivered CHECK event starts no second sandbox and sends nothing", luxor.sessions === sc && sent().length === s5);
+    // a sandbox failure is explicit and still cleans up
+    luxor.failRun = true;
+    const t1 = luxor.terminated, s6 = sent().length;
+    await post(event(text("CHECK 2")));
+    check("CHECK: sandbox failure -> explicit message, list unchanged, session still terminated", await waitFor(() => sent().length >= s6 + 2, 30000) && /couldn't finish the sandbox check/.test(sent().slice(s6).map((m) => m.text).join(" ")) && luxor.terminated > t1);
+    luxor.failRun = false;
+    const ops = await (await fetch(`${base}/ops/checks`, { headers: { authorization: `Bearer ${ADMIN}` } })).json();
+    check("ops: /ops/checks has content-free rows (one ok, one failed with a stage) and never the key", ops.checks?.length >= 2 && ops.checks.some((c) => c.ok && c.terminated === "terminated") && ops.checks.some((c) => !c.ok && /data_Run/.test(c.stage ?? "")) && !JSON.stringify(ops).includes("fake-luxor"), JSON.stringify(ops).slice(0, 240));
+  }
+
   // 10b. public feed: genuine, generic, leaks nothing
   const feed = await (await fetch(`${base}/api/turns`)).json();
   const ftext = JSON.stringify(feed);
@@ -262,9 +337,11 @@ try {
 } catch (e) {
   check("e2e ran to completion", false, String(e).slice(0, 200));
 } finally {
-  child.kill("SIGTERM");
+  // wrangler runs workerd as a child: stop the whole process group we started (never anything else)
+  const killGroup = (sig) => { try { process.kill(-child.pid, sig); } catch { /* already gone */ } };
+  killGroup("SIGTERM");
   await Promise.race([exited, sleep(5000)]);
-  if (child.exitCode === null) child.kill("SIGKILL");
+  killGroup("SIGKILL");
   server.close();
 }
 console.log(`\n${total - failed}/${total} checks passed`);

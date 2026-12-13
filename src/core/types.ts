@@ -86,6 +86,8 @@ export interface Gift {
   lookup?: "pending" | "done";
   /** Where researched requirements came from: exact page URL, host and market (from the URL locale, e.g. "US"). */
   sourcePage?: { url: string; host: string; region: string | null };
+  /** Private record of the last sandbox CHECK of this gift against its maker page (never published). */
+  checked?: { at: number; result: "confirmed" | "updated" | "no_finding" | "conflict"; sha256: string; sessionId: string; mode: "direct" | "transfer"; bytes: number; vmMs: number; url: string };
 }
 
 export interface Outbound {
@@ -140,8 +142,25 @@ export interface LookupFinding {
   url?: string | null;
 }
 
+/**
+ * Result of one CHECK: the maker's document parsed inside an isolated sandbox and confirmed by the Worker. The worker produces it;
+ * the core only applies it. Quotes are private evidence (stored on the requirement, never published).
+ */
+export type CheckOutcome =
+  | {
+      ok: true;
+      findings: Array<{ type: string; count: number; included: Tri; quote: string }>;
+      /** Parser findings the Worker could not confirm in its own copy of the document (dropped). */
+      rejected: number;
+      identifiers?: { item?: string; upc?: string };
+      provenance: { sha256: string; bytes: number; retrievedAt: number; mode: "direct" | "transfer"; sessionId: string; vmMs: number; url: string };
+    }
+  | { ok: false; reason: "budget" | "limit" | "unavailable" | "timeout" | "document" | "unreadable" };
+
 export type InboundEvent =
   | { eventId: string; kind: "text"; text: string }
+  /** Applies the result of a sandbox CHECK for a gift. */
+  | { eventId: string; kind: "check"; giftId: string; outcome: CheckOutcome }
   /** Applies (or records the absence of) an online lookup for a gift. `finding: null` = nothing reliable found. */
   | { eventId: string; kind: "lookup"; giftId: string; finding: LookupFinding | null }
   /** `extraction` is untrusted and is validated by the core before use. */

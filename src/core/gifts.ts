@@ -236,3 +236,38 @@ export function sameProduct(g: Gift, x: Extraction): boolean {
   }
   return normalizeName(g.name) === normalizeName(x.product_name);
 }
+
+export interface BatteryChange { type: string; before: string | null; after: string; same: boolean }
+
+const describe = (r: Requirement) => `${r.count === null ? "?" : r.count} ${r.included === "yes" ? "included" : r.included === "no" ? "not included" : "unclear"}`;
+
+/**
+ * Applies sandbox-verified battery statements from the maker's document to a gift. Only batteries are touched: no prep job is
+ * created or cleared, no tool or supply changes. A user's own statement outranks the document. Replaces by key, so nothing is double counted.
+ */
+export function applyManufacturerBatteries(gift: Gift, items: Array<{ type: string; count: number; included: Tri; quote: string }>): { gift: Gift; changes: BatteryChange[] } {
+  const blank: Extraction = {
+    product_name: gift.name, model_or_identifier_if_visible: gift.identifier, identified: gift.identified, batteries: items.map((i) => ({ type: i.type, count: i.count, included: i.included, evidence: i.quote, source: "manufacturer" as const })),
+    tools: [], other_items: [], charge_needed: "unknown", account_or_app_setup: "unknown", assembly: "unknown", estimated_prep_minutes: null, question_for_user: null,
+  };
+  const built = buildRequirements(blank).requirements.filter((r) => r.kind === "battery");
+  let reqs = gift.requirements.map((r) => ({ ...r }));
+  const changes: BatteryChange[] = [];
+  const newKeys = new Set(built.map((r) => r.key));
+  // A confirmed battery from the maker supersedes unconfirmed guesses of other types (e.g. a guessed AA when the box takes AAA).
+  if (built.some((r) => r.resolution === "confirmed")) {
+    reqs = reqs.filter((r) => !(r.kind === "battery" && r.resolution !== "confirmed" && !newKeys.has(r.key)));
+  }
+  for (const n of built) {
+    const i = reqs.findIndex((r) => r.key === n.key);
+    if (i === -1) { reqs.push(n); changes.push({ type: n.name, before: null, after: describe(n), same: false }); continue; }
+    const old = reqs[i]!;
+    if (rank(n.source) < rank(old.source)) { changes.push({ type: n.name, before: describe(old), after: describe(old), same: true }); continue; } // the user's word stands
+    const same = old.count === n.count && old.included === n.included && old.resolution === "confirmed";
+    reqs[i] = { ...n, done: old.done };
+    changes.push({ type: n.name, before: describe(old), after: describe(n), same });
+  }
+  const next: Gift = { ...gift, requirements: reqs };
+  next.question = deriveQuestion(next);
+  return { gift: next, changes };
+}

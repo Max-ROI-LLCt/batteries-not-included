@@ -211,3 +211,20 @@ describe("sandbox egress is an allowlist, not the open internet", () => {
     expect(p.created[0]!.allowDomains).toEqual(["pypi.org", "files.pythonhosted.org"]);
   });
 });
+
+describe("quote confirmation", () => {
+  it("accepts a quote the parser cut mid-word at either end, but not one that is not in the document", async () => {
+    const { containsQuote, quoteNamesType } = await import("../../src/luxor/check");
+    const hay = " lights and sounds specifications item number 71172 batteries 3 x aa required included package size 26 x 19 5 cm weight ";
+    expect(containsQuote(hay, "ghts, and sounds. Specifications Item number 71172 Batteries 3 x AA required, included Package size 26 x 19.5 c")).toBe(true);
+    expect(containsQuote(hay, "Item number 71172 Batteries 4 x AA required, included")).toBe(false);
+    expect(containsQuote(hay, "")).toBe(false);
+  });
+  it("the quote must name the battery type as a whole word", async () => {
+    const { quoteNamesType } = await import("../../src/luxor/check");
+    expect(quoteNamesType("Batteries 3 x AA required", "AA")).toBe(true);
+    expect(quoteNamesType("Batteries 3 x AAA required", "AA")).toBe(false);
+    expect(quoteNamesType("Uses 2 x LR44 cells", "LR44")).toBe(true);
+    expect(quoteNamesType("anything", "A.*")).toBe(false);
+  });
+});

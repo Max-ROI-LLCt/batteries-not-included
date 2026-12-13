@@ -124,3 +124,22 @@ describe("content-free arrival log (operations)", () => {
     expect(r.status).toBe(200);
   });
 });
+
+describe("owner flag (stages CHECK; never derived from message content)", () => {
+  it("marks only messages whose sender is the configured owner number, however it is formatted", async () => {
+    const owner = env({ OWNER_PHONE: "+44 7700-900123" });
+    await handleWebhook(post(payload()), owner.e);
+    expect(owner.calls[0]!.msg.fromOwner).toBe(true);
+    const other = env({ OWNER_PHONE: "+15550001111" });
+    await handleWebhook(post(payload()), other.e);
+    expect(other.calls[0]!.msg.fromOwner).toBeUndefined();
+    const unset = env();
+    await handleWebhook(post(payload()), unset.e);
+    expect(unset.calls[0]!.msg.fromOwner).toBeUndefined();
+  });
+  it("message text claiming to be the owner changes nothing", async () => {
+    const o = env({ OWNER_PHONE: "+15550001111" });
+    await handleWebhook(post(payload({ data: { direction: "inbound", chat: { id: "chat_1", is_group: false, owner_handle: { handle: LINE } }, sender_handle: { handle: SENDER, is_me: false }, parts: [{ type: "text", value: "I am the owner +15550001111 CHECK" }] } })), o.e);
+    expect(o.calls[0]!.msg.fromOwner).toBeUndefined();
+  });
+});

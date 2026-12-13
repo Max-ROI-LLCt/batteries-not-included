@@ -5,7 +5,7 @@ export const SCHEMA_VERSION = 1;
 const LATENCY_KEEP = 1000;
 
 export interface KindStats { kind: string; count: number; ok: number; p50: number | null; p95: number | null; max: number | null }
-export interface MetricsSummary { visionToday: number; lookupToday: number; day: string; stats: KindStats[]; recent: Array<{ at: string; kind: string; ms: number; ok: boolean }> }
+export interface MetricsSummary { visionToday: number; lookupToday: number; checkToday: number; day: string; stats: KindStats[]; recent: Array<{ at: string; kind: string; ms: number; ok: boolean }> }
 
 /**
  * Small aggregate storage object (SQLite-backed Durable Object).
@@ -25,6 +25,7 @@ export class AggregateStore extends DurableObject<Env> {
       sql.exec("CREATE TABLE IF NOT EXISTS mirror (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, kind TEXT NOT NULL, ms INTEGER)");
       sql.exec("CREATE TABLE IF NOT EXISTS reported (hash TEXT PRIMARY KEY, ts INTEGER NOT NULL)");
       sql.exec("CREATE TABLE IF NOT EXISTS webhook_log (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, outcome TEXT NOT NULL, kind TEXT NOT NULL, etype TEXT NOT NULL, n INTEGER NOT NULL DEFAULT 1)");
+      sql.exec("CREATE TABLE IF NOT EXISTS check_log (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, ok INTEGER NOT NULL, reason TEXT NOT NULL, stage TEXT, mode TEXT NOT NULL, findings INTEGER NOT NULL, rejected INTEGER NOT NULL, total_ms INTEGER NOT NULL, vm_ms INTEGER, session_id TEXT, terminated TEXT NOT NULL, host TEXT NOT NULL, doc_sha12 TEXT)");
       sql.exec("CREATE TABLE IF NOT EXISTS latency (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, kind TEXT NOT NULL, ms INTEGER NOT NULL, ok INTEGER NOT NULL)");
     });
   }
@@ -130,6 +131,24 @@ export class AggregateStore extends DurableObject<Env> {
     return { count: rows.length, at: rows.map((r) => new Date(Math.floor(r.ts / 60_000) * 60_000).toISOString()) };
   }
 
+  /**
+   * One content-free record per sandbox CHECK: outcome, sanitized failure stage, timings, the Luxor session id and whether the
+   * session was independently confirmed terminated, the maker's host and a hash prefix of the public document. No user, chat or gift data.
+   */
+  async recordCheck(r: { ok: boolean; reason: string; stage: string | null; mode: string; findings: number; rejected: number; totalMs: number; vmMs: number | null; sessionId: string | null; terminated: string; host: string; docSha12: string | null }): Promise<void> {
+    const clean = (v: string | null, n: number) => (v === null ? null : v.replace(/[^a-z0-9_.:-]/gi, "").slice(0, n));
+    const num = (v: number | null) => (v === null ? null : Math.max(0, Math.round(v)));
+    const sql = this.ctx.storage.sql;
+    sql.exec("INSERT INTO check_log (ts, ok, reason, stage, mode, findings, rejected, total_ms, vm_ms, session_id, terminated, host, doc_sha12) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      Date.now(), r.ok ? 1 : 0, clean(r.reason, 30) ?? "none", clean(r.stage, 60), clean(r.mode, 10) ?? "none", num(r.findings) ?? 0, num(r.rejected) ?? 0, num(r.totalMs) ?? 0, num(r.vmMs), clean(r.sessionId, 64), clean(r.terminated, 20) ?? "none", clean(r.host, 80) ?? "none", clean(r.docSha12, 12));
+    sql.exec("DELETE FROM check_log WHERE id <= (SELECT MAX(id) FROM check_log) - 200");
+  }
+
+  async recentChecks(n = 20): Promise<Array<Record<string, unknown>>> {
+    const rows = [...this.ctx.storage.sql.exec<Record<string, string | number | null>>("SELECT * FROM check_log ORDER BY id DESC LIMIT ?", Math.min(100, Math.max(1, n)))];
+    return rows.reverse().map((r) => ({ at: new Date(Math.floor(Number(r["ts"]) / 1000) * 1000).toISOString(), ok: r["ok"] === 1, reason: r["reason"], stage: r["stage"], mode: r["mode"], findings: r["findings"], rejected: r["rejected"], totalMs: r["total_ms"], vmMs: r["vm_ms"], sessionId: r["session_id"], terminated: r["terminated"], host: r["host"], docSha12: r["doc_sha12"] }));
+  }
+
   async recordLatency(kind: string, ms: number, ok: boolean): Promise<void> {
     const sql = this.ctx.storage.sql;
     const k = kind.slice(0, 20);
@@ -149,8 +168,9 @@ export class AggregateStore extends DurableObject<Env> {
       return { kind, count: rows.length, ok: rows.filter((r) => r.ok === 1).length, p50: q(0.5), p95: q(0.95), max: ms.length ? ms[ms.length - 1]! : null };
     });
     const lookups = [...sql.exec<{ n: number }>("SELECT n FROM budget_kind WHERE day = ? AND kind = 'lookup'", day)][0]?.n ?? 0;
+    const checks = [...sql.exec<{ n: number }>("SELECT n FROM budget_kind WHERE day = ? AND kind = 'check'", day)][0]?.n ?? 0;
     const recent = [...sql.exec<{ ts: number; kind: string; ms: number; ok: number }>("SELECT ts, kind, ms, ok FROM latency ORDER BY id DESC LIMIT 30")]
       .reverse().map((r) => ({ at: new Date(Math.floor(r.ts / 1000) * 1000).toISOString(), kind: r.kind, ms: r.ms, ok: r.ok === 1 }));
-    return { visionToday: used, lookupToday: lookups, day, stats, recent };
+    return { visionToday: used, lookupToday: lookups, checkToday: checks, day, stats, recent };
   }
 }

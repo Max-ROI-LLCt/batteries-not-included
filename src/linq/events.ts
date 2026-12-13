@@ -10,6 +10,8 @@ export interface InboundMessage {
   sender: string;
   text: string | null;
   media: InboundMedia | null;
+  /** Set by the webhook when the sender is the owner's own number. Never derived from message content. */
+  fromOwner?: boolean;
 }
 
 export type ParseOutcome = { ok: true; message: InboundMessage } | { ok: false; ignore: string };

@@ -76,10 +76,11 @@ export function countedBatteries(name: string, count: number | null): string {
 }
 
 /** A page URL we are willing to show: https, no credentials, bounded, no fragment. Anything else -> null. */
-export function safePageUrl(raw: unknown): { url: string; host: string; region: string | null } | null {
+export function safePageUrl(raw: unknown, testLoopback = false): { url: string; host: string; region: string | null } | null {
   if (typeof raw !== "string" || raw.length > 400 || /\s/.test(raw)) return null;
   let u: URL;
   try { u = new URL(raw); } catch { return null; }
+  if (testLoopback && u.protocol === "http:" && u.hostname === "127.0.0.1" && !u.username && !u.password) { u.hash = ""; return { url: u.toString(), host: "127.0.0.1", region: null }; } // local test harness only
   if (u.protocol !== "https:" || u.username || u.password || (u.port && u.port !== "443")) return null;
   u.hash = "";
   const host = u.hostname.toLowerCase().replace(/^www\./, "");

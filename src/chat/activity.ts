@@ -9,7 +9,8 @@ export function activityFor(prev: HouseholdState | null, next: HouseholdState, e
     switch (parseCommand(ev.text).type) {
       case "start": return ["conversation_started"];
       case "stop": case "delete": case "mirror": return [];
-      case "list": case "shop": case "tonight": case "help": case "board": case "check": return ["command_received", "list_viewed"];
+      case "check": return ["command_received"];
+      case "list": case "shop": case "tonight": case "help": case "board": return ["command_received", "list_viewed"];
       case "have": case "have_tool": case "done": case "remove": return ["command_received", "list_updated"];
       default: return ["message_received"];
     }
@@ -21,6 +22,12 @@ export function activityFor(prev: HouseholdState | null, next: HouseholdState, e
     if (touched.lookup === "pending") return ["photo_received"]; // the lookup stage reports its own outcome
     const printed = touched.requirements.some((r) => r.source === "photo_text" && r.resolution !== "unknown");
     return ["photo_received", printed ? "requirement_identified" : next.pending ? "clarification_requested" : "requirement_identified"];
+  }
+  if (ev.kind === "check") {
+    const r = touched?.checked?.result;
+    if (r === "confirmed") return ["check_completed"];
+    if (r === "updated") return ["check_completed", "list_updated"];
+    return ["check_inconclusive"];
   }
   // lookup
   if (!touched) return [];
