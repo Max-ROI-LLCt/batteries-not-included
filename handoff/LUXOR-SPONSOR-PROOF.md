@@ -62,6 +62,24 @@ The owner ran the locally built executor bundle (`dist/luxor-exec/index.mjs`, 92
 
 Reported to the project by the owner (their terminal; the Luxor session record itself is in their dashboard). Same document hash and result as the first receipt.
 
+### Third genuine execution: the DEPLOYED Lambda executor (owner-run, 2026-12-13)
+`scripts/owner-luxor-key.sh` installed the Luxor key in the Lambda, then `scripts/luxor-exec-selftest.mjs --url` sent one SigV4-signed (dedicated invoker identity) + HMAC request to the AWS_IAM function URL. Sanitized receipt as saved in `~/.config/bni/exec-proof.json`:
+
+| Field | Value |
+|---|---|
+| Timestamp | 2026-12-13T05:43:28.696Z (executor `retrievedAt` 05:43:27.884Z) |
+| AWS | account 533850701692, us-east-1, Lambda `bni-luxor-exec` (Node 22, 256 MB, reserved concurrency 2) |
+| HTTP / result | 200, `ok: true`, `rejected: 0`, `matchesSentDocument: true` |
+| Session | `01a26ded-6d83-7c8f-9fea-990003f88931`, **terminated** (re-read from Luxor by the executor) |
+| Document | 224,012 bytes, SHA-256 `07e5df4dd17f4ec0c072138c452bdea507f827b80d6d0ded043033354580ce6a` (same as the earlier receipts), fetched in 171 ms |
+| Finding | `AA x 3, included: yes`, quote: "...Specifications Item number 71172 Recommended age 3+ Batteries 3 x AA required, included Package size ... UPC 193052098443" |
+| Mode / parser / engine | transfer / `bni-doc-parser/1` / `html.parser` |
+| Source | https://zurutoys.com/en-US/products/robo-alive-brain-rot-brian-71172 |
+
+**Stage timings (ms), preserved in full:** create 659, exec:mkdir 382, write:parse.py 96, write:doc.bin 357, exec:parse 305, close 128 -> `runMs` 1989; termination verification (`verifyMs`) 591; executor `totalMs` 2580; `vmMs` (inside runCheck) 1861; authenticated request round trip 3526; document fetch 171. **Independent corroboration (CloudWatch, read by Claude Code with the AWS CLI):** `/aws/lambda/bni-luxor-exec` has the matching log line (same session id, `terminated`, identical stage list, `coldStart: true`, `initMs` 15, `shutdownMs` 1, `handlerMs` 2820) and the Lambda REPORT: Duration 2849.84 ms, Init Duration 431.11 ms, Billed 3281 ms, Max memory 114 MB of 256. Accounting of the 3526 ms: Lambda init 431 + handler 2850 = 3281, plus about 245 ms network and TLS. The earlier 15966 ms figure was dominated by the key prompt in the old self-test timer (now excluded). Luxor-side termination/billing for this session can be read with `node scripts/luxor-session-status.mjs 01a26ded-6d83-7c8f-9fea-990003f88931` (I do not hold a Luxor key; not done by me).
+
+**Negative probes of the deployed endpoint (`scripts/luxor-exec-probe.mjs`, no sandbox can start):** unsigned 403; wrong AWS secret 403; wrong HMAC 401; stale timestamp 401; SHA mismatch 400; body over the 4.5 M-char cap 413; wrong protocol version 400: 7/7 as expected.
+
 ## 2. Production attempts and the repair (Package 007R)
 **Status (2026-12-13): two genuine owner CHECK attempts over Android RCS failed in the Worker; neither reached any sandbox command. Repair built and tested locally; not yet deployed or run.**
 
@@ -74,7 +92,7 @@ Reported to the project by the owner (their terminal; the Luxor session record i
 
 **Decision.** Connect's protocol specification requires HTTP/2 for bidirectional streaming, and Workers' `node:http2` is a stub, so even with the host check fixed the Run call is a credible incompatibility and cannot be debugged cheaply by repeated production attempts. CHECK therefore moves to the supported path: **a small full-Node executor that uses the already-proven official SDK**, called by the Worker over a signed HTTPS request. The Worker's fetch client stays in the repo as an unused fallback.
 
-## 2a. Executor architecture (deployed to AWS 2026-12-13; production run through it still pending the owner's key entry)
+## 2a. Executor architecture (deployed to AWS 2026-12-13; deployed-executor proof PASSED; Worker connected, phone-to-phone run pending)
 `src/luxor-exec/core.ts` (platform-neutral handler), `src/luxor-exec/lambda.ts` (AWS Lambda function-URL adapter), `src/luxor/remote.ts` + `protocol.ts` (Worker side and shared signing), bundle by `scripts/build-luxor-exec.mjs` (197 KB zip).
 - The Worker still fetches the maker page itself (SSRF-bounded) and hashes it; it sends only the public document bytes, never a user, chat, number or message. The request is signed: HMAC-SHA256 over `timestamp.body`, 60-second window, constant-time compare, checked before parsing anything.
 - The executor recomputes the SHA-256, rejects mismatches, caps concurrency, then runs the same `runCheck` in **transfer mode** (no inbound, no outbound for HTML, no env, no secrets, 1 vCPU / 1 GiB / 60 s ceiling) with the official SDK, closes the session, and re-reads the session state from Luxor.
@@ -92,10 +110,11 @@ Reported to the project by the owner (their terminal; the Luxor session record i
 
 AWS side (live, read back 2026-12-13): Lambda `bni-luxor-exec`, function URL with **AWS_IAM** auth and SigV4 as a dedicated least-privilege invoker identity, HMAC as a second layer; unsigned request 403, signed request reaches the function, invoker's direct `Invoke` denied. Details and resource table: `handoff/LUXOR-EXECUTOR.md`.
 
-### Proof to attach once the deployed run succeeds (to fill in, not to assume)
+### Still to attach: the production phone-to-Luxor-to-phone CHECK (to fill in, not to assume)
+The executor proof above is real; what is NOT yet proven is the Worker's own signed call to it from a real chat. Fill after the owner's phone test:
 | Item | Value |
 |---|---|
-| Deployed Worker version | |
+| Deployed Worker version | 0.8.0, `1f2e8f55-5411-46bb-9ac6-36b5ba3d21da` (deployed 2026-12-13T05:46Z with `CHECK_EXECUTOR_URL`); after the Worker's direct Luxor secret was deleted: `31e6be6f-39cf-4bd1-8a1f-f4eee25d6518` |
 | Timestamp / Luxor session ID | |
 | `/ops/checks` row (ok, mode, totalMs, vmMs, terminated) | |
 | Termination confirmed by Luxor session status (owner script) | |

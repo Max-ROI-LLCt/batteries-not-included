@@ -1,15 +1,19 @@
-# Handoff — Execution Package 008 (AWS Luxor executor): provisioned, one owner action left
+# Handoff — Execution Package 008: executor proven, Worker 0.8.0 connected, phone test pending
 
-Date: 2026-12-13 · Commit: the one that adds this file (`git log -1 --format=%H -- handoff/LATEST.md`) · **Live Worker still 0.7.0 (`c04e0d9e-5601-4102-a4d6-980cff92ef98`), CHECK owner-only, no executor configured on the Worker yet** · Details: `SHIP-LOG.md` (Package 008), `handoff/LUXOR-EXECUTOR.md`, `handoff/LUXOR-SPONSOR-PROOF.md`.
+Date: 2026-12-13 · Commit: the one that adds this file (`git log -1 --format=%H -- handoff/LATEST.md`) · **Live Worker 0.8.0 (`31e6be6f-39cf-4bd1-8a1f-f4eee25d6518`, code version `1f2e8f55-5411-46bb-9ac6-36b5ba3d21da`)** · `CHECK_MODE=owner`, executor remote · Details: `SHIP-LOG.md`, `handoff/LUXOR-EXECUTOR.md`, `handoff/LUXOR-SPONSOR-PROOF.md`.
 
-## Done
-- AWS account 533850701692 / us-east-1 verified, then provisioned (collision-checked): Lambda `bni-luxor-exec` (nodejs22.x, 256 MB, 60 s, reserved concurrency 2), function URL **AWS_IAM**, execution role (own log group only), 14-day log group, dedicated invoker IAM user with a one-function policy. URL: `https://c27mzk6rpe3g5saoggn3kywpla0pxujt.lambda-url.us-east-1.on.aws/`.
-- Controller corrections: both Lambda permissions with conditions; SigV4 (matches AWS's published test vector) + HMAC second layer; Luxor key never in argv; payload cap 4.5 M chars enforced before invoking; stage-by-stage timing instrumentation; latency gap analysed.
-- Verified live: unsigned 403; signed invoker reaches the function; invoker cannot `Invoke` directly. Second owner Luxor receipt (session `01a26ddf-…`, bundle run, 3 AA) recorded.
-- 443 tests, workerd e2e 54/54 (direct) and 52/52 (executor).
+## Status
+- **Deployed AWS executor proof passed** (owner-run): 2026-12-13T05:43:28.696Z, 3 AA included, document SHA-256 matches, session `01a26ded-6d83-7c8f-9fea-990003f88931` terminated, executor total 2580 ms (create 659, mkdir 382, writes 96+357, parse 305, close 128, verify 591), request 3526 ms. CloudWatch corroborates (read by me).
+- Worker connected: three secrets installed from protected local files (not shown), `CHECK_EXECUTOR_URL` set, deployed; the Worker's direct `LUXOR_API_KEY` deleted. Health 200, ops show `executor remote, configured`; 7/7 negative probes pass on the deployed endpoint.
+- Linq service unchanged and healthy. No final submission. Public CHECK disabled.
+- Not proven: a real chat -> Worker -> Lambda -> Luxor -> chat exchange.
 
-## Not done (blocked on the owner's hidden-prompt key entry)
-Luxor key is not in the Lambda yet, so no sandbox has run through the deployed executor. Then still to do: Worker secrets (`CHECK_EXEC_SECRET`, `CHECK_AWS_KEY_ID`, `CHECK_AWS_SECRET`, piped from local files, never shown), Worker deploy with `CHECK_EXECUTOR_URL`, deletion of the Worker's `LUXOR_API_KEY`, then one phone CHECK (1 left today until 00:00 UTC). Public CHECK stays disabled. No final submission.
+## Owner phone test (the only remaining step for CHECK; uses your last CHECK of the day)
+Allowance: 2 of 3 per-chat CHECKs used today (UTC); **1 remains until 00:00 UTC / 4:00 pm Pacific**; after that 3 more. Do it from your own phone in the existing chat:
+1. Text `LIST`. Make sure the Brian gift (Zuru Robo Alive Brain Rot Brian) is on it; if not, send its box photo first and wait for the reply. Note its number.
+2. Text `CHECK` (or `CHECK <number>`). Expect a "Checking gift N … in an isolated sandbox" message, then within about 10 s "Checked in an isolated sandbox: the maker's page for … says 3 AA batteries (included)" with the link.
+3. Tell me the time you sent it. I read `/ops/checks` (mode, session id, stage timings, termination), CloudWatch and the new Luxor session id, and record the receipt. If it fails I read the stage and fix; do not retry before I say so.
+After success: approval for `CHECK_MODE=on` (public), then I add CHECK to HELP/landing and finalize the judge demo. Optional hygiene: `rm ~/.config/bni/invoker.json` once satisfied.
 
-## The one executable action
-`bash scripts/owner-luxor-key.sh` — hidden Luxor-key prompt -> Lambda env -> one real sandbox proof through the deployed executor (about $0.00002). Then tell me "passed" (or paste the receipt; it is also in `~/.config/bni/exec-proof.json`).
+## Carried over
+Shelled export (`scripts/board-import.mjs`), Ray at Linq, a genuine iMessage from a family iPhone, 2/2/1 feedback gate (Wed 16 Dec 09:00), final submission check before Sat 19 Dec 23:59 PT (not now).
