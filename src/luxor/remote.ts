@@ -1,0 +1,47 @@
+// Worker side of the executor protocol: send the already-fetched, already-hashed maker document to the executor and read back its
+// result. The Worker never trusts the result blindly: the caller re-confirms every finding against its own copy of the document.
+import { MAX_REMOTE_DOC_BYTES, PROTOCOL_VERSION, sign, toB64, type ExecRequest, type ExecResponse } from "./protocol";
+import type { WorkerDocument } from "./check";
+import { LuxorError } from "./connect";
+
+export interface RemoteOptions { url: string; secret: string; fetch?: typeof fetch; now?: () => number; timeoutMs?: number }
+
+/** The executor must be an https URL (http only for 127.0.0.1 in local tests), no credentials, no fragment. */
+export function checkExecutorUrl(raw: string, allowLocal = false): URL | null {
+  try {
+    const u = new URL(raw);
+    if (u.username || u.password || u.hash) return null;
+    if (u.protocol === "https:") return u;
+    if (allowLocal && u.protocol === "http:" && u.hostname === "127.0.0.1") return u;
+    return null;
+  } catch { return null; }
+}
+
+export async function remoteExecute(doc: WorkerDocument, o: RemoteOptions & { allowLocal?: boolean }): Promise<ExecResponse> {
+  const target = checkExecutorUrl(o.url, o.allowLocal === true);
+  if (!target) throw new LuxorError("remote", "bad_executor_url");
+  if (doc.bytes.length > MAX_REMOTE_DOC_BYTES) throw new LuxorError("remote", "document_too_large");
+  const f = o.fetch ?? ((u: string, i?: RequestInit) => fetch(u, i));
+  const now = o.now ?? Date.now;
+  const req: ExecRequest = { v: PROTOCOL_VERSION as 1, url: doc.url, finalUrl: doc.finalUrl, contentType: doc.contentType, sha256: doc.sha256, bytes: toB64(doc.bytes) };
+  const body = JSON.stringify(req);
+  const ts = Math.floor(now() / 1000);
+  let res: Response;
+  try {
+    res = await f(target.toString(), {
+      method: "POST", redirect: "manual", body,
+      headers: { "content-type": "application/json", "x-bni-ts": String(ts), "x-bni-sig": await sign(o.secret, ts, body) },
+      signal: AbortSignal.timeout(o.timeoutMs ?? 55_000),
+    });
+  } catch (e) {
+    throw new LuxorError("remote", e instanceof Error && e.name === "TimeoutError" ? "timeout" : "network");
+  }
+  if (res.status !== 200) { try { await res.body?.cancel(); } catch { /* ignore */ } throw new LuxorError("remote", `http_${res.status}`); }
+  const text = await res.text();
+  if (text.length > 64 * 1024) throw new LuxorError("remote", "response_too_large");
+  let j: unknown;
+  try { j = JSON.parse(text); } catch { throw new LuxorError("remote", "bad_json"); }
+  const r = j as Partial<ExecResponse> | null;
+  if (!r || typeof r !== "object" || typeof (r as { ok?: unknown }).ok !== "boolean") throw new LuxorError("remote", "bad_response");
+  return r as ExecResponse;
+}

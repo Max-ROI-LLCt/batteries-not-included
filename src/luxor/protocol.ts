@@ -1,0 +1,39 @@
+// Wire contract between the Worker and the out-of-process Luxor executor (a small full-Node service that drives the official SDK).
+// Pure WebCrypto + JSON, so it runs identically in workerd, Node and Lambda.
+//
+// Request  POST <executor URL>   JSON body {v:1,url,finalUrl,contentType,sha256,bytes(base64)}
+//   x-bni-ts   unix seconds when signed
+//   x-bni-sig  hex HMAC-SHA256(secret, `${ts}.${body}`)
+// The executor never receives a user, chat, phone number or message: only a public manufacturer document the Worker already
+// fetched and hashed. Response: always JSON; 200 with {ok,...} for an executed (or cleanly failed) check, 401/400/413/429/5xx otherwise.
+export const PROTOCOL_VERSION = 1;
+export const MAX_REMOTE_DOC_BYTES = 3_000_000; // base64 stays under the 6 MB synchronous Lambda payload limit
+export const SIGNATURE_WINDOW_S = 60;
+
+export interface ExecRequest { v: 1; url: string; finalUrl: string; contentType: string; sha256: string; bytes: string }
+export interface ExecFinding { type: string; count: number; included: "yes" | "no" | "unknown"; quote: string }
+export interface ExecClosed { sessionId: string | null; verified: "terminated" | "terminating" | "not_terminated" | "unknown" | "none" }
+export type ExecResponse =
+  | { ok: true; findings: ExecFinding[]; rejected: number; provenance: { sha256: string; bytes: number; retrievedAt: string; mode: "direct" | "transfer"; parser: string; engine: string; sessionId: string; vmMs: number; finalUrl: string }; closed: ExecClosed }
+  | { ok: false; reason: string; stage: string | null; closed: ExecClosed };
+
+const enc = new TextEncoder();
+const hex = (b: ArrayBuffer) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
+
+export async function sign(secret: string, ts: number, body: string): Promise<string> {
+  const k = await crypto.subtle.importKey("raw", enc.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  return hex(await crypto.subtle.sign("HMAC", k, enc.encode(`${ts}.${body}`)));
+}
+
+/** Constant-time comparison of two hex signatures. */
+export async function verifySignature(secret: string, ts: string | null | undefined, sig: string | null | undefined, body: string, nowMs: number): Promise<boolean> {
+  if (!secret || !ts || !sig || !/^\d{9,12}$/.test(ts) || !/^[0-9a-f]{64}$/.test(sig)) return false;
+  if (Math.abs(nowMs / 1000 - Number(ts)) > SIGNATURE_WINDOW_S) return false;
+  const want = await sign(secret, Number(ts), body);
+  let d = 0;
+  for (let i = 0; i < 64; i++) d |= want.charCodeAt(i) ^ sig.charCodeAt(i);
+  return d === 0;
+}
+
+export function toB64(b: Uint8Array): string { let s = ""; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000)); return btoa(s); }
+export function fromB64(s: string): Uint8Array { const bin = atob(s); const o = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) o[i] = bin.charCodeAt(i); return o; }

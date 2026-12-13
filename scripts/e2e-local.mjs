@@ -13,6 +13,7 @@ import { createRequire } from "node:module";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
+import { createHash, createHmac } from "node:crypto";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const require = createRequire(root + "/");
@@ -36,7 +37,31 @@ const EXTRACTION = {
 const PARSER_PY = /String\.raw`([\s\S]*)`;/.exec(readFileSync(path.join(root, "src/luxor/parser-source.ts"), "utf8"))[1];
 const luxor = { sessions: 0, terminated: 0, writes: 0, runs: 0, failRun: false, createBodies: [], dataAuth: [], controlAuth: [], dir: mkdtempSync(path.join(tmpdir(), "bni-e2e-luxor-")), state: "RUNNING" };
 const lenv = (flags, obj) => { const p = Buffer.from(JSON.stringify(obj)); const h = Buffer.alloc(5); h[0] = flags; h.writeUInt32BE(p.length, 1); return Buffer.concat([h, p]); };
+// ---- E2E_EXEC=1: the Worker talks to a local stand-in for the full-Node executor (signed requests; real parser) instead of the fetch client ----
+const EXEC_MODE = process.env.E2E_EXEC === "1";
+const EXEC_SECRET = "e2e-exec-secret";
+function execHandler(req, res, raw) {
+  if (req.url !== "/exec") return false;
+  const body = raw.toString();
+  const ts = String(req.headers["x-bni-ts"] ?? "");
+  const want = createHmac("sha256", EXEC_SECRET).update(`${ts}.${body}`).digest("hex");
+  const out = (st, o) => { res.writeHead(st, { "content-type": "application/json" }); res.end(JSON.stringify(o)); return true; };
+  luxor.execCalls = (luxor.execCalls ?? 0) + 1;
+  if (req.headers["x-bni-sig"] !== want || Math.abs(Date.now() / 1000 - Number(ts)) > 60) return out(401, { error: "unauthorized" });
+  const r = JSON.parse(body);
+  const bytes = Buffer.from(r.bytes, "base64");
+  if (createHash("sha256").update(bytes).digest("hex") !== r.sha256) return out(400, { error: "sha_mismatch" });
+  luxor.sessions++; luxor.terminated++;
+  const id = "sess-exec-" + luxor.sessions;
+  if (luxor.failRun) return out(200, { ok: false, reason: "sandbox_unavailable", stage: "execfail:internal", closed: { sessionId: id, verified: "terminated" } });
+  writeFileSync(path.join(luxor.dir, "parse.py"), PARSER_PY); writeFileSync(path.join(luxor.dir, "doc.bin"), bytes);
+  const stdout = execFileSync("python3", ["-I", path.join(luxor.dir, "parse.py"), path.join(luxor.dir, "doc.bin")], { encoding: "utf8", timeout: 20000 });
+  const j = JSON.parse(stdout.trim().split("\n").pop());
+  return out(200, { ok: true, rejected: 0, findings: j.findings.map((f) => ({ type: f.type, count: f.count, included: f.included, quote: f.quote })), closed: { sessionId: id, verified: "terminated" },
+    provenance: { sha256: j.sha256, bytes: j.bytes, retrievedAt: new Date().toISOString(), mode: "transfer", parser: j.parser, engine: j.engine, sessionId: id, vmMs: 900, finalUrl: r.finalUrl } });
+}
 function luxorHandler(req, res, raw) {
+  if (execHandler(req, res, raw)) return true;
   const url = req.url ?? "";
   const m = /^\/tenki\.sandbox\.v1\.(SandboxService|SandboxSessionDataPlaneService)\/(\w+)$/.exec(url);
   if (!m) return false;
@@ -148,7 +173,7 @@ const media = (host = `127.0.0.1:${MOCK_PORT}`) => [{ type: "media", id: "att_" 
 const vars = {
   LOCAL_TEST_MODE: "1", LOCAL_LINQ_BASE_URL: `http://127.0.0.1:${MOCK_PORT}`, LOCAL_MEDIA_HOSTS: `127.0.0.1:${MOCK_PORT}`,
   AZURE_OPENAI_BASE_URL: `http://127.0.0.1:${MOCK_PORT}`, AZURE_OPENAI_DEPLOYMENT: "local-mock", AZURE_OPENAI_API_KEY: "fake-azure",
-  LUXOR_API_KEY: "fake-luxor", CHECK_MODE: "on", LOCAL_LUXOR_BASE_URL: `http://127.0.0.1:${MOCK_PORT}`, LINQ_API_KEY: "fake-linq", LINQ_WEBHOOK_SECRET: WH_SECRET, ID_SALT: "local-e2e-salt", LINQ_PHONE_NUMBER: LINE, OPS_TOKEN: ADMIN, BOARD_ENABLED: "1",
+  ...(EXEC_MODE ? { CHECK_EXECUTOR_URL: `http://127.0.0.1:${MOCK_PORT}/exec`, CHECK_EXEC_SECRET: EXEC_SECRET } : { LUXOR_API_KEY: "fake-luxor", LOCAL_LUXOR_BASE_URL: `http://127.0.0.1:${MOCK_PORT}` }), CHECK_MODE: "on", LINQ_API_KEY: "fake-linq", LINQ_WEBHOOK_SECRET: WH_SECRET, ID_SALT: "local-e2e-salt", LINQ_PHONE_NUMBER: LINE, OPS_TOKEN: ADMIN, BOARD_ENABLED: "1",
 };
 const args = ["dev", "--local", "--ip", "127.0.0.1", "--port", String(DEV_PORT), "--persist-to", `/tmp/bni-e2e-${process.pid}`, ...Object.entries(vars).flatMap(([k, v]) => ["--var", `${k}:${v}`])];
 const child = spawn(path.join(root, "node_modules/.bin/wrangler"), args, { cwd: root, env: { ...process.env, WRANGLER_SEND_METRICS: "false", NO_COLOR: "1", CI: "1" }, stdio: ["ignore", "pipe", "pipe"], detached: true });
@@ -269,10 +294,10 @@ try {
     const ctexts = sent().slice(cb.sent).map((m) => m.text);
     check("CHECK: first reply is the short progress note", /^Checking gift 2/.test(ctexts[0] ?? ""), (ctexts[0] ?? "").slice(0, 90));
     check("CHECK: result states the maker's page said 3 AA included and that it matches the list", /Checked in an isolated sandbox/.test(ctexts.join(" ")) && /3 AA batteries \(included\)/.test(ctexts.join(" ")) && /matches your list/.test(ctexts.join(" ")), ctexts.join(" | ").replace(/\n/g, " / ").slice(0, 220));
-    check("CHECK: exactly one sandbox, one document write, one parser run, session terminated", luxor.sessions === cb.sessions + 1 && luxor.writes >= 1 && luxor.runs >= 2 && luxor.terminated >= 1, `sessions=${luxor.sessions} terminated=${luxor.terminated} ops=${JSON.stringify((await (await fetch(`${base}/ops/checks`, { headers: { authorization: `Bearer ${ADMIN}` } })).json()).checks?.at(-1) ?? null)}`);
-    const cbody = luxor.createBodies.at(-1);
-    check("CHECK: the sandbox was created closed to inbound and (transfer mode) outbound, with no env or secrets", cbody.allowInbound === false && cbody.allowOutbound === false && !("env" in cbody) && !JSON.stringify(cbody).includes("fake-"), JSON.stringify(cbody).slice(0, 160));
-    check("CHECK: the API key reached only the control plane; the session cert only the data plane", luxor.controlAuth.every((a) => a === "Bearer fake-luxor") && luxor.dataAuth.every((d) => d.cert === "cert-e2e" && d.auth === null));
+    check("CHECK: exactly one sandbox, one document write, one parser run, session terminated", luxor.sessions === cb.sessions + 1 && (EXEC_MODE || (luxor.writes >= 1 && luxor.runs >= 2)) && luxor.terminated >= 1, `sessions=${luxor.sessions} terminated=${luxor.terminated} ops=${JSON.stringify((await (await fetch(`${base}/ops/checks`, { headers: { authorization: `Bearer ${ADMIN}` } })).json()).checks?.at(-1) ?? null)}`);
+    const cbody = luxor.createBodies.at(-1) ?? {};
+    if (!EXEC_MODE) check("CHECK: the sandbox was created closed to inbound and (transfer mode) outbound, with no env or secrets", cbody.allowInbound === false && cbody.allowOutbound === false && !("env" in cbody) && !JSON.stringify(cbody).includes("fake-"), JSON.stringify(cbody).slice(0, 160));
+    if (!EXEC_MODE) check("CHECK: the API key reached only the control plane; the session cert only the data plane", luxor.controlAuth.every((a) => a === "Bearer fake-luxor") && luxor.dataAuth.every((d) => d.cert === "cert-e2e" && d.auth === null));
     const ckeys = sent().slice(cb.sent).map((m) => m.key);
     check("CHECK: reply keys are distinct, the result stage has its own key", new Set(ckeys).size === ckeys.length && ckeys.some((k) => k.includes(":check:")));
     // redelivery of the same CHECK message: no second sandbox, no second reply
@@ -286,7 +311,7 @@ try {
     check("CHECK: sandbox failure -> explicit message, list unchanged, session still terminated", await waitFor(() => sent().length >= s6 + 2, 30000) && /couldn't finish the sandbox check/.test(sent().slice(s6).map((m) => m.text).join(" ")) && luxor.terminated > t1);
     luxor.failRun = false;
     const ops = await (await fetch(`${base}/ops/checks`, { headers: { authorization: `Bearer ${ADMIN}` } })).json();
-    check("ops: /ops/checks has content-free rows (one ok, one failed with a stage) and never the key", ops.checks?.length >= 2 && ops.checks.some((c) => c.ok && c.terminated === "terminated") && ops.checks.some((c) => !c.ok && /data_Run/.test(c.stage ?? "")) && !JSON.stringify(ops).includes("fake-luxor"), JSON.stringify(ops).slice(0, 240));
+    check("ops: /ops/checks has content-free rows (one ok, one failed with a stage) and never the key", ops.checks?.length >= 2 && ops.checks.some((c) => c.ok && c.terminated === "terminated") && ops.checks.some((c) => !c.ok && (EXEC_MODE ? /^exec:execfail/ : /data_Run/).test(c.stage ?? "")) && !JSON.stringify(ops).includes("fake-luxor"), JSON.stringify(ops).slice(0, 240));
   }
 
   // 10b. public feed: genuine, generic, leaks nothing

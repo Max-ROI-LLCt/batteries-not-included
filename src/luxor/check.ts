@@ -111,6 +111,24 @@ function egress(doc: WorkerDocument, isPdf: boolean, mode: CheckMode): string[] 
   return [...hosts];
 }
 
+/**
+ * Independent confirmation: every quote must appear in the Worker's own text of the same document (HTML/text), or, for PDFs, the
+ * VM must have parsed byte-identical content (matching SHA-256 is the proof, since the Worker has no PDF reader). Used for the
+ * sandbox's own output and again, independently, for anything an out-of-process executor reports back.
+ */
+export function confirmFindings(doc: WorkerDocument, claimed: ReadonlyArray<{ type: string; count: number; included: "yes" | "no" | "unknown"; quote: string }>): { findings: VerifiedFinding[]; rejected: number } {
+  const isPdf = doc.contentType === "application/pdf" || (doc.bytes[0] === 0x25 && doc.bytes[1] === 0x50 && doc.bytes[2] === 0x44 && doc.bytes[3] === 0x46);
+  const workerText = isPdf ? null : norm(htmlToText(new TextDecoder("utf-8", { fatal: false, ignoreBOM: true }).decode(doc.bytes)));
+  const findings: VerifiedFinding[] = [];
+  let rejected = 0;
+  for (const f of claimed) {
+    const shapeOk = typeof f.type === "string" && /^[A-Z0-9]{1,10}$/.test(f.type) && Number.isInteger(f.count) && f.count >= 1 && f.count <= 24 && (f.included === "yes" || f.included === "no" || f.included === "unknown") && typeof f.quote === "string" && f.quote.length > 0 && f.quote.length <= 400;
+    if (!shapeOk || (workerText !== null && !containsQuote(workerText, f.quote)) || !quoteNamesType(f.quote, f.type)) { rejected++; continue; }
+    findings.push({ type: f.type, count: f.count, included: f.included, quote: f.quote, confirmedByWorker: workerText === null ? "hash" : "text" });
+  }
+  return { findings, rejected };
+}
+
 export async function runCheck(client: SandboxClientLike, doc: WorkerDocument, opts: CheckOptions = {}): Promise<CheckResult> {
   const now = opts.now ?? Date.now;
   const mode = opts.mode ?? "auto";
@@ -173,15 +191,7 @@ export async function runCheck(client: SandboxClientLike, doc: WorkerDocument, o
       if (!parsed) return { ok: false, reason: "bad_parser_output" };
       if (parsed.engine === "pdf-stdlib-fallback" && parsed.findings.length === 0) return { ok: false, reason: "unreadable_document" };
 
-      // Independent confirmation: every quote must appear in the Worker's own text of the same document (HTML/text), or, for PDFs,
-      // the VM must have parsed byte-identical content (matching SHA-256 is the proof, since the Worker has no PDF reader).
-      const workerText = isPdf ? null : norm(htmlToText(new TextDecoder("utf-8", { fatal: false, ignoreBOM: true }).decode(doc.bytes)));
-      const findings: VerifiedFinding[] = [];
-      let rejected = 0;
-      for (const f of parsed.findings) {
-        if ((workerText !== null && !containsQuote(workerText, f.quote)) || !quoteNamesType(f.quote, f.type)) { rejected++; continue; }
-        findings.push({ ...f, confirmedByWorker: workerText === null ? "hash" : "text" });
-      }
+      const { findings, rejected } = confirmFindings(doc, parsed.findings);
       return {
         ok: true, findings, rejected, signals: parsed.signals,
         provenance: {

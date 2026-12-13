@@ -31,11 +31,16 @@ export interface OpsEnv {
   BOARD_ENABLED?: string;
   PROVIDER_NOTICE?: string;
   LUXOR_API_KEY?: string;
+  CHECK_EXECUTOR_URL?: string;
+  CHECK_EXEC_SECRET?: string;
   CHECK_MODE?: string;
   CHECK_DAILY_CAP?: string;
   CHECK_PER_CHAT_DAILY?: string;
   AGGREGATE: { getByName(name: string): OpsAggregate };
 }
+
+/** Host only: the executor URL is public config, but nothing beyond the host is ever echoed. */
+function execHost(u: string | undefined): string | null { try { return u ? new URL(u).host : null; } catch { return "invalid"; } }
 
 const notFound = () => new Response(JSON.stringify({ error: "not_found" }), { status: 404, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 const json = (body: unknown, status = 200) =>
@@ -134,12 +139,12 @@ export async function handleOps(request: Request, env: OpsEnv, deps: LinqReadDep
     return json({
       configured: {
         LINQ_API_KEY: !!env.LINQ_API_KEY, LINQ_WEBHOOK_SECRET: !!env.LINQ_WEBHOOK_SECRET, AZURE_OPENAI_API_KEY: !!env.AZURE_OPENAI_API_KEY,
-        ID_SALT: !!env.ID_SALT, OWNER_PHONE: !!env.OWNER_PHONE, MS_INGEST_KEY: !!env.MS_INGEST_KEY, OPS_TOKEN: true, LUXOR_API_KEY: !!env.LUXOR_API_KEY,
+        ID_SALT: !!env.ID_SALT, OWNER_PHONE: !!env.OWNER_PHONE, MS_INGEST_KEY: !!env.MS_INGEST_KEY, OPS_TOKEN: true, LUXOR_API_KEY: !!env.LUXOR_API_KEY, CHECK_EXEC_SECRET: !!env.CHECK_EXEC_SECRET,
       },
       vars: {
         PUBLIC_LAUNCH: env.PUBLIC_LAUNCH ?? null, TELEMETRY_ENABLED: env.TELEMETRY_ENABLED ?? null, MS_PROJECT_ID: env.MS_PROJECT_ID ?? null,
         CONTACT_CARD_SHARE: env.CONTACT_CARD_SHARE ?? null, BOARD_ENABLED: env.BOARD_ENABLED ?? null, PROVIDER_NOTICE: env.PROVIDER_NOTICE ?? null,
-        CHECK_MODE: env.CHECK_MODE ?? null, CHECK_DAILY_CAP: env.CHECK_DAILY_CAP ?? null, CHECK_PER_CHAT_DAILY: env.CHECK_PER_CHAT_DAILY ?? null,
+        CHECK_MODE: env.CHECK_MODE ?? null, CHECK_EXECUTOR_HOST: execHost(env.CHECK_EXECUTOR_URL), CHECK_DAILY_CAP: env.CHECK_DAILY_CAP ?? null, CHECK_PER_CHAT_DAILY: env.CHECK_PER_CHAT_DAILY ?? null,
         AZURE_OPENAI_DEPLOYMENT: env.AZURE_OPENAI_DEPLOYMENT ?? null,
         AZURE_HOST: env.AZURE_OPENAI_BASE_URL ? new URL(env.AZURE_OPENAI_BASE_URL).host : null,
       },
@@ -154,7 +159,7 @@ export async function handleOps(request: Request, env: OpsEnv, deps: LinqReadDep
   if (path === "/ops/checks") {
     const a = agg();
     const m = await a.metrics();
-    return json({ mode: env.CHECK_MODE ?? null, configured: !!env.LUXOR_API_KEY, today: m.checkToday, dailyCap: Number(env.CHECK_DAILY_CAP ?? 20) || 20, note: "One content-free row per sandbox CHECK: outcome, failure stage, timings, Luxor session id, independently confirmed termination. No user, chat or gift data.", checks: a.recentChecks ? await a.recentChecks(30) : [] });
+    return json({ mode: env.CHECK_MODE ?? null, executor: env.CHECK_EXECUTOR_URL ? "remote" : env.LUXOR_API_KEY ? "worker" : null, configured: env.CHECK_EXECUTOR_URL ? !!env.CHECK_EXEC_SECRET : !!env.LUXOR_API_KEY, today: m.checkToday, dailyCap: Number(env.CHECK_DAILY_CAP ?? 20) || 20, note: "One content-free row per sandbox CHECK: outcome, failure stage, timings, Luxor session id, independently confirmed termination. No user, chat or gift data.", checks: a.recentChecks ? await a.recentChecks(30) : [] });
   }
   if (path === "/ops/linq") return json(await linqReadOnlyState(env, deps));
   return notFound();

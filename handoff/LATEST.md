@@ -1,20 +1,16 @@
-# Handoff — Execution Package 007 (genuine Luxor integration, branded contact sharing)
+# Handoff — Execution Package 007R (production Luxor transport repair)
 
-Date: 2026-12-13 · Commit: the one that adds this file (`git log -1 --format=%H -- handoff/LATEST.md`) · Live Worker 0.7.0, version `c04e0d9e-5601-4102-a4d6-980cff92ef98` · Detail: `SHIP-LOG.md` (Package 007) · Sponsor proof: `handoff/LUXOR-SPONSOR-PROOF.md` · Judge demo: `handoff/JUDGE-DEMO.md`.
+Date: 2026-12-13 · Commit: the one that adds this file (`git log -1 --format=%H -- handoff/LATEST.md`) · **Live Worker is still 0.7.0 (`c04e0d9e-5601-4102-a4d6-980cff92ef98`); nothing deployed or provisioned in this package** · Detail: `SHIP-LOG.md` (Package 007R) · `handoff/LUXOR-EXECUTOR.md` · `handoff/LUXOR-SPONSOR-PROOF.md`.
 
 ## Status
-- **Contact card:** verified active through `/ops/linq`; sharing enabled (`CONTACT_CARD_SHARE=1`, 0.6.1). Not yet seen in a real iMessage chat.
-- **Luxor receipt recorded** (session `01a26db0-758e-735d-96a0-f9854b77441d`, transfer mode, AA x 3 included). I independently confirmed the document identity (224012 bytes, same SHA-256) and the same parser result locally. **Termination of that session is not verified** (owner script provided).
-- **Official SDK cannot run in a Worker** (`http2.connect` not implemented; data plane hard-coded). Built a fetch-based Connect JSON client instead. **Open:** whether Luxor accepts its half-duplex `Run` call: decided by the first deployed run.
-- **CHECK is deployed owner-only** (`CHECK_MODE=owner`, `LUXOR_API_KEY` already a Worker secret). Duplicate-safe, bounded (20/day, 3/chat/day, 60 s VM ceiling), explicit failures, terminate-and-verify, content-free monitoring at `/ops/checks`. Not advertised anywhere.
-- Main Linq experience unchanged. Final submission NOT made.
+- **Termination and billing for the owner's receipt session are verified** (TERMINATED, billing FINAL, USD 0.000019). Recorded in SHIP-LOG and the sponsor proof.
+- **Two production CHECK attempts failed**, read from `/ops/checks`: sessions `01a26dce-63b3-70cc-a643-5fd13675b9df` (05:09:33Z, 1258 ms) and `01a26dd0-265f-71d0-9c70-9758c23233ad` (05:11:28Z, 1161 ms), both `ready:bad_data_plane_host`, both terminated. Cause: my own data-plane host allowlist rejected the endpoint Luxor returned; the Run transport was never exercised. The fake I tested against had invented a matching hostname, so the tests could not catch it.
+- **Repair built locally:** a full-Node executor (official SDK, AWS Lambda adapter) called by the Worker over an HMAC-signed request; Worker re-confirms all findings and the document hash. Transfer mode, parsing, evidence, duplicate protection, caps and cleanup unchanged. Tests 434/434; workerd e2e in both transports (executor mode 52/52); built bundle fails cleanly against Luxor with an invalid key. **No live evidence for the executor yet.**
+- CHECK stays owner-only (`CHECK_MODE=owner`) and unadvertised. The 2 failed attempts count toward the per-chat limit (1 left until 00:00 UTC). Main Linq service untouched. No final submission.
 
-## Tests
-vitest 422/422, smoke 26/26, e2e 54/54 (local mocks and a Luxor stand-in; not live proof).
-
-## Owner actions (in order)
-1. **Genuine deployed run:** from your own phone in the existing chat: `CHECK` (if the Brian gift is still on your list) or send the box photo first, then `CHECK`. Tell me; I read `/ops/checks` and record the receipt (or fix from the failing stage).
-2. `node scripts/luxor-session-status.mjs 01a26db0-758e-735d-96a0-f9854b77441d` (and the new session id): confirm TERMINATED; paste the output.
-3. In the Luxor dashboard confirm no payment method/auto-reload and set a spend alert if offered (billing controls).
-4. Then approve `CHECK_MODE=on` (public) so I add CHECK to HELP/landing and update the judge demo.
-5. Still open from earlier: Shelled export (`node scripts/board-import.mjs <folder>`), Ray at Linq (expiry, sandbox notices), a genuine iMessage test from a family iPhone and outside users, the 2/2/1 feedback gate (opens Wed 16 Dec 09:00).
+## Owner decisions / actions (in order; details in `handoff/LUXOR-EXECUTOR.md`)
+1. Approve a minimal AWS Lambda executor in the AWS account `533850701692` (**confirm it is the intended account**): about $0, ceiling well under $1 through the contest. Or tell me to use Azure/another host.
+2. Optional first proof, about $0.00002: `node scripts/build-luxor-exec.mjs && node scripts/luxor-exec-selftest.mjs https://zurutoys.com/en-US/products/robo-alive-brain-rot-brian-71172 --local --run` and paste the output.
+3. `scripts/deploy-luxor-exec.sh` (dry run) then `--apply`; `npx wrangler secret put CHECK_EXEC_SECRET`; approve the Worker deploy with `CHECK_EXECUTOR_URL`.
+4. `node scripts/luxor-exec-selftest.mjs <maker URL> --url <function URL> --run`. **No phone test requested until this passes.**
+5. Carried over: Shelled export, Ray at Linq, genuine iMessage from a family iPhone, 2/2/1 feedback gate (Wed 16 Dec 09:00).

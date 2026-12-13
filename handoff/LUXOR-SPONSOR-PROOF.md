@@ -1,6 +1,6 @@
 # Luxor sponsor proof: genuine sandbox execution for Batteries Not Included
 
-Updated 2026-12-13 (Package 007). Public link: https://github.com/tlogandavis-crypto/batteries-not-included/blob/main/handoff/LUXOR-SPONSOR-PROOF.md
+Updated 2026-12-13 (Package 007R). Public link: https://github.com/tlogandavis-crypto/batteries-not-included/blob/main/handoff/LUXOR-SPONSOR-PROOF.md
 Everything below says who observed it and what is still unverified. Nothing here is a mock presented as live.
 
 ## 1. Receipt: first genuine Luxor sandbox execution (owner-run, transfer mode)
@@ -28,15 +28,47 @@ Observed by the owner in their own terminal with `scripts/luxor-check-demo.mjs -
   (If the manufacturer changes the page later the hash will differ: that is exactly why the hash is part of the provenance.)
 - **Same answer from the same parser.** Running the identical parser source and the Worker's confirmation on that exact document locally (real python3, **not Luxor**) gives AA x 3 included, confirmed, 0 rejected, and the Worker's own text extraction finds item 71172 and UPC 193052098443. This corroborates the result but is not Luxor evidence.
 
-### Not verified (yet)
-- **Session termination of `01a26db0-...`.** I have no Luxor credentials. Owner can check read-only: `node scripts/luxor-session-status.mjs 01a26db0-758e-735d-96a0-f9854b77441d` (hidden key prompt; creates/changes nothing). Expected: state `TERMINATED`, a cost of a fraction of a cent. Record the output here when run.
-- **Deployed execution** (see section 2): the Worker has not yet run a real sandbox.
+### Termination and billing: now verified (owner-run, read-only, real Luxor API)
+The owner ran `scripts/luxor-session-status.mjs` against the real API. Result for the receipt session:
 
-## 2. Deployed Worker integration (Worker 0.7.0)
-**Status: built, tested locally, deployed dormant for everyone but the owner; no deployed sandbox execution has happened yet.**
+| Field | Value |
+|---|---|
+| Session | `01a26db0-758e-735d-96a0-f9854b77441d` (name `bni-check-188f0ae7`) |
+| State | **TERMINATED** |
+| Billing status | **FINAL** |
+| Total | **USD 0.000019** (CPU 0.000014 + memory 0.000005) |
+| Billed running seconds / paused seconds | 1 / 0 |
+| Billing as of | 2026-12-13T04:37:51.418Z |
+
+This closes the outstanding termination and cost verification for that session. Automatic reload is disabled; no purchases are authorized.
+
+### Not verified (yet)
+- **Deployed execution** (see section 2): no production CHECK has run a real sandbox yet (two attempts failed before any sandbox work; see below).
+
+## 2. Production attempts and the repair (Package 007R)
+**Status (2026-12-13): two genuine owner CHECK attempts over Android RCS failed in the Worker; neither reached any sandbox command. Repair built and tested locally; not yet deployed or run.**
+
+| Attempt | Time (UTC) | Session | Failure stage | Total | Termination |
+|---|---|---|---|---|---|
+| 1 | 2026-12-13T05:09:33Z | `01a26dce-63b3-70cc-a643-5fd13675b9df` | `ready:bad_data_plane_host` | 1258 ms | terminated (re-read from Luxor) |
+| 2 | 2026-12-13T05:11:28Z | `01a26dd0-265f-71d0-9c70-9758c23233ad` | `ready:bad_data_plane_host` | 1161 ms | terminated (re-read from Luxor) |
+
+(Both rows are from the live `/ops/checks`; document SHA-256 prefix `07e5df4dd17f`, the same Zuru page as the receipt.) **Cause:** my own safety check rejected the data-plane endpoint Luxor returned (it required a hostname under `luxor.ai`; my local fake had invented a matching hostname, the real endpoint evidently differs). The failure was in *our host policy*, so the half-duplex `Run` transport was never exercised and **the fetch transport is neither proven nor disproven**. The VMs were created, correctly cleaned up within about a second, and cost a negligible amount (owner can read exact billing with the status script).
+
+**Decision.** Connect's protocol specification requires HTTP/2 for bidirectional streaming, and Workers' `node:http2` is a stub, so even with the host check fixed the Run call is a credible incompatibility and cannot be debugged cheaply by repeated production attempts. CHECK therefore moves to the supported path: **a small full-Node executor that uses the already-proven official SDK**, called by the Worker over a signed HTTPS request. The Worker's fetch client stays in the repo as an unused fallback.
+
+## 2a. Executor architecture (built and tested locally; NOT deployed)
+`src/luxor-exec/core.ts` (platform-neutral handler), `src/luxor-exec/lambda.ts` (AWS Lambda function-URL adapter), `src/luxor/remote.ts` + `protocol.ts` (Worker side and shared signing), bundle by `scripts/build-luxor-exec.mjs` (197 KB zip).
+- The Worker still fetches the maker page itself (SSRF-bounded) and hashes it; it sends only the public document bytes, never a user, chat, number or message. The request is signed: HMAC-SHA256 over `timestamp.body`, 60-second window, constant-time compare, checked before parsing anything.
+- The executor recomputes the SHA-256, rejects mismatches, caps concurrency, then runs the same `runCheck` in **transfer mode** (no inbound, no outbound for HTML, no env, no secrets, 1 vCPU / 1 GiB / 60 s ceiling) with the official SDK, closes the session, and re-reads the session state from Luxor.
+- **The Worker does not trust the executor**: it re-confirms every returned quote against its own copy of the document, requires the returned SHA-256 and byte count to equal what it sent, and records the executor's session id and termination as reported. Duplicate-event protection, per-chat/global caps and the checkpoint-before-run are unchanged (they live in the processor, upstream of this transport).
+- With the executor configured the Worker no longer needs the Luxor key (least privilege).
+- Local evidence: 11 new executor tests (signature window, replay, SHA mismatch, concurrency, fabricated finding rejected, identity mismatch, mid-run failure still records the session and termination, Luxor auth refusal leaks nothing); workerd end-to-end with a signed local stand-in 52/52; the built bundle run with a deliberately invalid Luxor key reaches Luxor through the real SDK and fails cleanly (`UnauthorizedError`, no session). **None of this is live Luxor evidence.**
+
+### Worker-side CHECK behaviour (same for both transports)
 
 - **SDK in a Worker does not work.** Evidence (`handoff/spikes/luxor-worker-compat/`): with the official SDK's default transport in workerd, a call fails with `The http2.connect method is not implemented`. The control plane accepts an injected fetch transport (reached `api.luxor.ai`, answered `unauthenticated` for a deliberately invalid key), but `exec` and file writes use a hard-coded `node:http2` data plane with a bidirectional `Run` RPC. The Luxor docs describe no REST/fetch interface.
-- **What runs instead:** `src/luxor/client.ts`, a small fetch client for the Connect JSON protocol (CreateSession, WriteFile, Run, TerminateSession, GetSession). Wire shapes are taken from the SDK's own protobuf definitions. Checked only against a local fake (which runs the real parser) and in workerd end-to-end against a local stand-in: **whether Luxor accepts the half-duplex `Run` call over fetch is exactly what the first deployed run decides.** If it does not, `/ops/checks` records the failing stage and the CHECK reply says it could not finish; nothing is claimed.
+- **First attempt (Worker 0.7.0, superseded):** `src/luxor/client.ts`, a small fetch client for the Connect JSON protocol (CreateSession, WriteFile, Run, TerminateSession, GetSession). Wire shapes are taken from the SDK's own protobuf definitions. Checked only against a local fake (which runs the real parser) and in workerd end-to-end against a local stand-in: **whether Luxor accepts the half-duplex `Run` call over fetch is exactly what the first deployed run decides.** If it does not, `/ops/checks` records the failing stage and the CHECK reply says it could not finish; nothing is claimed.
 - **Flow** (`CHECK`, or `CHECK 2`, `CHECK zeta`): reply 1 "Checking gift N against the maker's page in an isolated sandbox"; the Worker fetches the gift's maker page itself (HTTPS only, no private/metadata hosts, redirects re-validated, 6 MB / 6 s caps); one Luxor session (1 vCPU, 1 GiB, no inbound, no outbound for HTML, no secrets or env, 60 s lifetime ceiling); the parser runs inside it; the Worker accepts only findings whose quote is also present in its own copy of the document and whose type is named in the quote; the session is terminated and **termination is re-read from Luxor**; reply 2 states what the page says and whether the list changed. Only batteries are updated; maker evidence outranks photo guesses, the user's own statements outrank the maker; no double counting.
 - **Provenance kept per CHECK:** private per gift (URL, SHA-256, bytes, mode, session id, VM ms, parser) and a content-free monitoring row (`/ops/checks`, token-gated): outcome, failure stage, timings, session id, termination status, maker host, 12-character hash prefix. No chat, user, gift or message data.
 - **Staged rollout:** `CHECK_MODE=owner` (only messages from the owner's own number can run it; everyone else is told "CHECK isn't available yet"). Not mentioned in HELP, the welcome message or the landing page. Public only after a genuine deployed run succeeds and billing controls are confirmed.

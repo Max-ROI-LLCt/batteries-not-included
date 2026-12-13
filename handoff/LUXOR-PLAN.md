@@ -1,3 +1,5 @@
+> **Superseded in part (2026-12-13, Package 007R):** the Worker fetch transport failed in production before reaching the sandbox; CHECK now moves to a full-Node executor. See `handoff/LUXOR-EXECUTOR.md` and SHIP-LOG. Sections below describing the Worker as the Luxor caller are historical.
+
 # Luxor CHECK plan (Package 007: owner-proven receipt; Worker integration deployed owner-only; deployed execution pending)
 
 Updated 2026-12-13 (Package 006). Docs re-read: https://luxor.ai/docs/sandbox/quickstart, /sdk, /docs/account/free-credits (the SDK pages are "last updated Dec 11, 2026"). Installed typings of `@luxorai/sandbox` 1.12.0 were read to write the adapter.
