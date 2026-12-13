@@ -124,12 +124,15 @@ describe("ops: sandbox CHECK monitoring", () => {
     expect(text).not.toContain("lx_secret_key_value");
   });
   it("with an executor: reports 'remote', configured only when the secret exists, host only, never the secret or the path", async () => {
-    const e1 = env({ CHECK_EXECUTOR_URL: "https://abc123.lambda-url.us-east-1.on.aws/run?x=1", CHECK_EXEC_SECRET: "exec_secret_value", CHECK_MODE: "owner" });
+    const e1 = env({ CHECK_EXECUTOR_URL: "https://abc123.lambda-url.us-east-1.on.aws/run?x=1", CHECK_EXEC_SECRET: "exec_secret_value", CHECK_AWS_KEY_ID: "AKIATESTKEYID", CHECK_AWS_SECRET: "aws_secret_value", CHECK_MODE: "owner" });
     const t1 = await (await call("/ops/checks", { headers: auth }, e1)).text();
     expect(JSON.parse(t1)).toMatchObject({ executor: "remote", configured: true });
     const t2 = await (await call("/ops/status", { headers: auth }, e1)).text();
     expect(JSON.parse(t2)).toMatchObject({ vars: { CHECK_EXECUTOR_HOST: "abc123.lambda-url.us-east-1.on.aws" }, configured: { CHECK_EXEC_SECRET: true } });
-    expect(t1 + t2).not.toMatch(/exec_secret_value|\/run|x=1/);
+    expect(t1 + t2).not.toMatch(/exec_secret_value|aws_secret_value|AKIATESTKEYID|\/run|x=1/);
+    // a Lambda function URL without the invoker credentials is not usable (fail closed)
+    const t4 = await (await call("/ops/checks", { headers: auth }, env({ CHECK_EXECUTOR_URL: "https://abc123.lambda-url.us-east-1.on.aws/", CHECK_EXEC_SECRET: "x", CHECK_MODE: "owner" }))).text();
+    expect(JSON.parse(t4)).toMatchObject({ executor: "remote", configured: false });
     const t3 = await (await call("/ops/checks", { headers: auth }, env({ CHECK_EXECUTOR_URL: "https://abc123.lambda-url.us-east-1.on.aws/", CHECK_MODE: "owner" }))).text();
     expect(JSON.parse(t3)).toMatchObject({ executor: "remote", configured: false });
   });

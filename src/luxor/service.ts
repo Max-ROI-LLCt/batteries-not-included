@@ -30,7 +30,7 @@ export interface ServiceDeps {
   /** Direct Luxor access from the Worker (fetch transport). Unused when `executor` is set. */
   apiKey?: string;
   /** Preferred: a full-Node executor that drives the official SDK (see src/luxor-exec). */
-  executor?: { url: string; secret: string; allowLocal?: boolean };
+  executor?: { url: string; secret: string; aws?: { accessKeyId: string; secretAccessKey: string }; allowLocal?: boolean };
   baseUrl?: string;
   fetch?: FetchLike;
   now?: () => number;
@@ -115,11 +115,11 @@ async function performRemote(
   const ex = d.executor!;
   let res;
   try {
-    res = await remoteExecute({ url, finalUrl: doc.finalUrl, contentType: doc.contentType, bytes: doc.bytes, sha256: doc.sha256 }, { url: ex.url, secret: ex.secret, ...(d.fetch ? { fetch: d.fetch as typeof fetch } : {}), ...(d.now ? { now: d.now } : {}), ...(ex.allowLocal ? { allowLocal: true } : {}) });
+    res = await remoteExecute({ url, finalUrl: doc.finalUrl, contentType: doc.contentType, bytes: doc.bytes, sha256: doc.sha256 }, { url: ex.url, secret: ex.secret, ...(ex.aws ? { aws: ex.aws } : {}), ...(d.fetch ? { fetch: d.fetch as typeof fetch } : {}), ...(d.now ? { now: d.now } : {}), ...(ex.allowLocal ? { allowLocal: true } : {}) });
   } catch (e) {
     rec.stage = e instanceof LuxorError ? `${e.stage}:${e.code}` : "remote:unexpected";
     rec.reason = "unavailable";
-    return fail(e instanceof LuxorError && e.code === "timeout" ? "timeout" : "unavailable");
+    return fail(e instanceof LuxorError && e.code === "timeout" ? "timeout" : e instanceof LuxorError && e.code === "payload_too_large" ? "document" : "unavailable");
   }
   rec.sessionId = res.closed?.sessionId ?? null;
   rec.terminated = res.closed?.verified ?? "none";

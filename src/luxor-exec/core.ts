@@ -5,7 +5,7 @@
 //
 // This module is platform-neutral (no Node imports): adapters (lambda.ts, scripts/luxor-exec-server.mjs) only translate HTTP.
 import { runCheck, type SandboxClientLike, type SandboxSessionLike } from "../luxor/check";
-import { fromB64, MAX_REMOTE_DOC_BYTES, PROTOCOL_VERSION, verifySignature, type ExecClosed, type ExecRequest, type ExecResponse } from "../luxor/protocol";
+import { fromB64, MAX_REMOTE_DOC_BYTES, MAX_REQUEST_BODY_CHARS, PROTOCOL_VERSION, verifySignature, type ExecClosed, type ExecRequest, type ExecResponse, type ExecTimings } from "../luxor/protocol";
 
 export interface ExecutorDeps {
   secret: string;
@@ -15,6 +15,8 @@ export interface ExecutorDeps {
   now?: () => number;
   /** Max simultaneous sandboxes this instance will start. */
   maxConcurrent?: number;
+  /** Content-free per-run summary hook (the Lambda adapter logs it). */
+  onDone?(i: { ok: boolean; sessionId: string | null; verified: ExecClosed["verified"]; timings: ExecTimings }): void;
   /** Test only: allow http hosts in the document URL check. */
   testHosts?: readonly string[];
 }
@@ -33,7 +35,7 @@ export async function handleExecute(req: HttpIn, d: ExecutorDeps): Promise<HttpO
   if (req.method !== "POST") return out(405, { error: "method" });
   // Authenticate before parsing anything: signed timestamp, signed exact body.
   if (!(await verifySignature(d.secret, req.headers["x-bni-ts"], req.headers["x-bni-sig"], req.body, now()))) return out(401, { error: "unauthorized" });
-  if (req.body.length > Math.ceil((MAX_REMOTE_DOC_BYTES * 4) / 3) + 4096) return out(413, { error: "too_large" });
+  if (req.body.length > MAX_REQUEST_BODY_CHARS) return out(413, { error: "too_large" });
 
   let r: ExecRequest;
   try { r = JSON.parse(req.body) as ExecRequest; } catch { return out(400, { error: "bad_json" }); }
@@ -46,14 +48,23 @@ export async function handleExecute(req: HttpIn, d: ExecutorDeps): Promise<HttpO
 
   if (active >= (d.maxConcurrent ?? 2)) return out(429, { error: "busy" });
   active++;
+  const tStart = now();
+  const stages: Array<[string, number]> = [];
+  const timed = async <T>(label: string, fn: () => Promise<T>): Promise<T> => { const t = now(); try { return await fn(); } finally { stages.push([label, now() - t]); } };
   let sessionId: string | null = null;
   let stage: string | null = null;
   // Record the VM id as soon as it exists, even when the run later fails.
   const client: SandboxClientLike = {
     async create(o) {
-      const s = await d.client.create(o);
+      const s = await timed("create", () => d.client.create(o));
       sessionId = s.id;
-      return s as SandboxSessionLike;
+      const wrapped: SandboxSessionLike = {
+        id: s.id,
+        writeFile: (p, data) => timed(`write:${p.split("/").pop()}`, () => s.writeFile(p, data)),
+        exec: (argv, opts) => timed(`exec:${argv[0] === "python3" && argv[1] === "-I" ? "parse" : argv[0]}`, () => s.exec(argv, opts)),
+        close: () => timed("close", () => s.close()),
+      };
+      return wrapped;
     },
   };
   try {
@@ -65,12 +76,17 @@ export async function handleExecute(req: HttpIn, d: ExecutorDeps): Promise<HttpO
       },
     });
     // runCheck has already closed the session; read it back from Luxor independently.
+    const runMs = now() - tStart;
     let verified: ExecClosed["verified"] = "none";
+    const tv = now();
     if (sessionId) { try { verified = await d.verify(sessionId); } catch { verified = "unknown"; } }
+    const verifyMs = now() - tv;
     const closed: ExecClosed = { sessionId, verified };
-    if (!res.ok) return out(200, { ok: false, reason: res.reason, stage, closed } satisfies ExecResponse);
+    const timings: ExecTimings = { stages, verifyMs, runMs, totalMs: now() - tStart };
+    d.onDone?.({ ok: res.ok, sessionId, verified, timings });
+    if (!res.ok) return out(200, { ok: false, reason: res.reason, stage, closed, timings } satisfies ExecResponse);
     return out(200, {
-      ok: true, rejected: res.rejected, closed,
+      ok: true, rejected: res.rejected, closed, timings,
       findings: res.findings.map((f) => ({ type: f.type, count: f.count, included: f.included, quote: f.quote })),
       provenance: { sha256: res.provenance.sha256, bytes: res.provenance.bytes, retrievedAt: res.provenance.retrievedAt, mode: res.provenance.mode, parser: res.provenance.parser, engine: res.provenance.engine, sessionId: res.provenance.sessionId, vmMs: res.provenance.vmMs, finalUrl: res.provenance.finalUrl },
     } satisfies ExecResponse);

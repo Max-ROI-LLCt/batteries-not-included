@@ -7,15 +7,24 @@
 // The executor never receives a user, chat, phone number or message: only a public manufacturer document the Worker already
 // fetched and hashed. Response: always JSON; 200 with {ok,...} for an executed (or cleanly failed) check, 401/400/413/429/5xx otherwise.
 export const PROTOCOL_VERSION = 1;
-export const MAX_REMOTE_DOC_BYTES = 3_000_000; // base64 stays under the 6 MB synchronous Lambda payload limit
+export const MAX_REMOTE_DOC_BYTES = 3_000_000;
+/**
+ * Lambda's synchronous request payload limit is 6 MB (https://docs.aws.amazon.com/lambda/latest/dg/gettingstarted-limits.html) and a
+ * function URL wraps the request in an event JSON (headers, request context, JSON string escaping of the body). A 3 MB document is
+ * 4,000,000 base64 characters plus about 1 KB of JSON; this cap leaves 1.5 MB of slack for the envelope and escaping. Enforced by the
+ * Worker BEFORE sending and again by the executor.
+ */
+export const MAX_REQUEST_BODY_CHARS = 4_500_000;
 export const SIGNATURE_WINDOW_S = 60;
 
 export interface ExecRequest { v: 1; url: string; finalUrl: string; contentType: string; sha256: string; bytes: string }
 export interface ExecFinding { type: string; count: number; included: "yes" | "no" | "unknown"; quote: string }
 export interface ExecClosed { sessionId: string | null; verified: "terminated" | "terminating" | "not_terminated" | "unknown" | "none" }
+/** Content-free stage timings (ms) measured inside the executor: where the wall time goes. */
+export interface ExecTimings { stages: Array<[string, number]>; verifyMs: number; runMs: number; totalMs: number }
 export type ExecResponse =
-  | { ok: true; findings: ExecFinding[]; rejected: number; provenance: { sha256: string; bytes: number; retrievedAt: string; mode: "direct" | "transfer"; parser: string; engine: string; sessionId: string; vmMs: number; finalUrl: string }; closed: ExecClosed }
-  | { ok: false; reason: string; stage: string | null; closed: ExecClosed };
+  | { timings?: ExecTimings; ok: true; findings: ExecFinding[]; rejected: number; provenance: { sha256: string; bytes: number; retrievedAt: string; mode: "direct" | "transfer"; parser: string; engine: string; sessionId: string; vmMs: number; finalUrl: string }; closed: ExecClosed }
+  | { timings?: ExecTimings; ok: false; reason: string; stage: string | null; closed: ExecClosed };
 
 const enc = new TextEncoder();
 const hex = (b: ArrayBuffer) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");

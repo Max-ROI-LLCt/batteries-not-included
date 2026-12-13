@@ -1,6 +1,6 @@
 # Live judge demonstration (Batteries Not Included)
 
-Updated 2026-12-13. Live service: https://batteries.kinganlogic.com/ . Line: +1 (415) 294-6420 (tap the START button on the page). Sponsor proof: `handoff/LUXOR-SPONSOR-PROOF.md`.
+Updated 2026-12-13 (Package 008). Live service: https://batteries.kinganlogic.com/ . Line: +1 (415) 294-6420 (tap the START button on the page). Sponsor proof: `handoff/LUXOR-SPONSOR-PROOF.md`.
 **CHECK is owner-only until a genuine deployed run succeeds**: sections marked (CHECK) are demonstrable only after the owner switches `CHECK_MODE` to `on`. Until then show the receipt instead.
 
 ## 90-second path (parent's view)
@@ -13,7 +13,7 @@ Updated 2026-12-13. Live service: https://batteries.kinganlogic.com/ . Line: +1 
 
 ## What each sponsor sees
 - **Linq** (main): one text away; photo in, plan out, in the same iMessage/RCS thread; contact card (name + brand image) shared once a day per chat; duplicate-safe replies; opt-out handling.
-- **Luxor**: an isolated VM parses the maker's document; the Worker re-verifies every quote; provenance (URL, SHA-256, session id) is recorded; the session is terminated and termination re-read; a hard daily cap of 20 sandboxes (3 per chat).
+- **Luxor**: CHECK runs through a dedicated AWS Lambda executor (AWS_IAM function URL, SigV4 as a one-function invoker identity, HMAC second layer, reserved concurrency 2) that drives the official SDK; the Worker never trusts it blindly. An isolated VM parses the maker's document; the Worker re-verifies every quote; provenance (URL, SHA-256, session id) is recorded; the session is terminated and termination re-read; a hard daily cap of 20 sandboxes (3 per chat).
 - **Shelled**: the Christmas Eve Board backend is built and switched off; the page is the owner's Shelled build (not substituted). Show only after the owner's export is imported with `scripts/board-import.mjs`.
 
 ## Web fallback (no phone needed)

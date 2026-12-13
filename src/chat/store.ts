@@ -5,6 +5,7 @@ import type { InboundMessage } from "../linq/events";
 import { createSender } from "../linq/sender";
 import { lookupGift } from "../lookup/lookup";
 import { performCheck } from "../luxor/service";
+import { checkAccess } from "../luxor/access";
 import { DEFAULT_PAGE_LIMITS } from "../lookup/page";
 import { AGGREGATE_NAME } from "../worker/handler";
 import { ChatProcessor } from "./processor";
@@ -17,10 +18,6 @@ export const DEFAULT_VISION_CAP = 300;
 export const DEFAULT_VISION_TIMEOUT_MS = 9000;
 export const DEFAULT_LOOKUP_CAP = 150;
 export const LOOKUP_SEARCH_TIMEOUT_MS = 9000;
-/** True when the Worker can reach Luxor at all: an executor (URL + secret) when one is configured, else a direct key. */
-export function checkAccess(e: Record<string, string | undefined>): boolean {
-  return e["CHECK_EXECUTOR_URL"] ? !!e["CHECK_EXEC_SECRET"] : !!e["LUXOR_API_KEY"];
-}
 export const DEFAULT_CHECK_CAP = 20;
 export const DEFAULT_CHECK_PER_CHAT = 3;
 const PRIVACY_URL = "https://batteries.kinganlogic.com/privacy";
@@ -85,7 +82,7 @@ export class ChatStore extends DurableObject<Env> {
               run: (url: string, host: string) =>
                 performCheck(url, host, {
                   ...(e["CHECK_EXECUTOR_URL"]
-                    ? { executor: { url: e["CHECK_EXECUTOR_URL"], secret: e["CHECK_EXEC_SECRET"]!, ...(testMode ? { allowLocal: true } : {}) }, ...(testMode ? { testHosts: hosts } : {}) }
+                    ? { executor: { url: e["CHECK_EXECUTOR_URL"], secret: e["CHECK_EXEC_SECRET"]!, ...(e["CHECK_AWS_KEY_ID"] && e["CHECK_AWS_SECRET"] ? { aws: { accessKeyId: e["CHECK_AWS_KEY_ID"], secretAccessKey: e["CHECK_AWS_SECRET"] } } : {}), ...(testMode ? { allowLocal: true } : {}) }, ...(testMode ? { testHosts: hosts } : {}) }
                     : { apiKey: e["LUXOR_API_KEY"]! }),
                   ...(testMode && e["LOCAL_LUXOR_BASE_URL"] ? { baseUrl: e["LOCAL_LUXOR_BASE_URL"], allowLocalHttp: true, testHosts: hosts } : {}),
                   record: (r) => agg.recordCheck(r),

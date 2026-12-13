@@ -33,6 +33,8 @@ export interface OpsEnv {
   LUXOR_API_KEY?: string;
   CHECK_EXECUTOR_URL?: string;
   CHECK_EXEC_SECRET?: string;
+  CHECK_AWS_KEY_ID?: string;
+  CHECK_AWS_SECRET?: string;
   CHECK_MODE?: string;
   CHECK_DAILY_CAP?: string;
   CHECK_PER_CHAT_DAILY?: string;
@@ -139,7 +141,7 @@ export async function handleOps(request: Request, env: OpsEnv, deps: LinqReadDep
     return json({
       configured: {
         LINQ_API_KEY: !!env.LINQ_API_KEY, LINQ_WEBHOOK_SECRET: !!env.LINQ_WEBHOOK_SECRET, AZURE_OPENAI_API_KEY: !!env.AZURE_OPENAI_API_KEY,
-        ID_SALT: !!env.ID_SALT, OWNER_PHONE: !!env.OWNER_PHONE, MS_INGEST_KEY: !!env.MS_INGEST_KEY, OPS_TOKEN: true, LUXOR_API_KEY: !!env.LUXOR_API_KEY, CHECK_EXEC_SECRET: !!env.CHECK_EXEC_SECRET,
+        ID_SALT: !!env.ID_SALT, OWNER_PHONE: !!env.OWNER_PHONE, MS_INGEST_KEY: !!env.MS_INGEST_KEY, OPS_TOKEN: true, LUXOR_API_KEY: !!env.LUXOR_API_KEY, CHECK_EXEC_SECRET: !!env.CHECK_EXEC_SECRET, CHECK_AWS_KEY_ID: !!env.CHECK_AWS_KEY_ID, CHECK_AWS_SECRET: !!env.CHECK_AWS_SECRET,
       },
       vars: {
         PUBLIC_LAUNCH: env.PUBLIC_LAUNCH ?? null, TELEMETRY_ENABLED: env.TELEMETRY_ENABLED ?? null, MS_PROJECT_ID: env.MS_PROJECT_ID ?? null,
@@ -159,7 +161,7 @@ export async function handleOps(request: Request, env: OpsEnv, deps: LinqReadDep
   if (path === "/ops/checks") {
     const a = agg();
     const m = await a.metrics();
-    return json({ mode: env.CHECK_MODE ?? null, executor: env.CHECK_EXECUTOR_URL ? "remote" : env.LUXOR_API_KEY ? "worker" : null, configured: env.CHECK_EXECUTOR_URL ? !!env.CHECK_EXEC_SECRET : !!env.LUXOR_API_KEY, today: m.checkToday, dailyCap: Number(env.CHECK_DAILY_CAP ?? 20) || 20, note: "One content-free row per sandbox CHECK: outcome, failure stage, timings, Luxor session id, independently confirmed termination. No user, chat or gift data.", checks: a.recentChecks ? await a.recentChecks(30) : [] });
+    return json({ mode: env.CHECK_MODE ?? null, executor: env.CHECK_EXECUTOR_URL ? "remote" : env.LUXOR_API_KEY ? "worker" : null, configured: env.CHECK_EXECUTOR_URL ? !!env.CHECK_EXEC_SECRET && (!/\.lambda-url\.[a-z0-9-]+\.on\.aws(\/|$)/.test(env.CHECK_EXECUTOR_URL) || (!!env.CHECK_AWS_KEY_ID && !!env.CHECK_AWS_SECRET)) : !!env.LUXOR_API_KEY, today: m.checkToday, dailyCap: Number(env.CHECK_DAILY_CAP ?? 20) || 20, note: "One content-free row per sandbox CHECK: outcome, failure stage, timings, Luxor session id, independently confirmed termination. No user, chat or gift data.", checks: a.recentChecks ? await a.recentChecks(30) : [] });
   }
   if (path === "/ops/linq") return json(await linqReadOnlyState(env, deps));
   return notFound();

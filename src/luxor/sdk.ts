@@ -5,8 +5,8 @@
 import { LuxorSandbox, stdoutText, stderrText } from "@luxorai/sandbox";
 import type { ExecResultLike, SandboxClientLike, SandboxCreateOptions, SandboxSessionLike } from "./check";
 
-export function luxorClient(apiKey: string, baseUrl?: string): SandboxClientLike {
-  const sdk = new LuxorSandbox({ apiKey, ...(baseUrl ? { baseUrl } : {}) });
+export function luxorClient(apiKey: string, baseUrl?: string, existing?: LuxorSandbox): SandboxClientLike {
+  const sdk = existing ?? new LuxorSandbox({ apiKey, ...(baseUrl ? { baseUrl } : {}) });
   return {
     async create(o: SandboxCreateOptions): Promise<SandboxSessionLike> {
       // create() waits for readiness (createAndWait is deprecated in 1.12.0). No env, no secrets are passed to the VM.

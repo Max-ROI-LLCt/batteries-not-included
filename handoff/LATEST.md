@@ -1,16 +1,15 @@
-# Handoff — Execution Package 007R (production Luxor transport repair)
+# Handoff — Execution Package 008 (AWS Luxor executor): provisioned, one owner action left
 
-Date: 2026-12-13 · Commit: the one that adds this file (`git log -1 --format=%H -- handoff/LATEST.md`) · **Live Worker is still 0.7.0 (`c04e0d9e-5601-4102-a4d6-980cff92ef98`); nothing deployed or provisioned in this package** · Detail: `SHIP-LOG.md` (Package 007R) · `handoff/LUXOR-EXECUTOR.md` · `handoff/LUXOR-SPONSOR-PROOF.md`.
+Date: 2026-12-13 · Commit: the one that adds this file (`git log -1 --format=%H -- handoff/LATEST.md`) · **Live Worker still 0.7.0 (`c04e0d9e-5601-4102-a4d6-980cff92ef98`), CHECK owner-only, no executor configured on the Worker yet** · Details: `SHIP-LOG.md` (Package 008), `handoff/LUXOR-EXECUTOR.md`, `handoff/LUXOR-SPONSOR-PROOF.md`.
 
-## Status
-- **Termination and billing for the owner's receipt session are verified** (TERMINATED, billing FINAL, USD 0.000019). Recorded in SHIP-LOG and the sponsor proof.
-- **Two production CHECK attempts failed**, read from `/ops/checks`: sessions `01a26dce-63b3-70cc-a643-5fd13675b9df` (05:09:33Z, 1258 ms) and `01a26dd0-265f-71d0-9c70-9758c23233ad` (05:11:28Z, 1161 ms), both `ready:bad_data_plane_host`, both terminated. Cause: my own data-plane host allowlist rejected the endpoint Luxor returned; the Run transport was never exercised. The fake I tested against had invented a matching hostname, so the tests could not catch it.
-- **Repair built locally:** a full-Node executor (official SDK, AWS Lambda adapter) called by the Worker over an HMAC-signed request; Worker re-confirms all findings and the document hash. Transfer mode, parsing, evidence, duplicate protection, caps and cleanup unchanged. Tests 434/434; workerd e2e in both transports (executor mode 52/52); built bundle fails cleanly against Luxor with an invalid key. **No live evidence for the executor yet.**
-- CHECK stays owner-only (`CHECK_MODE=owner`) and unadvertised. The 2 failed attempts count toward the per-chat limit (1 left until 00:00 UTC). Main Linq service untouched. No final submission.
+## Done
+- AWS account 533850701692 / us-east-1 verified, then provisioned (collision-checked): Lambda `bni-luxor-exec` (nodejs22.x, 256 MB, 60 s, reserved concurrency 2), function URL **AWS_IAM**, execution role (own log group only), 14-day log group, dedicated invoker IAM user with a one-function policy. URL: `https://c27mzk6rpe3g5saoggn3kywpla0pxujt.lambda-url.us-east-1.on.aws/`.
+- Controller corrections: both Lambda permissions with conditions; SigV4 (matches AWS's published test vector) + HMAC second layer; Luxor key never in argv; payload cap 4.5 M chars enforced before invoking; stage-by-stage timing instrumentation; latency gap analysed.
+- Verified live: unsigned 403; signed invoker reaches the function; invoker cannot `Invoke` directly. Second owner Luxor receipt (session `01a26ddf-…`, bundle run, 3 AA) recorded.
+- 443 tests, workerd e2e 54/54 (direct) and 52/52 (executor).
 
-## Owner decisions / actions (in order; details in `handoff/LUXOR-EXECUTOR.md`)
-1. Approve a minimal AWS Lambda executor in the AWS account `533850701692` (**confirm it is the intended account**): about $0, ceiling well under $1 through the contest. Or tell me to use Azure/another host.
-2. Optional first proof, about $0.00002: `node scripts/build-luxor-exec.mjs && node scripts/luxor-exec-selftest.mjs https://zurutoys.com/en-US/products/robo-alive-brain-rot-brian-71172 --local --run` and paste the output.
-3. `scripts/deploy-luxor-exec.sh` (dry run) then `--apply`; `npx wrangler secret put CHECK_EXEC_SECRET`; approve the Worker deploy with `CHECK_EXECUTOR_URL`.
-4. `node scripts/luxor-exec-selftest.mjs <maker URL> --url <function URL> --run`. **No phone test requested until this passes.**
-5. Carried over: Shelled export, Ray at Linq, genuine iMessage from a family iPhone, 2/2/1 feedback gate (Wed 16 Dec 09:00).
+## Not done (blocked on the owner's hidden-prompt key entry)
+Luxor key is not in the Lambda yet, so no sandbox has run through the deployed executor. Then still to do: Worker secrets (`CHECK_EXEC_SECRET`, `CHECK_AWS_KEY_ID`, `CHECK_AWS_SECRET`, piped from local files, never shown), Worker deploy with `CHECK_EXECUTOR_URL`, deletion of the Worker's `LUXOR_API_KEY`, then one phone CHECK (1 left today until 00:00 UTC). Public CHECK stays disabled. No final submission.
+
+## The one executable action
+`bash scripts/owner-luxor-key.sh` — hidden Luxor-key prompt -> Lambda env -> one real sandbox proof through the deployed executor (about $0.00002). Then tell me "passed" (or paste the receipt; it is also in `~/.config/bni/exec-proof.json`).

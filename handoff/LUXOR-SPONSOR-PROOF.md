@@ -45,6 +45,23 @@ This closes the outstanding termination and cost verification for that session. 
 ### Not verified (yet)
 - **Deployed execution** (see section 2): no production CHECK has run a real sandbox yet (two attempts failed before any sandbox work; see below).
 
+### Second genuine execution: the exact built Lambda bundle (owner-run, 2026-12-13)
+The owner ran the locally built executor bundle (`dist/luxor-exec/index.mjs`, 926,041 bytes; deployment ZIP 197,388 bytes) in-process with `scripts/luxor-exec-selftest.mjs --local --run` against the real Luxor API using the official SDK:
+
+| Field | Value |
+|---|---|
+| Timestamp | 2026-12-13T05:28:19.148Z |
+| HTTP / result | 200, `ok: true`, `rejected: 0`, `matchesSentDocument: true` |
+| Session | `01a26ddf-8eb9-7bd2-8ab6-91af364ead38` |
+| Termination | verified terminated (re-read from Luxor by the executor) |
+| Total wall time / VM time | 15966 ms / 1279 ms (see the latency note in `handoff/LUXOR-EXECUTOR.md`: the self-test timer then included the hidden key prompt) |
+| Finding | 3 AA batteries, included |
+| Document | 224,012 bytes, SHA-256 `07e5df4dd17f4ec0c072138c452bdea507f827b80d6d0ded043033354580ce6a` |
+| Mode / parser / engine | transfer / `bni-doc-parser/1` / `html.parser` |
+| Source | https://zurutoys.com/en-US/products/robo-alive-brain-rot-brian-71172 |
+
+Reported to the project by the owner (their terminal; the Luxor session record itself is in their dashboard). Same document hash and result as the first receipt.
+
 ## 2. Production attempts and the repair (Package 007R)
 **Status (2026-12-13): two genuine owner CHECK attempts over Android RCS failed in the Worker; neither reached any sandbox command. Repair built and tested locally; not yet deployed or run.**
 
@@ -57,7 +74,7 @@ This closes the outstanding termination and cost verification for that session. 
 
 **Decision.** Connect's protocol specification requires HTTP/2 for bidirectional streaming, and Workers' `node:http2` is a stub, so even with the host check fixed the Run call is a credible incompatibility and cannot be debugged cheaply by repeated production attempts. CHECK therefore moves to the supported path: **a small full-Node executor that uses the already-proven official SDK**, called by the Worker over a signed HTTPS request. The Worker's fetch client stays in the repo as an unused fallback.
 
-## 2a. Executor architecture (built and tested locally; NOT deployed)
+## 2a. Executor architecture (deployed to AWS 2026-12-13; production run through it still pending the owner's key entry)
 `src/luxor-exec/core.ts` (platform-neutral handler), `src/luxor-exec/lambda.ts` (AWS Lambda function-URL adapter), `src/luxor/remote.ts` + `protocol.ts` (Worker side and shared signing), bundle by `scripts/build-luxor-exec.mjs` (197 KB zip).
 - The Worker still fetches the maker page itself (SSRF-bounded) and hashes it; it sends only the public document bytes, never a user, chat, number or message. The request is signed: HMAC-SHA256 over `timestamp.body`, 60-second window, constant-time compare, checked before parsing anything.
 - The executor recomputes the SHA-256, rejects mismatches, caps concurrency, then runs the same `runCheck` in **transfer mode** (no inbound, no outbound for HTML, no env, no secrets, 1 vCPU / 1 GiB / 60 s ceiling) with the official SDK, closes the session, and re-reads the session state from Luxor.
@@ -72,6 +89,8 @@ This closes the outstanding termination and cost verification for that session. 
 - **Flow** (`CHECK`, or `CHECK 2`, `CHECK zeta`): reply 1 "Checking gift N against the maker's page in an isolated sandbox"; the Worker fetches the gift's maker page itself (HTTPS only, no private/metadata hosts, redirects re-validated, 6 MB / 6 s caps); one Luxor session (1 vCPU, 1 GiB, no inbound, no outbound for HTML, no secrets or env, 60 s lifetime ceiling); the parser runs inside it; the Worker accepts only findings whose quote is also present in its own copy of the document and whose type is named in the quote; the session is terminated and **termination is re-read from Luxor**; reply 2 states what the page says and whether the list changed. Only batteries are updated; maker evidence outranks photo guesses, the user's own statements outrank the maker; no double counting.
 - **Provenance kept per CHECK:** private per gift (URL, SHA-256, bytes, mode, session id, VM ms, parser) and a content-free monitoring row (`/ops/checks`, token-gated): outcome, failure stage, timings, session id, termination status, maker host, 12-character hash prefix. No chat, user, gift or message data.
 - **Staged rollout:** `CHECK_MODE=owner` (only messages from the owner's own number can run it; everyone else is told "CHECK isn't available yet"). Not mentioned in HELP, the welcome message or the landing page. Public only after a genuine deployed run succeeds and billing controls are confirmed.
+
+AWS side (live, read back 2026-12-13): Lambda `bni-luxor-exec`, function URL with **AWS_IAM** auth and SigV4 as a dedicated least-privilege invoker identity, HMAC as a second layer; unsigned request 403, signed request reaches the function, invoker's direct `Invoke` denied. Details and resource table: `handoff/LUXOR-EXECUTOR.md`.
 
 ### Proof to attach once the deployed run succeeds (to fill in, not to assume)
 | Item | Value |

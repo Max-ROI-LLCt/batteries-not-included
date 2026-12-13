@@ -1,6 +1,9 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import { remoteExecute } from "../../src/luxor/remote";
+import { MAX_REQUEST_BODY_CHARS } from "../../src/luxor/protocol";
+import { checkAccess } from "../../src/luxor/access";
 import { performCheck, type CheckRecord } from "../../src/luxor/service";
 import { luxorFetchClient } from "../../src/luxor/client";
 import { handleExecute, _resetExecutorState } from "../../src/luxor-exec/core";
@@ -133,5 +136,56 @@ describe("executor (Worker -> full-Node executor -> sandbox), fake Luxor with th
     const w = world(null);
     expect(await w.run()).toEqual({ ok: false, reason: "document" });
     expect(w.execCalls).toHaveLength(0);
+  });
+});
+
+describe("Lambda function URL (AWS_IAM) transport", () => {
+  const doc = { url: URL_, finalUrl: URL_, contentType: "text/html", bytes: new TextEncoder().encode("<html>x</html>"), sha256: "a".repeat(64) };
+  const LAMBDA = "https://abcd1234.lambda-url.us-east-1.on.aws/";
+  it("signs with SigV4 for the lambda service and region, never sends the secret keys", async () => {
+    let seen: Headers | null = null;
+    const f = (async (_u: string, i?: RequestInit) => { seen = new Headers(i?.headers); return new Response(JSON.stringify({ ok: false, reason: "x", stage: null, closed: { sessionId: null, verified: "none" } }), { status: 200 }); }) as never;
+    await remoteExecute(doc, { url: LAMBDA, secret: SECRET, aws: { accessKeyId: "AKIAEXAMPLE", secretAccessKey: "very-secret-key" }, fetch: f, now: () => Date.UTC(2026, 11, 13, 5, 0, 0) });
+    const h = seen as unknown as Headers;
+    expect(h.get("authorization")).toMatch(/^AWS4-HMAC-SHA256 Credential=AKIAEXAMPLE\/20261213\/us-east-1\/lambda\/aws4_request, SignedHeaders=content-type;host;x-amz-date;x-bni-sig;x-bni-ts, Signature=[0-9a-f]{64}$/);
+    expect(h.get("x-amz-date")).toBe("20261213T050000Z");
+    expect([...h.entries()].join("|")).not.toMatch(/very-secret-key|exec-secret/);
+  });
+  it("fails closed: a function URL without invoker credentials sends nothing", async () => {
+    let called = 0;
+    const f = (async () => { called++; return new Response("{}"); }) as never;
+    await expect(remoteExecute(doc, { url: LAMBDA, secret: SECRET, fetch: f })).rejects.toMatchObject({ code: "no_aws_credentials" });
+    expect(called).toBe(0);
+  });
+  it("refuses a request over the Lambda payload budget before invoking anything", async () => {
+    let called = 0;
+    const f = (async () => { called++; return new Response("{}"); }) as never;
+    const big = { ...doc, bytes: new Uint8Array(3_400_000) }; // base64 > MAX_REQUEST_BODY_CHARS
+    expect(Math.ceil(3_400_000 / 3) * 4).toBeGreaterThan(MAX_REQUEST_BODY_CHARS);
+    await expect(remoteExecute(big, { url: LAMBDA, secret: SECRET, aws: { accessKeyId: "A", secretAccessKey: "s" }, fetch: f })).rejects.toMatchObject({ code: expect.stringMatching(/document_too_large|payload_too_large/) });
+    expect(called).toBe(0);
+    // a maximum-size document (3,000,000 bytes) fits with room for the envelope
+    expect(Math.ceil(3_000_000 / 3) * 4 + 1024).toBeLessThan(MAX_REQUEST_BODY_CHARS);
+  });
+  it("the executor also refuses an oversize body before parsing", async () => {
+    const body = "x".repeat(MAX_REQUEST_BODY_CHARS + 1);
+    const ts = Math.floor(Date.now() / 1000);
+    const r = await handleExecute({ method: "POST", headers: { "x-bni-ts": String(ts), "x-bni-sig": await sign(SECRET, ts, body) }, body }, { secret: SECRET, client: { create: async () => { throw new Error("no"); } }, verify: async () => "none" });
+    expect(r.status).toBe(413);
+  });
+  it("records content-free stage timings including create, writes, parse, close and verification", async () => {
+    const w = world(page("identified.html"));
+    await w.run();
+    const j = JSON.parse(w.execCalls[0]!.body);
+    const labels = j.timings.stages.map((s: [string, number]) => s[0]);
+    expect(labels).toEqual(expect.arrayContaining(["create", "write:parse.py", "write:doc.bin", "exec:parse", "close"]));
+    expect(j.timings).toMatchObject({ verifyMs: expect.any(Number), runMs: expect.any(Number), totalMs: expect.any(Number) });
+  });
+  it("checkAccess: a function URL needs the secret AND the invoker keys", () => {
+    const u = "https://abcd1234.lambda-url.us-east-1.on.aws/";
+    expect(checkAccess({ CHECK_EXECUTOR_URL: u, CHECK_EXEC_SECRET: "s" })).toBe(false);
+    expect(checkAccess({ CHECK_EXECUTOR_URL: u, CHECK_EXEC_SECRET: "s", CHECK_AWS_KEY_ID: "k", CHECK_AWS_SECRET: "x" })).toBe(true);
+    expect(checkAccess({ CHECK_EXECUTOR_URL: "http://127.0.0.1:9/exec", CHECK_EXEC_SECRET: "s" })).toBe(true);
+    expect(checkAccess({ LUXOR_API_KEY: "k" })).toBe(true);
   });
 });
