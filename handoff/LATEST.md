@@ -1,26 +1,30 @@
-# Handoff — Execution Package 010: Shelled board accepted, repaired, tested (not deployed)
+# Handoff — Execution Package 011: Christmas Eve Board released (Worker 0.10.0), phone acceptance pending
 
-Date: 2026-12-13 · Commit: the one that adds this file (`git log -1 --format=%H -- handoff/LATEST.md`) · Live Worker is still 0.9.0 (`c912586e-865c-4352-a1ce-1cfcbd4a91f6`, `CHECK_MODE=on`); **nothing deployed in this package; `BOARD_ENABLED` unset.**
+Date: 2026-12-13 · Commit: the one that adds this file (`git log -1 --format=%H -- handoff/LATEST.md`) · **Live: Worker 0.10.0, version `687347d2-44f5-4bde-b5ae-578e94b46a05`, `BOARD_ENABLED=1`.** Rollback target: `c912586e-865c-4352-a1ce-1cfcbd4a91f6` (0.9.0). Code commit deployed: `58001b86ab5b06d7789591bcaa2baef21a9ed7ff`.
 
 ## Status
-- Shelled original preserved unchanged (`handoff/shelled/original/`, hashes + SOURCE.md; not a native export, not byte-verified against Shelled). It is refused by the validator as supplied.
-- Integration copy repaired against the real backend (20 defects, `handoff/shelled/INTEGRATION.md`; patch `handoff/shelled/original-to-integration.patch`), validator ACCEPTED with 0 notes, imported into `src/board/ui.ts`.
-- Tests (local/fixture, not production): `npm run check` 454/454; browser acceptance 80/80 (Chromium 143); workerd e2e 54/54, 52/52 (exec), 60/60 (`E2E_BROWSER=1`, real page on real workerd + Durable Object); smoke 26/26. The suite fails on the unrepaired original.
-- Remaining defects/limits: none known in the board UI; not tested on real phones or with a screen reader; sign-out ends the browser session but the link stays valid until expiry (7 days), rotation (text BOARD) or DELETE/STOP.
+- Deployed and verified from outside (details in SHIP-LOG): health/landing/privacy 200 with the BOARD text; every unauthenticated board path rejected (401/404/405); private headers and strict CSP; served `board.js` is byte-identical to the repaired Shelled integration source; messaging service, webhook (unsigned 401), contact card and CHECK configuration unchanged and healthy; executor probes 7/7 (after one transient first-run blip).
+- **Not yet verified: anything that needs a real session, the owner's phone.** Production acceptance stays "pending" until the sequence below is done.
+- Shelled provenance, hashes, diff, sponsor reference unchanged: `handoff/shelled/`, `handoff/SHELLED-SPONSOR-PROOF.md`.
 
-## Hashes (sha256)
-| | original | repaired |
-|---|---|---|
-| index.html | b8c04a60c012df6fed0f6c7917dda689801327e1476cd31c04484bb93a41fc37 | 8c1fe7188b8aab2eb9efe3c344d6e0a90056901721ba51bd0639b3a2df968d20 |
-| board.css | 3afe8079be1d78dde1c68263e01efa082cb7ed9332fe70347b20ac6b61f38be5 | 976e602aa599cfe71ea4e3320bafc36aa46bf2fdf1a852d194438955e1ad9d97 |
-| board.js | 4bcf3a4366276f4e9013de1622b2068c19ef37495b6c594d42121555ee5f72ae | e5dc9539186b53feb679bf98c6749992a76fb65aa1bc9d808a4d9f17477ed878 |
-Generated `src/board/ui.ts`: `7023b01954e4fa40ad4bf37a05f9a83a6f6fae0ba779d13a9f2e682ac86fc3d9`.
+## Phone acceptance sequence (owner's phone, your own chat with the service)
+1. Text **HELP**. Expect two or three short messages; one starts "Want it on a bigger screen? Text BOARD…" and says the link works 7 days.
+2. Text **BOARD**. Expect a "Your Christmas Eve board…" message with a `batteries.kinganlogic.com/b/…` link, then one saying it works 7 days and to keep it private. **Do not paste the link to me or anyone.**
+3. Tap the link. You land on a clean `/board` address (no long code in the address bar). Check Gifts: your real gifts, each with a status word (Ready / Needs action / Still to check / Nothing found yet), where each requirement came from, and any question it is waiting on. The "N of M ready" line should equal what **LIST** says.
+4. Shopping List: change "You have" for AA (for example to 4, then 12). It says Saved; then text **SHOP**: same numbers. Clear the box and leave it: nothing should be deleted. Tap a tool "I have this" and back.
+5. Tonight: tick a job (if any); text **TONIGHT**: reflects it. Untick.
+6. Text **I have 3 AA**, return to the page tab: it should refresh itself (or reload) and show 3.
+7. Tap **Sign out**: the page empties at once. Reload the page address: "This link doesn't work" page.
+8. Tap the original text link again: it should open the board again (the link stays valid for 7 days; sign-out only ends this browser session).
+9. Text **BOARD** again: new link. Open the OLD link: it must now say "This link doesn't work". The new one works.
+10. Look at the page with your thumb only: targets easy to hit, no sideways scrolling, text readable.
+11. Optional (after 6:00 pm Central, when today's CHECK allowance resets): text **CHECK 1** to see CHECK still works end to end.
+12. Optional, only if you are happy to lose the chat's data: text **STOP** (or DELETE): the board link must stop working. I would skip this on your own chat; it is covered by tests.
+Tell me per step: worked / did not, and the exact words of anything odd. I will check server-side (content-free ops views) and then record the result, then Merry Shipmas version 3.
 
-## Sponsor proof reference
-`handoff/SHELLED-SPONSOR-PROOF.md` (attribution, paths, hashes, honest ceiling). Private three-field feedback goes only in `/ms/submit`; it is not in the repo.
+## Draft Merry Shipmas version 3 (NOT recorded; waits for the phone test)
+Release description: "Christmas Eve Board is live. Text BOARD and get a private link (7 days, replaced when you text BOARD again, switched off by DELETE or STOP) to a page with your gifts and where each requirement came from, your combined shopping list with what you already own, and tonight's jobs. Tick things off or say what you own and text LIST or SHOP shows the same. The page design was built with Shelled; Claude Code corrected it against the real list data and tested it in a real browser on a phone-sized screen (attribution and diff in the repo). CHECK, caps, privacy and everything else are unchanged." Test: text BOARD to +1 415 294 6420 (or tap Start on https://batteries.kinganlogic.com/). Sponsor technical notes go only in the private sponsor field, never here.
+Sponsor-proof reference for Shelled: `handoff/SHELLED-SPONSOR-PROOF.md` (add the deploy: Worker version above, commit `58001b86…`).
 
-## ONE deployment action for the owner
-Approve: **deploy Worker 0.10.0 with `BOARD_ENABLED=1`** (public var in `wrangler.jsonc`; no new secrets, `ID_SALT` already set; same Worker `batteries-not-included`, no DNS or route change). Then text **BOARD** to the service from your phone, open the link, and I verify the page against `LIST`/`SHOP`/`TONIGHT`, an edit round trip, rotation and sign-out, and record real evidence. Roll-back is removing the variable and redeploying.
-
-## Carried forward (unchanged)
-Linq sandbox-notice issue (`handoff/LINQ-SANDBOX-MESSAGES.md`); genuine iPhone/iMessage photo test and contact-card look; outside users (peer testers do not count); from Wed 16 Dec 11:00 Central the 2/2/1 peer-feedback gate and the Luxor proof link (`https://github.com/tlogandavis-crypto/batteries-not-included/blob/main/handoff/LUXOR-SPONSOR-PROOF.md`) at submission; Shelled feedback form; final submission is the owner's, not made.
+## Owner actions
+1. Phone sequence above. 2. Then approve recording version 3 (I show the preview first). 3. From Wed 16 Dec 11:00 Central: two peer reviews, two received, one logged change; Luxor proof link and Shelled private feedback at submission (`/ms/submit`, never in the repo). 4. Carried forward: Linq sandbox-notice question, iPhone/iMessage photo test, outside users, optional `rm ~/.config/bni/invoker.json`. Final submission is yours; not made.
