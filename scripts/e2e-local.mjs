@@ -345,6 +345,37 @@ try {
   const b1 = sent().length;
   await post(event(text("SHOP")));
   check("text SHOP reflects the board change", await waitFor(() => sent().length > b1) && /you have 7/.test(sent().slice(b1).map((m) => m.text).join(" ")));
+  // 10c. E2E_BROWSER=1: the REAL generated board page in genuine Chromium against this real workerd + Durable Object household
+  if (process.env.E2E_BROWSER === "1") {
+    const { chromium } = await import("playwright-core");
+    const br = await chromium.launch({ args: ["--no-sandbox"] });
+    const ctx = await br.newContext({ viewport: { width: 390, height: 800 } });
+    const seen = [], bad = [];
+    await ctx.route(/^https?:\/\/(?!localhost:)/, (r) => { bad.push(r.request().url()); r.abort(); });
+    const page = await ctx.newPage();
+    page.on("console", (m) => { if (["error", "warning"].includes(m.type())) seen.push(m.text()); });
+    page.on("pageerror", (e) => seen.push(String(e)));
+    await page.addInitScript(() => document.addEventListener("securitypolicyviolation", (e) => (window.__csp = (window.__csp || []).concat(e.violatedDirective))));
+    const bbase = base.replace("127.0.0.1", "localhost");
+    await page.goto(`${bbase}${link}`);
+    await page.waitForSelector("#panel-gifts .gift-card", { timeout: 10000 });
+    check("BROWSER: board page renders the real household's gift (workerd + Durable Object)", /Robo-Pup/.test(await page.locator("#panel-gifts").innerText()) && new URL(page.url()).pathname === "/board");
+    await page.click("#tab-shopping");
+    check("BROWSER: owned AA shows the value saved earlier through the API (7)", (await page.locator('input[data-key="owned:AA"]').inputValue()) === "7");
+    const inp = page.locator('input[data-key="owned:AA"]');
+    await inp.fill("10"); await inp.press("Tab");
+    await page.waitForFunction(() => document.querySelector("#status").textContent.trim() === "Saved", null, { timeout: 10000 });
+    const b2 = sent().length;
+    await post(event(text("SHOP")));
+    check("BROWSER: a change made on the page is what text SHOP reports", await waitFor(() => sent().length > b2) && /you have 10/.test(sent().slice(b2).map((m) => m.text).join(" ")));
+    await page.click("#tab-tonight");
+    check("BROWSER: Tonight shows an honest empty state (no prep jobs for this gift), not a celebration", /No preparation jobs|Nothing to prepare/.test(await page.locator("#panel-tonight").innerText()) && (await page.locator(".celebration").count()) === 0);
+    check("BROWSER: no console errors, CSP violations or external requests", seen.length === 0 && ((await page.evaluate(() => window.__csp || [])).length === 0) && bad.length === 0, JSON.stringify([seen, bad]));
+    await page.click("#signout");
+    check("BROWSER: sign out clears the page of gift data", !/Robo-Pup|AA batteries/.test(await page.locator("body").innerText()));
+    await ctx.close(); await br.close();
+  }
+
   await post(event(text("BOARD")));
   await waitFor(() => sent().slice(b1).filter((m) => /\/b\//.test(m.text)).length >= 1);
   const old = await fetch(`${base}/api/board`, { headers: { cookie: ck } });

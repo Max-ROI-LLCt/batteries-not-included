@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { emptyState, handleEvent, boardView, applyBoardAction, parseBoardAction, computeReadiness, type HouseholdState } from "../../src/core";
 import { newSecret, parseToken, readCookie, sessionCookie, sha256Hex, signSession, verifySession } from "../../src/board/session";
 import { handleBoard, isBoardPath, type BoardEnv } from "../../src/worker/board";
+import { BOARD_HTML } from "../../src/board/ui";
 
 const x = (o: Record<string, unknown>) => ({
   product_name: "Zeta Walker", model_or_identifier_if_visible: "ZW-1", identified: true, batteries: [{ type: "AA", count: 4, included: "no", evidence: "Requires 4 AA batteries (not included)" }],
@@ -177,12 +178,16 @@ describe("board HTTP routes", () => {
     expect((await post({ type: "owned", item: "AA", qty: 9 })).status).toBe(401);
   });
 
-  it("a tampered cookie is rejected; /board without UI is an honest 503, never a substitute page", async () => {
+  it("a tampered cookie is rejected; /board serves the imported Shelled page only with a valid session", async () => {
     const { e } = await env();
     const cookie = (await login(e)).headers.get("set-cookie")!.split(";")[0]!;
     expect((await handleBoard(req("/api/board", { headers: { cookie: cookie.slice(0, -2) + "00" } }), e)).status).toBe(401);
     const b = await handleBoard(req("/board", { headers: { cookie } }), e);
-    expect(b.status).toBe(503);
+    expect(b.status).toBe(200);
+    expect(await b.text()).toBe(BOARD_HTML);
+    expect(b.headers.get("content-security-policy")).toMatch(/script-src 'self'/);
+    expect((await handleBoard(req("/board.js"), e)).status).toBe(200);
     expect((await handleBoard(req("/board"), e)).status).toBe(401);
+    expect((await handleBoard(req("/board", { headers: { cookie: cookie.slice(0, -2) + "00" } }), e)).status).toBe(401);
   });
 });

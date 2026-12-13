@@ -1,3 +1,11 @@
+# Shelled Christmas Eve Board: status (updated Package 010, 2026-12-13)
+
+**The Shelled-built board is now imported and tested, and still switched off.** The owner supplied the Shelled output; Claude Code repaired its compatibility with the real backend (see `handoff/shelled/INTEGRATION.md`, `handoff/SHELLED-SPONSOR-PROOF.md`). `src/board/ui.ts` now holds the page; `BOARD_ENABLED` is unset, so text `BOARD` still says it is not open and every board route is 404 in production. Turning it on is a separate owner-approved deployment (one action, see `handoff/LATEST.md`).
+
+The sections below are the original pre-export instructions, kept for history; steps 1 to 4 are done.
+
+---
+
 # Shelled: exact integration requirements for the Christmas Eve Board (owner task, next)
 
 Status 2026-12-13: backend built, tested and **switched off** (`BOARD_ENABLED` unset; text BOARD says it isn't open yet). `/board` answers 503 "not ready" until a Shelled-built UI is imported. **There is deliberately no substitute UI**: the Merry Shipmas rule is that the proof must be real Shelled-built work (disqualifier: "templates or code with no real Shelled-built work behind them").

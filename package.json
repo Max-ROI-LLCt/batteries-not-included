@@ -15,6 +15,7 @@
     "e2e:local": "node scripts/e2e-local.mjs"
   },
   "devDependencies": {
+    "playwright-core": "1.57.0",
     "typescript": "5.9.3",
     "vitest": "4.1.12",
     "wrangler": "4.173.1"

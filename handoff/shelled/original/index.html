@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="A private Christmas Eve gift readiness board">
+  <title>Christmas Eve Board</title>
+  <link rel="stylesheet" href="board.css">
+</head>
+<body>
+  <main class="board-shell">
+    <header class="topbar">
+      <a class="wordmark" href="/" aria-label="Batteries Not Included Christmas Eve Board"><span aria-hidden="true">✦</span> Batteries <em>Not Included</em></a>
+      <button class="text-button" id="signout" type="button">Sign out</button>
+    </header>
+    <section class="masthead" aria-labelledby="page-title">
+      <p class="eyebrow">CHRISTMAS EVE BOARD</p>
+      <h1 id="page-title">Make room for<br><span>Christmas morning.</span></h1>
+      <p class="lede">Your private preparation plan, kept in step with the things that still need doing.</p>
+      <div id="readiness" class="readiness" aria-live="polite"></div>
+    </section>
+    <nav class="tabs" aria-label="Board sections" role="tablist">
+      <button class="tab is-active" id="tab-gifts" type="button" role="tab" aria-selected="true" aria-controls="panel-gifts" data-view="gifts">Gifts</button>
+      <button class="tab" id="tab-shopping" type="button" role="tab" aria-selected="false" aria-controls="panel-shopping" data-view="shopping">Shopping List</button>
+      <button class="tab" id="tab-tonight" type="button" role="tab" aria-selected="false" aria-controls="panel-tonight" data-view="tonight">Tonight</button>
+    </nav>
+    <div id="status" class="status-region" role="status" aria-live="polite"></div>
+    <section id="panel-gifts" class="panel" role="tabpanel" aria-labelledby="tab-gifts"></section>
+    <section id="panel-shopping" class="panel" role="tabpanel" aria-labelledby="tab-shopping" hidden></section>
+    <section id="panel-tonight" class="panel" role="tabpanel" aria-labelledby="tab-tonight" hidden></section>
+    <footer class="footer">A calm little board for the people making Christmas happen.</footer>
+  </main>
+  <script src="board.js" defer></script>
+</body>
+</html>

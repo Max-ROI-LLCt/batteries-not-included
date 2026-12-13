@@ -1,0 +1,400 @@
+diff --git a/a/board.css b/b/board.css
+index 613ef5d..36f0816 100644
+--- a/a/board.css
++++ b/b/board.css
+@@ -1 +1 @@
+-:root{--cream:#faf5e9;--paper:#fffdf8;--ink:#21352a;--evergreen:#1d4d3a;--red:#b3261e;--gold:#f1c35a;--muted:#68776d;--line:#e4dfd2;--soft:#f0eadc}*{box-sizing:border-box}html{background:var(--cream)}body{margin:0;color:var(--ink);font:18px/1.5 Georgia,'Times New Roman',serif}.board-shell{max-width:880px;min-height:100vh;margin:auto;background:var(--paper);box-shadow:0 0 50px #463a2414}.topbar{height:72px;padding:0 6vw;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line);font-family:Arial,sans-serif}.wordmark{color:var(--ink);font-size:16px;font-weight:700;text-decoration:none}.wordmark span{color:var(--red);margin-right:8px}.wordmark em{color:var(--red);font-style:normal}.text-button,.tab,.action-button,.quantity-control button,.tool-control{min-width:44px;min-height:44px;border:0;background:transparent;color:var(--evergreen);font:600 15px Arial,sans-serif;cursor:pointer}.text-button{color:var(--muted);text-decoration:underline;text-underline-offset:4px}.masthead{padding:58px 9vw 44px;background:#f3eddf}.eyebrow{margin:0;color:var(--red);font:700 12px Arial,sans-serif;letter-spacing:.18em}.masthead h1{margin:18px 0 18px;font-size:clamp(40px,8vw,70px);line-height:1.02;font-weight:700;letter-spacing:-.05em}.masthead h1 span{color:var(--evergreen)}.lede{max-width:510px;margin:0;color:var(--muted);font-size:20px}.readiness{max-width:510px;margin-top:34px;font:15px Arial,sans-serif}.readiness-line{display:flex;justify-content:space-between;gap:12px;margin-bottom:9px}.readiness-track{height:8px;background:#d9dfd1}.readiness-track span{display:block;height:100%;background:var(--evergreen);transition:width .25s}.tabs{display:flex;gap:8px;padding:0 9vw;border-bottom:1px solid var(--line);overflow:auto}.tab{position:relative;padding:14px 16px;white-space:nowrap}.tab.is-active{color:var(--evergreen)}.tab.is-active:after{content:'';position:absolute;left:10px;right:10px;bottom:-1px;height:3px;background:var(--evergreen)}.status-region{min-height:24px;padding:0 9vw;font:14px Arial,sans-serif;color:var(--red)}.panel{padding:30px 9vw 55px}.section-heading{display:flex;align-items:end;justify-content:space-between;gap:20px;margin-bottom:22px}.kicker{margin:0 0 5px;color:#8e7952;font:700 11px Arial,sans-serif;letter-spacing:.15em}.section-heading h2{margin:0;font-size:36px;line-height:1.05}.quiet{color:var(--muted);font:15px Arial,sans-serif}.gift-list,.task-list{display:grid;gap:16px}.gift-card,.task-group{padding:22px;border:1px solid var(--line);background:#fff}.gift-card h3,.task-group h3{margin:14px 0 3px;font-size:25px}.gift-meta{display:flex;justify-content:space-between;gap:10px;color:var(--muted);font:13px Arial,sans-serif}.badge{display:inline-block;padding:5px 9px;border-radius:2px;font:700 12px Arial,sans-serif}.badge.ready{background:#dfeadf;color:var(--evergreen)}.badge.attention{background:#f6dfd7;color:var(--red)}.badge.check{background:#f6edcf;color:#7c5e24}.requirement-list{display:grid;gap:7px;margin:18px 0 0;padding:0;list-style:none;font:15px Arial,sans-serif}.requirement-list li{display:flex;gap:9px;align-items:baseline}.requirement-list li:before{content:'•';color:var(--gold);font-weight:bold}.requirement-list .unresolved{color:#8b5c43}.source-link{display:inline-block;margin-top:17px;color:var(--evergreen);font:14px Arial,sans-serif}.shopping-table{width:100%;border-collapse:collapse;font:16px Arial,sans-serif}.shopping-table th,.shopping-table td{padding:15px 8px;text-align:left;border-bottom:1px solid var(--line);vertical-align:middle}.shopping-table th{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.08em}.quantity-control{display:flex;align-items:center;gap:4px}.quantity-control input{width:70px;min-height:44px;border:1px solid #b9c8b9;padding:8px;text-align:center;font:inherit;color:var(--ink);background:#fff}.quantity-control button{border:1px solid var(--line);font-size:20px}.remaining{font-weight:700;color:var(--evergreen)}.unresolved-row .remaining{color:var(--red)}.tool-row{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:17px 0;border-bottom:1px solid var(--line);font:16px Arial,sans-serif}.tool-control{padding:0 14px;border:1px solid #b8cbb8}.tool-control[aria-pressed=true]{background:var(--evergreen);color:#fff}.task-row{display:flex;align-items:center;gap:15px;padding:15px 0;border-top:1px solid var(--line);font:16px Arial,sans-serif}.task-row input{width:24px;height:24px;accent-color:var(--evergreen)}.task-row label{flex:1}.task-row small{color:var(--muted)}.celebration{margin-top:22px;padding:18px;background:#edf4ea;color:var(--evergreen);font:600 16px Arial,sans-serif}.error-box{padding:16px;background:#fff0eb;color:var(--red);font:15px Arial,sans-serif}.retry{margin-top:10px;padding:10px 14px;border:1px solid var(--red);background:#fff;color:var(--red);font-weight:700;cursor:pointer;min-height:44px}.footer{padding:35px 9vw 48px;text-align:center;color:var(--muted);font:14px Arial,sans-serif;border-top:1px solid var(--line)}button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid var(--gold);outline-offset:3px}@media(max-width:520px){.topbar{padding:0 20px}.masthead,.tabs,.panel,.status-region{padding-left:20px;padding-right:20px}.masthead{padding-top:42px}.tabs{gap:0}.tab{padding-left:10px;padding-right:10px}.section-heading h2{font-size:30px}.shopping-table th:nth-child(2),.shopping-table td:nth-child(2){display:none}.shopping-table th,.shopping-table td{padding-left:3px;padding-right:3px}.gift-card,.task-group{padding:17px}.gift-meta{flex-wrap:wrap}.footer{padding-left:20px;padding-right:20px}}@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important}}
++:root{--cream:#faf5e9;--paper:#fffdf8;--ink:#21352a;--evergreen:#1d4d3a;--red:#b3261e;--gold:#f1c35a;--muted:#5a695f;--line:#e4dfd2;--soft:#f0eadc}*{box-sizing:border-box}html{background:var(--cream)}body{margin:0;color:var(--ink);font:18px/1.5 Georgia,'Times New Roman',serif}.board-shell{max-width:880px;min-height:100vh;margin:auto;background:var(--paper);box-shadow:0 0 50px #463a2414}.topbar{height:72px;padding:0 6vw;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line);font-family:Arial,sans-serif}.wordmark{color:var(--ink);font-size:16px;font-weight:700;text-decoration:none}.wordmark span{color:var(--red);margin-right:8px}.wordmark em{color:var(--red);font-style:normal}.text-button,.tab,.action-button,.quantity-control button,.tool-control{min-width:44px;min-height:44px;border:0;background:transparent;color:var(--evergreen);font:600 15px Arial,sans-serif;cursor:pointer}.text-button{color:var(--muted);text-decoration:underline;text-underline-offset:4px}.masthead{padding:58px 9vw 44px;background:#f3eddf}.eyebrow{margin:0;color:var(--red);font:700 12px Arial,sans-serif;letter-spacing:.18em}.masthead h1{margin:18px 0 18px;font-size:clamp(40px,8vw,70px);line-height:1.02;font-weight:700;letter-spacing:-.05em}.masthead h1 span{color:var(--evergreen)}.lede{max-width:510px;margin:0;color:var(--muted);font-size:20px}.readiness{max-width:510px;margin-top:34px;font:15px Arial,sans-serif}.readiness-line{display:flex;justify-content:space-between;gap:12px;margin-bottom:9px}.readiness-track{height:8px;background:#d9dfd1}.readiness-track span{display:block;height:100%;background:var(--evergreen);transition:width .25s}.tabs{display:flex;gap:8px;padding:0 9vw;border-bottom:1px solid var(--line);overflow:auto}.tab{position:relative;padding:14px 16px;white-space:nowrap}.tab.is-active{color:var(--evergreen)}.tab.is-active:after{content:'';position:absolute;left:10px;right:10px;bottom:-1px;height:3px;background:var(--evergreen)}.status-region{min-height:44px;padding:0 9vw;font:15px Arial,sans-serif;color:var(--ink)}.status-region p{display:inline-block;margin:0 10px 0 0}.status-region .error{color:var(--red);font-weight:700}.status-region .ok{color:var(--evergreen);font-weight:700}.panel{padding:30px 9vw 55px}.section-heading{display:flex;align-items:end;justify-content:space-between;gap:20px;margin-bottom:22px}.kicker{margin:0 0 5px;color:#6f5a35;font:700 11px Arial,sans-serif;letter-spacing:.15em}.section-heading h2{margin:0;font-size:36px;line-height:1.05}.quiet{color:var(--muted);font:15px Arial,sans-serif}.gift-list,.task-list{display:grid;gap:16px}.gift-card,.task-group{padding:22px;border:1px solid var(--line);background:#fff}.gift-card h3,.task-group h3{margin:14px 0 3px;font-size:25px}.gift-meta{display:flex;justify-content:space-between;gap:10px;color:var(--muted);font:13px Arial,sans-serif}.badge{display:inline-block;padding:5px 9px;border-radius:2px;font:700 12px Arial,sans-serif}.badge.ready{background:#dfeadf;color:var(--evergreen)}.badge.attention{background:#f6dfd7;color:var(--red)}.badge.check{background:#f6edcf;color:#7c5e24}.requirement-list{display:grid;gap:7px;margin:18px 0 0;padding:0;list-style:none;font:15px Arial,sans-serif}.requirement-list li{display:flex;gap:9px;align-items:baseline}.requirement-list li:before{content:'•';color:var(--gold);font-weight:bold}.requirement-list .unresolved{color:#8b5c43}.source-link{display:inline-block;margin-top:17px;color:var(--evergreen);font:14px Arial,sans-serif}.shopping-table{width:100%;border-collapse:collapse;font:16px Arial,sans-serif}.shopping-table th,.shopping-table td{padding:15px 8px;text-align:left;border-bottom:1px solid var(--line);vertical-align:middle}.shopping-table th{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.08em}.quantity-control{display:flex;align-items:center;gap:4px}.quantity-control input{width:70px;min-height:44px;border:1px solid #b9c8b9;padding:8px;text-align:center;font:inherit;color:var(--ink);background:#fff}.quantity-control button{border:1px solid var(--line);font-size:20px}.remaining{font-weight:700;color:var(--evergreen)}.unresolved-row .remaining{color:var(--red)}.tool-row{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:17px 0;border-bottom:1px solid var(--line);font:16px Arial,sans-serif}.tool-control{padding:0 14px;border:1px solid #b8cbb8}.tool-control[aria-pressed=true]{background:var(--evergreen);color:#fff}.task-row{display:flex;align-items:center;gap:15px;min-height:48px;padding:10px 0;border-top:1px solid var(--line);font:16px Arial,sans-serif;cursor:pointer}.task-row input{flex:none;width:28px;height:28px;margin:0;accent-color:var(--evergreen)}.task-row span{flex:1}.task-done{color:var(--muted);text-decoration:line-through}.task-row small{color:var(--muted)}.celebration{margin-top:22px;padding:18px;background:#edf4ea;color:var(--evergreen);font:600 16px Arial,sans-serif}.error-box{padding:16px;background:#fff0eb;color:var(--red);font:15px Arial,sans-serif}.retry{margin-top:10px;padding:10px 14px;border:1px solid var(--red);background:#fff;color:var(--red);font-weight:700;cursor:pointer;min-height:44px}.footer{padding:35px 9vw 48px;text-align:center;color:var(--muted);font:14px Arial,sans-serif;border-top:1px solid var(--line)}[hidden]{display:none!important}button:focus-visible,input:focus-visible,a:focus-visible,.panel:focus-visible,label.task-row:focus-within{outline:3px solid var(--evergreen);outline-offset:2px;box-shadow:0 0 0 6px #fff}.question{margin:14px 0 0;padding:12px 14px;background:#f6edcf;color:#4d3a10;font:15px Arial,sans-serif}.question .quiet{color:#4d3a10}.requirement-list li.req{display:grid;grid-template-columns:96px 1fr;gap:10px;align-items:start}.requirement-list li.req:before{content:none}.req-state{display:inline-block;justify-self:start;padding:3px 6px;font:700 12px Arial,sans-serif;text-align:center;border:1px solid currentColor}.req-ready .req-state{color:var(--evergreen)}.req-needs_action .req-state{color:var(--red)}.req-unresolved .req-state{color:#7c5e24}.req-text{display:grid;gap:2px}.req-source{color:var(--muted);font-size:13px}.needs,.needs-line,.unknown-note{display:block;color:var(--muted);font-size:13px}.needs{display:none}.unknown-note{color:#7c5e24}.not-saved{outline:2px solid var(--red);outline-offset:1px}[aria-invalid=true]{border-color:var(--red)!important}.tool-list{display:grid}.tool-row .needs-line{margin-top:2px}.shopping-table td{overflow-wrap:break-word}.shopping-table td.remaining{overflow-wrap:normal;word-break:normal}.panel h3{font-size:20px;margin:26px 0 6px}.task-group h3{font-size:20px;margin:0 0 6px}.gift-card h3{font-size:25px}noscript p{padding:20px 9vw;font:16px Arial,sans-serif}@media(max-width:520px){.needs{display:block}.requirement-list li.req{grid-template-columns:1fr;gap:4px}.quantity-control input{width:56px;padding:8px 2px}.shopping-table td.remaining{font-size:14px}.shopping-table th{letter-spacing:.04em}.status-region{padding-left:20px;padding-right:20px}.tool-row{flex-wrap:wrap}.topbar{padding:0 20px}.masthead,.tabs,.panel,.status-region{padding-left:20px;padding-right:20px}.masthead{padding-top:42px}.tabs{gap:0}.tab{padding-left:10px;padding-right:10px}.section-heading h2{font-size:30px}.shopping-table th:nth-child(2),.shopping-table td:nth-child(2){display:none}.shopping-table th,.shopping-table td{padding-left:3px;padding-right:3px}.gift-card,.task-group{padding:17px}.gift-meta{flex-wrap:wrap}.footer{padding-left:20px;padding-right:20px}}@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important}}
+diff --git a/a/board.js b/b/board.js
+index bc28f09..702d5d3 100644
+--- a/a/board.js
++++ b/b/board.js
+@@ -1,28 +1,319 @@
+ (function(){'use strict';
+-  var state={view:null,expiresAt:null,activeTab:'gifts',pending:0,failed:null};
+-  var els={gifts:document.getElementById('panel-gifts'),shopping:document.getElementById('panel-shopping'),tonight:document.getElementById('panel-tonight'),status:document.getElementById('status'),readiness:document.getElementById('readiness')};
++  /* Christmas Eve Board. Original design and structure: Shelled AI (see ../original). Integration corrections: Claude Code (see ../INTEGRATION.md). */
++  var SOURCE={user:'you told me',manufacturer:"maker's site",photo_text:'read from the box',listing:'retailer listing',estimate:'estimate',unknown:'unknown'};
++  var STATE_TEXT={ready:'Ready',needs_action:'Needs action',unresolved:'To check'};
++  var TABS=['gifts','shopping','tonight'];
++  var MAX_OWNED=10000;
++  var state={view:null,expiresAt:null,activeTab:'gifts',gen:0,queue:Promise.resolve(),inflight:0,failed:{},drafts:{},ended:null,controller:new AbortController(),timer:null};
++  var els={gifts:document.getElementById('panel-gifts'),shopping:document.getElementById('panel-shopping'),tonight:document.getElementById('panel-tonight'),status:document.getElementById('status'),readiness:document.getElementById('readiness'),signout:document.getElementById('signout')};
++
+   function text(tag,value,cls){var node=document.createElement(tag);if(cls)node.className=cls;node.textContent=value==null?'':String(value);return node}
+   function clear(node){while(node.firstChild)node.removeChild(node.firstChild)}
+-  function setStatus(message){clear(els.status);if(message)els.status.appendChild(text('p',message))}
+-  function api(path,options){return fetch(path,Object.assign({credentials:'same-origin',headers:{'Accept':'application/json'}},options||{})).then(function(response){return response.json().catch(function(){return {};}).then(function(body){if(!response.ok){var error=new Error(body.error||('Request failed ('+response.status+')'));error.status=response.status;throw error}return body})})}
+-  function getBoard(){return api('/api/board')}
+-  function postAction(action){return api('/api/board/action',{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify(action)})}
+-  function signOut(){return api('/api/board/signout',{method:'POST'})}
+-  function expired(){return state.expiresAt&&new Date(state.expiresAt).getTime()<=Date.now()}
+-  function requirements(gift){var items=[];(gift.requirements||[]).forEach(function(req){var label=req.label||req.name||req.item||'Requirement';var detail=req.detail||req.quantity||'';var kind=req.status||req.confidence||'';items.push({label:label,detail:detail,remaining:req.remaining,unresolved:kind==='unresolved'||req.unresolved===true})});return items}
+-  function giftReady(gift){if(gift.status)return gift.status;var req=requirements(gift);if(req.some(function(r){return r.unresolved}))return 'check';if(req.some(function(r){return r.remaining>0}))return 'attention';return 'ready'}
+-  function render(){if(!state.view){renderMessage(els.gifts,'Loading your board…');return}if(expired()){renderMessage(els.gifts,'This private board link has expired. Please request a new link to re-enter.');return}renderReadiness();renderGifts();renderShopping();renderTonight();showTab(state.activeTab)}
+-  function renderMessage(node,message){clear(node);node.appendChild(text('p',message,'quiet'))}
+-  function renderReadiness(){clear(els.readiness);var gifts=state.view.gifts||[];var ready=gifts.filter(function(g){return giftReady(g)==='ready'}).length;var line=document.createElement('div');line.className='readiness-line';line.appendChild(text('span','Gift readiness'));line.appendChild(text('strong',ready+' of '+gifts.length+' ready'));els.readiness.appendChild(line);var track=document.createElement('div');track.className='readiness-track';var fill=document.createElement('span');fill.style.width=(gifts.length?ready/gifts.length*100:0)+'%';track.appendChild(fill);els.readiness.appendChild(track)}
+-  function renderGifts(){clear(els.gifts);var gifts=state.view.gifts||[];if(!gifts.length){renderMessage(els.gifts,'No gifts have been added to this board yet.');return}var head=document.createElement('div');head.className='section-heading';head.appendChild(text('h2','Gifts'));head.appendChild(text('span',gifts.length+' gifts','quiet'));els.gifts.appendChild(head);var list=document.createElement('div');list.className='gift-list';gifts.forEach(function(gift){var card=document.createElement('article');card.className='gift-card';var top=document.createElement('div');top.className='gift-meta';var status=giftReady(gift);top.appendChild(text('span',status==='ready'?'Ready':status==='attention'?'Needs attention':'Still to check','badge '+(status==='ready'?'ready':status==='attention'?'attention':'check')));top.appendChild(text('span',gift.productId||gift.productIdentifier||''));card.appendChild(top);card.appendChild(text('h3',gift.name||'Gift'));card.appendChild(text('p',gift.recipient?'For '+gift.recipient:'', 'quiet'));var reqList=document.createElement('ul');reqList.className='requirement-list';requirements(gift).forEach(function(req){var li=text('li',(req.label||'')+(req.detail?' — '+req.detail:''),req.unresolved?'unresolved':'');reqList.appendChild(li)});card.appendChild(reqList);if(gift.sourceUrl){try{var url=new URL(gift.sourceUrl,window.location.origin);if(url.protocol==='https:'){var link=text('a','View manufacturer source','source-link');link.href=url.href;link.target='_blank';link.rel='noopener noreferrer';card.appendChild(link)}}catch(ignore){}}list.appendChild(card)});els.gifts.appendChild(list)}
+-  function inventory(){return state.view.inventory||state.view.supplies||[]}
+-  function renderShopping(){clear(els.shopping);var head=document.createElement('div');head.className='section-heading';head.appendChild(text('h2','Shopping list'));els.shopping.appendChild(head);var items=inventory();if(!items.length){renderMessage(els.shopping,'Nothing is needed for this household yet.');return}var table=document.createElement('table');table.className='shopping-table';var thead=document.createElement('thead'),tr=document.createElement('tr');['Item','Needed','Owned','Remaining'].forEach(function(v){tr.appendChild(text('th',v))});thead.appendChild(tr);table.appendChild(thead);var tbody=document.createElement('tbody');items.forEach(function(item){var needed=Number(item.needed||item.required||0),owned=Number(item.owned||0),remaining=item.unresolved?'Unresolved':Math.max(0,needed-owned),row=document.createElement('tr');if(item.unresolved)row.className='unresolved-row';row.appendChild(text('td',item.label||item.name||item.item));row.appendChild(text('td',item.unresolved?'—':needed));var td=document.createElement('td'),control=document.createElement('div');control.className='quantity-control';var input=document.createElement('input');input.type='number';input.min='0';input.step='1';input.value=owned;input.setAttribute('aria-label','Owned '+(item.label||item.item));input.dataset.item=item.item||item.code||'';input.addEventListener('change',saveOwned);control.appendChild(input);td.appendChild(control);row.appendChild(td);row.appendChild(text('td',remaining,'remaining'));tbody.appendChild(row)});table.appendChild(tbody);els.shopping.appendChild(table);var tools=state.view.tools||[];if(tools.length){els.shopping.appendChild(text('h3','Tools'));var toolList=document.createElement('div');tools.forEach(function(tool){var row=document.createElement('div');row.className='tool-row';row.appendChild(text('span',tool.name));var btn=text('button',tool.owned?'Owned':'Needed','tool-control');btn.type='button';btn.setAttribute('aria-pressed',tool.owned?'true':'false');btn.dataset.name=tool.name;btn.addEventListener('click',saveTool);row.appendChild(btn);toolList.appendChild(row)});els.shopping.appendChild(toolList)}}
+-  function renderTonight(){clear(els.tonight);var tasks=state.view.tasks||[];var head=document.createElement('div');head.className='section-heading';head.appendChild(text('h2','Tonight'));head.appendChild(text('span',tasks.filter(function(t){return !t.done}).length+' outstanding','quiet'));els.tonight.appendChild(head);if(!tasks.length){renderMessage(els.tonight,'There is nothing left to prepare tonight.');return}var list=document.createElement('div');list.className='task-list';tasks.forEach(function(task){var group=document.createElement('section');group.className='task-group';group.appendChild(text('h3',task.giftName||task.gift||'Gift preparation'));var row=document.createElement('div');row.className='task-row';var check=document.createElement('input');check.type='checkbox';check.checked=!!task.done;check.setAttribute('aria-label','Complete '+(task.job||'task'));check.dataset.gift=task.giftNumber;check.dataset.job=task.job;check.addEventListener('change',saveTask);row.appendChild(check);row.appendChild(text('label',task.label||task.job||'Preparation task'));if(task.minutes)row.appendChild(text('small','Estimated '+task.minutes+' min'));group.appendChild(row);list.appendChild(group)});els.tonight.appendChild(list);var total=tasks.reduce(function(sum,t){return sum+Number(t.minutes||0)},0);els.tonight.appendChild(text('p','Estimated preparation time: '+total+' minutes','quiet'));if(tasks.every(function(t){return t.done}))els.tonight.appendChild(text('div','All confirmed work is complete. The unresolved items above still deserve attention.','celebration'))}
+-  function saveOwned(event){var input=event.target,qty=Math.max(0,Number(input.value)||0),item=input.dataset.item;mutate({type:'owned',item:item,qty:qty},input)}
+-  function saveTool(event){var button=event.currentTarget;mutate({type:'tool',name:button.dataset.name,owned:button.getAttribute('aria-pressed')!=='true'},button)}
+-  function saveTask(event){var check=event.target;mutate({type:'prep',giftNumber:Number(check.dataset.gift),job:check.dataset.job,done:check.checked},check)}
+-  function mutate(action,control){var seq=++state.pending;control.disabled=true;setStatus('Saving…');postAction(action).then(function(result){if(seq!==state.pending)return;if(!result.view)throw new Error('The server returned no board view.');state.view=result.view;state.failed=null;control.disabled=false;setStatus('Saved');render()}).catch(function(error){if(seq!==state.pending)return;control.disabled=false;state.failed={action:action,control:control};setStatus(error.status===401||error.status===403?'This board session has expired. Please request a new link.':'Could not save that change. Your entered value is still here.');var retry=text('button','Retry','retry');retry.type='button';retry.addEventListener('click',function(){mutate(state.failed.action,control);retry.remove()});els.status.appendChild(retry)})}
+-  function showTab(name){state.activeTab=name;['gifts','shopping','tonight'].forEach(function(key){var active=key===name;document.getElementById('panel-'+key).hidden=!active;var tab=document.getElementById('tab-'+key);tab.classList.toggle('is-active',active);tab.setAttribute('aria-selected',active?'true':'false')})}
+-  document.querySelectorAll('.tab').forEach(function(tab){tab.addEventListener('click',function(){showTab(tab.dataset.view)})});document.getElementById('signout').addEventListener('click',function(){signOut().then(function(){state.view=null;renderMessage(els.gifts,'You have signed out of this private board.');setStatus('Signed out')}).catch(function(){setStatus('Unable to sign out right now.')})});
+-  getBoard().then(function(result){state.view=result.view;state.expiresAt=result.expiresAt;render()}).catch(function(error){if(error.status===401||error.status===403)renderMessage(els.gifts,'This private board session has expired. Please request a new link.');else renderMessage(els.gifts,'We could not load this board. Please try again later.');setStatus('Board unavailable')});
++  function setStatus(message,kind){clear(els.status);if(message)els.status.appendChild(text('p',message,kind||''))}
++  function plural(n,one,many){return n+' '+(n===1?one:many)}
++
++  /* ---- network: the only three endpoints the board may call ---- */
++  function read(response){return response.json().catch(function(){return {};}).then(function(body){if(!response.ok){var error=new Error('Request failed ('+response.status+')');error.status=response.status;throw error}return body})}
++  function getBoard(signal){return fetch('/api/board',{credentials:'same-origin',cache:'no-store',headers:{'Accept':'application/json'},signal:signal}).then(read)}
++  function postAction(action,signal){return fetch('/api/board/action',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify(action),signal:signal}).then(read)}
++  function signOut(){return fetch('/api/board/signout',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Accept':'application/json'}}).then(read)}
++
++  /* ---- session end: remove every private thing from the page and make late responses harmless ---- */
++  function endSession(kind){
++    state.gen++;state.ended=kind;state.view=null;state.expiresAt=null;state.failed={};state.drafts={};state.inflight=0;state.queue=Promise.resolve();
++    try{state.controller.abort()}catch(ignore){}
++    state.controller=new AbortController();
++    if(state.timer){clearTimeout(state.timer);state.timer=null}
++    clear(els.readiness);clear(els.shopping);clear(els.tonight);clear(els.status);
++    var message=kind==='signedout'?'You have signed out of this private board.':kind==='unavailable'?'This board is no longer available. Text BOARD to your chat for a new link.':'This private board link has expired. Text BOARD to your chat for a new link.';
++    clear(els.gifts);els.gifts.appendChild(text('p',message,'quiet'));
++    state.activeTab='gifts';showTab('gifts');
++    setStatus(kind==='signedout'?'Signed out':'Session ended');
++  }
++  function scheduleExpiry(){
++    if(state.timer){clearTimeout(state.timer);state.timer=null}
++    var left=state.expiresAt?new Date(state.expiresAt).getTime()-Date.now():Infinity;
++    if(left===Infinity)return;
++    if(left<=0){endSession('expired');return}
++    var gen=state.gen;state.timer=setTimeout(function(){if(gen===state.gen)endSession('expired')},Math.min(left,2147483647));
++  }
++
++  /* ---- what the backend actually returns (see src/core/board.ts) ---- */
++  function giftState(gift){
++    var reqs=gift.requirements||[];
++    if(!reqs.length)return 'nothing';
++    if(reqs.some(function(r){return r.state==='needs_action'}))return 'attention';
++    if(reqs.some(function(r){return r.state==='unresolved'}))return 'check';
++    return 'ready';
++  }
++  function giftBadge(s){return s==='ready'?['Ready','ready']:s==='attention'?['Needs action','attention']:s==='check'?['Still to check','check']:['Nothing found yet','check']}
++  function sourceNote(req){
++    var s=SOURCE[req.source]||'unknown';
++    if(req.source==='estimate')return 'estimate';
++    return s+(req.resolution==='confirmed'?', confirmed':req.resolution==='estimated'?', estimated':', not confirmed');
++  }
++
++  /* ---- rendering ---- */
++  function renderMessage(node,message,retry){clear(node);node.appendChild(text('p',message,'quiet'));if(retry){var b=text('button','Try again','retry');b.type='button';b.addEventListener('click',retry);node.appendChild(b)}}
++  function render(){
++    if(!state.view){renderMessage(els.gifts,'Loading your board…');return}
++    var snapshot=captureUi();
++    renderReadiness();renderGifts();renderShopping();renderTonight();showTab(state.activeTab);
++    restoreUi(snapshot);
++  }
++  function renderReadiness(){
++    clear(els.readiness);
++    var gifts=state.view.gifts||[];
++    var ready=gifts.filter(function(g){return giftState(g)==='ready'}).length;
++    var line=document.createElement('div');line.className='readiness-line';
++    line.appendChild(text('span','Gift readiness'));line.appendChild(text('strong',ready+' of '+gifts.length+' ready'));
++    els.readiness.appendChild(line);
++    var track=document.createElement('div');track.className='readiness-track';track.setAttribute('aria-hidden','true');
++    var fill=document.createElement('span');fill.style.width=(gifts.length?ready/gifts.length*100:0)+'%';
++    track.appendChild(fill);els.readiness.appendChild(track);
++  }
++  function renderGifts(){
++    clear(els.gifts);
++    var gifts=state.view.gifts||[];
++    if(!gifts.length){renderMessage(els.gifts,"No gifts yet. Text a photo of a gift's box and it will appear here.");return}
++    var head=document.createElement('div');head.className='section-heading';
++    head.appendChild(text('h2','Gifts'));head.appendChild(text('span',plural(gifts.length,'gift','gifts'),'quiet'));
++    els.gifts.appendChild(head);
++    var list=document.createElement('div');list.className='gift-list';
++    gifts.forEach(function(gift){
++      var card=document.createElement('article');card.className='gift-card';
++      var top=document.createElement('div');top.className='gift-meta';
++      var badge=giftBadge(giftState(gift));
++      top.appendChild(text('span',badge[0],'badge '+badge[1]));
++      top.appendChild(text('span','Gift '+gift.number+(gift.identifier?' · '+gift.identifier:'')));
++      card.appendChild(top);
++      card.appendChild(text('h3',gift.name||'Gift'));
++      if(gift.question){var q=document.createElement('p');q.className='question';q.appendChild(text('strong','Question: '));q.appendChild(document.createTextNode(String(gift.question)));q.appendChild(text('span',' Reply by text to answer.','quiet'));card.appendChild(q)}
++      var reqList=document.createElement('ul');reqList.className='requirement-list';
++      (gift.requirements||[]).forEach(function(req){
++        var li=document.createElement('li');li.className='req req-'+req.state;
++        li.appendChild(text('span',STATE_TEXT[req.state]||'To check','req-state'));
++        var body=document.createElement('span');body.className='req-text';
++        body.appendChild(text('span',(req.label||'')+(req.detail?' — '+req.detail:'')));
++        body.appendChild(text('small',sourceNote(req),'req-source'));
++        li.appendChild(body);reqList.appendChild(li);
++      });
++      if(!reqList.firstChild)reqList.appendChild(text('li','Nothing found yet about what this needs.','quiet'));
++      card.appendChild(reqList);
++      if(gift.sourcePage&&gift.sourcePage.url){
++        try{var url=new URL(gift.sourcePage.url);
++          if(url.protocol==='https:'){var link=text('a','View source page ('+(gift.sourcePage.host||url.hostname)+')','source-link');link.href=url.href;link.target='_blank';link.rel='noopener noreferrer';card.appendChild(link)}
++        }catch(ignore){}
++      }
++      list.appendChild(card);
++    });
++    els.gifts.appendChild(list);
++  }
++  function numberInput(key,label,value,item){
++    var input=document.createElement('input');input.type='number';input.min='0';input.max=String(MAX_OWNED);input.step='1';input.inputMode='numeric';input.value=String(value);
++    input.setAttribute('aria-label',label);input.dataset.key=key;input.dataset.item=item;input.dataset.server=String(value);
++    input.addEventListener('input',function(){state.drafts[key]=input.value});
++    input.addEventListener('change',saveOwned);
++    return input;
++  }
++  function renderShopping(){
++    clear(els.shopping);
++    var head=document.createElement('div');head.className='section-heading';head.appendChild(text('h2','Shopping list'));els.shopping.appendChild(head);
++    var view=state.view,rows=view.shopping||[],inv=view.inventory||{},counts=view.counts||{};
++    var listed={};rows.forEach(function(r){listed[r.item]=true});
++    var other=Object.keys(inv).filter(function(k){return !listed[k]});
++    if(!rows.length){
++      renderMessageAppend(els.shopping,(view.gifts||[]).length&&counts.unresolved>0?'Nothing confirmed to buy yet. Some gifts still need a check, so this is not "nothing needed".':(view.gifts||[]).length?'Nothing to buy right now based on what is known.':'Nothing to shop for yet. Text a photo of a gift’s box.');
++    }else{
++      var table=document.createElement('table');table.className='shopping-table';
++      var thead=document.createElement('thead'),tr=document.createElement('tr');
++      ['Item','Needed','You have','To buy'].forEach(function(v){var th=text('th',v);th.scope='col';tr.appendChild(th)});
++      thead.appendChild(tr);table.appendChild(thead);
++      var tbody=document.createElement('tbody');
++      rows.forEach(function(item){
++        var unresolved=(item.unresolvedGifts||[]).length>0;
++        var row=document.createElement('tr');if(unresolved)row.className='unresolved-row';
++        var label=document.createElement('td');label.appendChild(text('span',item.label||item.item));
++        label.appendChild(text('small',(item.needed>0?'needs '+item.needed+(item.estimated?' (estimate)':''):'how many is not known yet'),'needs'));
++        if(unresolved)label.appendChild(text('small','Gift '+item.unresolvedGifts.join(', ')+' still unknown','unknown-note'));
++        row.appendChild(label);
++        row.appendChild(text('td',item.needed>0?item.needed+(item.estimated?' (est.)':''):'—','needed-col'));
++        var own=document.createElement('td'),control=document.createElement('div');control.className='quantity-control';
++        control.appendChild(numberInput('owned:'+item.item,'You have, '+(item.label||item.item),item.owned,item.item));own.appendChild(control);row.appendChild(own);
++        var buy=item.needed>0?(unresolved?(item.toBuy>0?'at least '+item.toBuy:'none so far'):String(item.toBuy)):(unresolved?'unknown':'—');
++        row.appendChild(text('td',buy,'remaining'));
++        tbody.appendChild(row);
++      });
++      table.appendChild(tbody);els.shopping.appendChild(table);
++    }
++    if(other.length){
++      els.shopping.appendChild(text('h3','Other supplies you have'));
++      var ol=document.createElement('div');ol.className='tool-list';
++      other.forEach(function(k){var row=document.createElement('div');row.className='tool-row';row.appendChild(text('span',k));var c=document.createElement('div');c.className='quantity-control';c.appendChild(numberInput('owned:'+k,'You have, '+k,inv[k],k));row.appendChild(c);ol.appendChild(row)});
++      els.shopping.appendChild(ol);
++    }
++    var tools=view.tools||[];
++    if(tools.length){
++      els.shopping.appendChild(text('h3','Tools'));
++      var toolList=document.createElement('div');
++      tools.forEach(function(tool){
++        var row=document.createElement('div');row.className='tool-row';
++        var name=document.createElement('span');name.appendChild(document.createTextNode(tool.name));
++        if((tool.giftNumbers||[]).length)name.appendChild(text('small','for gift '+tool.giftNumbers.join(', '),'needs-line'));
++        row.appendChild(name);
++        var btn=text('button',(tool.owned?'✓ ':'')+'I have this','tool-control');btn.type='button';btn.setAttribute('aria-pressed',tool.owned?'true':'false');btn.setAttribute('aria-label','I have '+tool.name);
++        btn.dataset.key='tool:'+tool.name;btn.dataset.name=tool.name;btn.dataset.server=tool.owned?'1':'0';btn.addEventListener('click',saveTool);
++        row.appendChild(btn);toolList.appendChild(row);
++      });
++      els.shopping.appendChild(toolList);
++    }
++  }
++  function renderMessageAppend(node,message){node.appendChild(text('p',message,'quiet'))}
++  function renderTonight(){
++    clear(els.tonight);
++    var t=state.view.tonight||{jobs:[],openCount:0,estimatedMinutes:0},jobs=t.jobs||[];
++    var head=document.createElement('div');head.className='section-heading';
++    head.appendChild(text('h2','Tonight'));head.appendChild(text('span',jobs.length?plural(t.openCount,'job','jobs')+' to do':'','quiet'));
++    els.tonight.appendChild(head);
++    if(!jobs.length){renderMessageAppend(els.tonight,(state.view.gifts||[]).length?'No preparation jobs on the list for tonight.':'Nothing to prepare yet. Text a photo of a gift’s box.');return}
++    var groups=[],byGift={};
++    jobs.forEach(function(job){var g=byGift[job.giftNumber];if(!g){g=byGift[job.giftNumber]={number:job.giftNumber,name:job.giftName,jobs:[]};groups.push(g)}g.jobs.push(job)});
++    var list=document.createElement('div');list.className='task-list';
++    groups.forEach(function(g){
++      var group=document.createElement('section');group.className='task-group';
++      group.appendChild(text('h3','Gift '+g.number+': '+g.name));
++      g.jobs.forEach(function(job){
++        var key='prep:'+job.giftNumber+':'+job.job;
++        var row=document.createElement('label');row.className='task-row';
++        var check=document.createElement('input');check.type='checkbox';check.checked=!!job.done;check.dataset.key=key;check.dataset.gift=String(job.giftNumber);check.dataset.job=job.job;check.dataset.server=job.done?'1':'0';
++        check.addEventListener('change',saveTask);
++        row.appendChild(check);row.appendChild(text('span',job.label||job.job,job.done?'task-done':''));
++        group.appendChild(row);
++      });
++      list.appendChild(group);
++    });
++    els.tonight.appendChild(list);
++    if(t.estimatedMinutes>0)els.tonight.appendChild(text('p','Estimated preparation time: about '+t.estimatedMinutes+' minutes (an estimate).','quiet'));
++    if(t.openCount===0){
++      var unresolved=(state.view.counts||{}).unresolved>0;
++      els.tonight.appendChild(text('div',unresolved?'All the preparation jobs are done. Some gifts still need a check, so see the Gifts tab.':'All the preparation jobs are done. Merry Christmas.','celebration'));
++    }
++  }
++
++  /* ---- keep the user's place across a re-render ---- */
++  function controlByKey(key){var all=document.querySelectorAll('[data-key]');for(var i=0;i<all.length;i++)if(all[i].dataset.key===key)return all[i];return null}
++  function captureUi(){
++    var a=document.activeElement,snap={key:null,start:null,end:null};
++    if(a&&a.dataset&&a.dataset.key){snap.key=a.dataset.key;try{snap.start=a.selectionStart;snap.end=a.selectionEnd}catch(ignore){}}
++    return snap;
++  }
++  function restoreUi(snap){
++    Object.keys(state.drafts).forEach(function(key){var c=controlByKey(key);if(c&&c.type==='number')c.value=state.drafts[key]});
++    Object.keys(state.failed).forEach(function(key){
++      var f=state.failed[key],c=controlByKey(key);if(!c)return;
++      if(f.action.type==='owned'){c.value=String(f.action.qty)}
++      else if(f.action.type==='prep'){c.checked=f.action.done}
++      else if(f.action.type==='tool'){c.setAttribute('aria-pressed',f.action.owned?'true':'false');c.textContent=(f.action.owned?'✓ ':'')+'I have this'}
++      c.setAttribute('aria-invalid','true');c.classList.add('not-saved');
++    });
++    if(snap.key){var c2=controlByKey(snap.key);if(c2){c2.focus();try{if(snap.start!=null&&c2.setSelectionRange)c2.setSelectionRange(snap.start,snap.end)}catch(ignore){}}}
++  }
++
++  /* ---- writes: one at a time, in order; every action is a "set", so a retry never double-counts ---- */
++  function saveOwned(event){
++    var input=event.target,raw=String(input.value).trim(),key=input.dataset.key;
++    if(!/^\d+$/.test(raw)||Number(raw)>MAX_OWNED){setStatus('Enter a whole number from 0 to '+MAX_OWNED+'. Your entry is still here.','error');input.setAttribute('aria-invalid','true');return}
++    input.removeAttribute('aria-invalid');
++    mutate({type:'owned',item:input.dataset.item,qty:Number(raw)},key);
++  }
++  function saveTool(event){var button=event.currentTarget;mutate({type:'tool',name:button.dataset.name,owned:button.dataset.server!=='1'},button.dataset.key)}
++  function saveTask(event){var check=event.target;mutate({type:'prep',giftNumber:Number(check.dataset.gift),job:check.dataset.job,done:check.checked},check.dataset.key)}
++  function mutate(action,key){
++    var gen=state.gen;
++    delete state.drafts[key];
++    state.failed[key]=undefined;delete state.failed[key];
++    state.inflight++;setStatus('Saving…');
++    state.queue=state.queue.then(function(){
++      if(gen!==state.gen)return;
++      return postAction(action,state.controller.signal).then(function(result){
++        if(gen!==state.gen)return;
++        if(!result||!result.view)throw new Error('no view');
++        state.view=result.view;
++      }).catch(function(error){
++        if(gen!==state.gen)return;
++        if(error&&error.status===401){endSession('expired');return}
++        if(error&&error.status===409){endSession('unavailable');return}
++        if(error&&error.status===404){state.stale=true;return}
++        state.failed[key]={action:action};
++      });
++    }).then(function(){
++      if(gen!==state.gen)return;
++      state.inflight--;
++      if(state.inflight>0)return;
++      if(state.stale){state.stale=false;refresh('That item changed in your chat, so the board was refreshed.');return}
++      finishBatch();
++    });
++  }
++  function finishBatch(){
++    render();
++    var keys=Object.keys(state.failed);
++    if(!keys.length){setStatus('Saved','ok');return}
++    clear(els.status);
++    els.status.appendChild(text('p','Could not save '+plural(keys.length,'change','changes')+'. Your entries are still here.','error'));
++    var retry=text('button','Retry','retry');retry.type='button';retry.addEventListener('click',retryFailed);els.status.appendChild(retry);
++  }
++  function retryFailed(){
++    var pending=Object.keys(state.failed).map(function(k){return [k,state.failed[k].action]});
++    pending.forEach(function(p){mutate(p[1],p[0])});
++  }
++
++  /* ---- reading ---- */
++  function load(message){
++    var gen=state.gen;
++    return getBoard(state.controller.signal).then(function(result){
++      if(gen!==state.gen)return;
++      if(!result||!result.view)throw new Error('no view');
++      state.view=result.view;state.expiresAt=result.expiresAt;state.ended=null;
++      scheduleExpiry();if(state.view){render();setStatus(message||'')}
++    }).catch(function(error){
++      if(gen!==state.gen)return;
++      if(error&&error.status===401){endSession('expired');return}
++      if(!state.view){renderMessage(els.gifts,'We could not load this board.',function(){renderMessage(els.gifts,'Loading your board…');load()});setStatus('Board unavailable','error')}
++      else setStatus('Could not refresh the board just now.','error');
++    });
++  }
++  function refresh(message){return load(message)}
++
++  /* ---- tabs: arrow keys, Home and End move between them ---- */
++  function showTab(name){
++    state.activeTab=name;
++    TABS.forEach(function(key){
++      var active=key===name;
++      document.getElementById('panel-'+key).hidden=!active;
++      var tab=document.getElementById('tab-'+key);
++      tab.classList.toggle('is-active',active);tab.setAttribute('aria-selected',active?'true':'false');tab.tabIndex=active?0:-1;
++    });
++  }
++  document.querySelectorAll('.tab').forEach(function(tab){tab.addEventListener('click',function(){showTab(tab.dataset.view)})});
++  document.querySelector('.tabs').addEventListener('keydown',function(event){
++    var i=TABS.indexOf(state.activeTab),n=null;
++    if(event.key==='ArrowRight')n=(i+1)%TABS.length;else if(event.key==='ArrowLeft')n=(i+TABS.length-1)%TABS.length;else if(event.key==='Home')n=0;else if(event.key==='End')n=TABS.length-1;
++    if(n===null)return;
++    event.preventDefault();showTab(TABS[n]);document.getElementById('tab-'+TABS[n]).focus();
++  });
++
++  els.signout.addEventListener('click',function(){
++    var wasView=state.view!==null;
++    endSession('signedout');
++    signOut().catch(function(){
++      setStatus('Signed out on this screen, but the server could not confirm it. Close this tab; the link expires on its own.','error');
++    });
++    void wasView;
++  });
++  document.addEventListener('visibilitychange',function(){
++    if(document.visibilityState==='visible'&&state.view&&state.inflight===0&&Object.keys(state.failed).length===0)refresh();
++  });
++
++  showTab('gifts');renderMessage(els.gifts,'Loading your board…');
++  load();
+ }());
+diff --git a/a/index.html b/b/index.html
+index 2a93ef6..830e89d 100644
+--- a/a/index.html
++++ b/b/index.html
+@@ -4,30 +4,33 @@
+   <meta charset="utf-8">
+   <meta name="viewport" content="width=device-width, initial-scale=1">
+   <meta name="description" content="A private Christmas Eve gift readiness board">
++  <meta name="referrer" content="no-referrer">
++  <meta name="robots" content="noindex, nofollow">
+   <title>Christmas Eve Board</title>
+   <link rel="stylesheet" href="board.css">
+ </head>
+ <body>
+   <main class="board-shell">
+     <header class="topbar">
+-      <a class="wordmark" href="/" aria-label="Batteries Not Included Christmas Eve Board"><span aria-hidden="true">✦</span> Batteries <em>Not Included</em></a>
++      <span class="wordmark"><span aria-hidden="true">✦</span> Batteries <em>Not Included</em></span>
+       <button class="text-button" id="signout" type="button">Sign out</button>
+     </header>
+     <section class="masthead" aria-labelledby="page-title">
+       <p class="eyebrow">CHRISTMAS EVE BOARD</p>
+       <h1 id="page-title">Make room for<br><span>Christmas morning.</span></h1>
+       <p class="lede">Your private preparation plan, kept in step with the things that still need doing.</p>
+-      <div id="readiness" class="readiness" aria-live="polite"></div>
++      <div id="readiness" class="readiness"></div>
+     </section>
+-    <nav class="tabs" aria-label="Board sections" role="tablist">
++    <div class="tabs" aria-label="Board sections" role="tablist">
+       <button class="tab is-active" id="tab-gifts" type="button" role="tab" aria-selected="true" aria-controls="panel-gifts" data-view="gifts">Gifts</button>
+       <button class="tab" id="tab-shopping" type="button" role="tab" aria-selected="false" aria-controls="panel-shopping" data-view="shopping">Shopping List</button>
+       <button class="tab" id="tab-tonight" type="button" role="tab" aria-selected="false" aria-controls="panel-tonight" data-view="tonight">Tonight</button>
+-    </nav>
++    </div>
+     <div id="status" class="status-region" role="status" aria-live="polite"></div>
+-    <section id="panel-gifts" class="panel" role="tabpanel" aria-labelledby="tab-gifts"></section>
+-    <section id="panel-shopping" class="panel" role="tabpanel" aria-labelledby="tab-shopping" hidden></section>
+-    <section id="panel-tonight" class="panel" role="tabpanel" aria-labelledby="tab-tonight" hidden></section>
++    <noscript><p class="quiet panel">This board needs JavaScript to load your private plan.</p></noscript>
++    <section id="panel-gifts" class="panel" role="tabpanel" aria-labelledby="tab-gifts" tabindex="0"></section>
++    <section id="panel-shopping" class="panel" role="tabpanel" aria-labelledby="tab-shopping" tabindex="0" hidden></section>
++    <section id="panel-tonight" class="panel" role="tabpanel" aria-labelledby="tab-tonight" tabindex="0" hidden></section>
+     <footer class="footer">A calm little board for the people making Christmas happen.</footer>
+   </main>
+   <script src="board.js" defer></script>
