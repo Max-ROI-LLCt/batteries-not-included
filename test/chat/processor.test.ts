@@ -6,11 +6,22 @@ import type { InboundMessage } from "../../src/linq/events";
 import type { MediaResult } from "../../src/linq/media";
 import type { VisionResult } from "../../src/azure/vision";
 import { roboPup } from "../fixtures/extractions";
+import type { LookupOutcome } from "../../src/lookup/lookup";
+import type { LookupFinding } from "../../src/core";
 
 // Everything here is a fake: no network, no Linq, no Azure. These prove the delivery/idempotency logic,
 // not live behaviour.
 const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0]);
 const visionOk = (extraction: unknown = roboPup): VisionResult => ({ ok: true, extraction, ms: 900, inputTokens: 1700, outputTokens: 120 });
+
+const NO_INFO = {
+  product_name: "Zeta Widget Brian", model_or_identifier_if_visible: null, identified: true, batteries: [], tools: [], other_items: [],
+  charge_needed: "unknown", account_or_app_setup: "unknown", assembly: "unknown", estimated_prep_minutes: null, question_for_user: null,
+};
+const FOUND: LookupFinding = {
+  source: "manufacturer", host: "zeta.example", canonicalName: "Zeta Widget Brain Rot Brian",
+  extraction: { ...NO_INFO, batteries: [{ type: "AA", count: 3, included: "yes", evidence: "Batteries 3 x AA required, included" }] },
+};
 
 class Harness {
   storage = new MemoryChatStorage();
@@ -28,6 +39,10 @@ class Harness {
   logs: string[] = [];
   /** Advance fake time by this much per send (simulates latency). */
   sendLatency = 0;
+  lookupCalls = 0;
+  lookupScript: LookupOutcome[] = [];
+  lookupBudgetLeft = 100;
+  lookupEnabled = true;
 
   deps: ProcessorDeps = {
     storage: this.storage,
@@ -46,10 +61,15 @@ class Harness {
     visionBudget: async () => this.budgetLeft-- > 0,
     vision: async () => { this.visionCalls++; return this.visionScript.shift() ?? visionOk(); },
     recordMetric: async (kind, ms, ok) => { this.metrics.push({ kind, ms, ok }); },
+    lookup: {
+      budget: async () => this.lookupBudgetLeft-- > 0,
+      run: async () => { this.lookupCalls++; return this.lookupScript.shift() ?? { ok: true as const, finding: FOUND, ms: 800, why: "manufacturer" }; },
+    },
     privacyUrl: "https://example.test/#privacy",
     log: (e) => { this.logs.push(e); },
   };
   p = new ChatProcessor(this.deps);
+  disableLookup() { delete this.deps.lookup; }
 
   text(eventId: string, text: string): InboundMessage {
     return { eventId, linqChatId: "chat_1", sender: "+447700900123", text, media: null };
@@ -342,6 +362,122 @@ describe("sequencing and housekeeping", () => {
     h.storage.insertJob({ eventId: "orphan", kind: "text", receivedAt: h.t, nextAt: h.t, attempts: 0, text: "LIST" });
     await h.drain();
     expect(h.storage.jobs.size).toBe(0);
+    expect(h.sends).toHaveLength(0);
+  });
+});
+
+describe("automatic lookup stage", () => {
+  async function start() { h.p.enqueue(h.text("e0", "START")); await h.drain(); h.sends.length = 0; }
+
+  it("photo with no power info: vision, immediate reply, lookup, then a sourced second reply; one search, one vision", async () => {
+    await start();
+    h.visionScript = [visionOk(NO_INFO)];
+    h.p.enqueue(h.photo("e1"));
+    await h.drain();
+    expect(h.visionCalls).toBe(1);
+    expect(h.lookupCalls).toBe(1);
+    const texts = h.sends.map((x) => x.text);
+    expect(texts[0]).toMatch(/checking online/i);
+    expect(texts.join("\n")).toMatch(/maker's site \(zeta\.example\)/);
+    expect(texts.join("\n")).not.toMatch(/unknown/i);
+    expect(h.storage.getState()?.gifts[0]).toMatchObject({ name: "Zeta Widget Brain Rot Brian", lookup: "done" });
+    expect(new Set(h.sends.map((x) => x.key)).size).toBe(h.sends.length);
+    expect(h.sends.some((x) => x.key.includes("e1:lookup"))).toBe(true);
+    expect(h.metrics.some((m) => m.kind === "lookup" && m.ok)).toBe(true);
+    expect(h.metrics.some((m) => m.kind === "photo_done" && m.ok)).toBe(true);
+    expect(h.storage.jobs.size).toBe(0);
+  });
+
+  it("a box that already answers the question does not trigger a lookup", async () => {
+    await start();
+    h.p.enqueue(h.photo("e1")); // default vision = roboPup (confirmed 4 AA)
+    await h.drain();
+    expect(h.lookupCalls).toBe(0);
+  });
+
+  it("send failure after the lookup: retried with the SAME keys, no second search, no second vision call", async () => {
+    await start();
+    h.visionScript = [visionOk(NO_INFO)];
+    const realSend = h.deps.sender.send;
+    let fail = true;
+    h.deps.sender.send = async (c, t, k, o) => {
+      if (fail && k.includes(":lookup")) { fail = false; return { ok: false, kind: "retryable", status: 503, code: null }; }
+      return realSend(c, t, k, o);
+    };
+    h.p.enqueue(h.photo("e1"));
+    await h.drain();
+    expect(h.lookupCalls).toBe(1);
+    expect(h.visionCalls).toBe(1);
+    expect(h.sends.filter((x) => x.key.includes(":lookup")).length).toBeGreaterThan(0);
+    const keys = h.sends.map((x) => x.key);
+    expect(new Set(keys).size).toBe(keys.length);
+    expect(h.storage.jobs.size).toBe(0);
+  });
+
+  it("lookup finds nothing: one honest message, no invented requirement", async () => {
+    await start();
+    h.visionScript = [visionOk(NO_INFO)];
+    h.lookupScript = [{ ok: true, finding: null, ms: 900, why: "no_exact_match" }];
+    h.p.enqueue(h.photo("e1"));
+    await h.drain();
+    expect(h.sends.map((x) => x.text).join("\n")).toMatch(/couldn't find reliable battery details online/i);
+    expect(h.storage.getState()?.gifts[0]!.requirements.some((r) => r.kind === "battery")).toBe(false);
+  });
+
+  it("a retryable search failure gets one more try; a permanent one falls back to asking, without retry storms", async () => {
+    await start();
+    h.visionScript = [visionOk(NO_INFO), visionOk({ ...NO_INFO, product_name: "Other Thing" })];
+    h.lookupScript = [{ ok: false, retryable: true, ms: 500, why: "search_timeout" }];
+    h.p.enqueue(h.photo("e1"));
+    await h.drain();
+    expect(h.lookupCalls).toBe(2); // first failed, retried once and succeeded (default FOUND)
+    h.lookupScript = [{ ok: false, retryable: false, ms: 100, why: "search_http_400" }];
+    h.t += 10; h.p.enqueue(h.photo("e2"));
+    await h.drain();
+    expect(h.lookupCalls).toBe(3);
+    expect(h.sends.map((x) => x.text).join("\n")).toMatch(/couldn't find reliable/i);
+  });
+
+  it("lookup budget exhausted: no search, falls back to asking the user", async () => {
+    await start();
+    h.lookupBudgetLeft = 0;
+    h.visionScript = [visionOk(NO_INFO)];
+    h.p.enqueue(h.photo("e1"));
+    await h.drain();
+    expect(h.lookupCalls).toBe(0);
+    expect(h.sends.map((x) => x.text).join("\n")).toMatch(/couldn't find reliable/i);
+    expect(h.logs).toContain("lookup_budget_exhausted");
+  });
+
+  it("lookup disabled: the user is asked instead, in two short messages", async () => {
+    await start();
+    h.disableLookup();
+    h.visionScript = [visionOk(NO_INFO)];
+    h.p.enqueue(h.photo("e1"));
+    await h.drain();
+    expect(h.sends).toHaveLength(2);
+    expect(h.lookupCalls).toBe(0);
+  });
+
+  it("opt-out during sends: no lookup is run", async () => {
+    await start();
+    h.visionScript = [visionOk(NO_INFO)];
+    h.deps.sender.send = async () => ({ ok: false, kind: "optout", status: 403, code: 2024 });
+    h.p.enqueue(h.photo("e1"));
+    await h.drain();
+    expect(h.lookupCalls).toBe(0);
+  });
+
+  it("a late redelivery of a completed photo+lookup event repeats neither vision nor search", async () => {
+    await start();
+    h.visionScript = [visionOk(NO_INFO)];
+    h.p.enqueue(h.photo("e1"));
+    await h.drain();
+    h.sends.length = 0;
+    h.p.enqueue(h.photo("e1"));
+    await h.drain();
+    expect(h.visionCalls).toBe(1);
+    expect(h.lookupCalls).toBe(1);
     expect(h.sends).toHaveLength(0);
   });
 });

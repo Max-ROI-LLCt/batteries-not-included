@@ -4,6 +4,7 @@ import {
   emptyState,
   handleEvent,
   markSent,
+  parseExtraction,
   MAX_EVENTS,
   type HouseholdState,
   type InboundEvent,
@@ -116,7 +117,7 @@ describe("duplicate event + duplicate reply guard", () => {
 
   it("an out-of-range eventId is a programming error, not silently accepted", () => {
     expect(() => handleEvent(emptyState(), text("hi", ""))).toThrow(TypeError);
-    expect(() => handleEvent(emptyState(), text("hi", "x".repeat(201)))).toThrow(TypeError);
+    expect(() => handleEvent(emptyState(), text("hi", "x".repeat(257)))).toThrow(TypeError);
   });
 
   it("the dedup window is bounded", () => {
@@ -137,7 +138,7 @@ describe("follow-up photo merging and clarification state", () => {
   it("asks about an unknown count, then a follow-up photo corrects the SAME gift without double-counting", () => {
     const first = run([photo(fx.turboCar)]);
     expect(first.state.pending?.giftId).toBe("gift-1");
-    expect(first.replies[0]!.join("\n")).toMatch(/How many AA batteries does Turbo Racer RC Car need\?/);
+    expect(first.replies[0]!.join("\n")).toMatch(/How many AA does it need\?/);
     let aa = first.state.gifts[0]!.requirements.find((r) => r.key === "battery:AA")!;
     expect(aa.count).toBeNull();
     expect(aa.resolution).toBe("unknown");
@@ -201,7 +202,7 @@ describe("follow-up photo merging and clarification state", () => {
 
   it("derives its own question when the model supplies none for unknown inclusion", () => {
     const { replies } = run([photo(fx.glowGlobe)]);
-    expect(replies[0]!.join("\n")).toMatch(/Does the box say whether the AAA batteries are included with Glow Globe\?/);
+    expect(replies[0]!.join("\n")).toMatch(/Does the box say if the AAA batteries are included\?/);
   });
 });
 
@@ -209,7 +210,7 @@ describe("duplicate delivery vs intentional multiple identical gifts", () => {
   it("two different events with the same product are two gifts, flagged, and need 2x the batteries", () => {
     const { state, replies } = run([photo(fx.roboPup), photo(fx.roboPup)]);
     expect(state.gifts.map((g) => g.number)).toEqual([1, 2]);
-    expect(replies[1]!.join("\n")).toMatch(/Same product as gift 1; I've counted it as a separate gift\. Text REMOVE 2/);
+    expect(replies[1]!.join("\n")).toMatch(/Same product as gift 1; I've counted it separately\. Text REMOVE 2/);
     expect(computeReadiness(state).shopping[0]).toMatchObject({ needed: 8, toBuy: 8 });
   });
 
@@ -473,5 +474,48 @@ describe("not-yet-built features are honest", () => {
     const { replies } = run([text("BOARD"), text("CHECK robo")]);
     expect(replies[0]!.join(" ")).toMatch(/isn't available yet/);
     expect(replies[1]!.join(" ")).toMatch(/isn't available yet/);
+  });
+});
+
+describe("owner-observed usability fixes (first real exchange)", () => {
+  // Fixtures modelled on the failure seen with a real product: nothing about power on the photographed panel.
+  const noInfo = (over: Record<string, unknown> = {}) => ({
+    product_name: "Zeta Widget", model_or_identifier_if_visible: null, identified: true,
+    batteries: [], tools: [], other_items: [], charge_needed: "unknown", account_or_app_setup: "unknown", assembly: "unknown",
+    estimated_prep_minutes: null, question_for_user: null, ...over,
+  });
+
+  it("never invents a battery from unrelated text: an UNKNOWN-size entry without battery evidence is dropped", () => {
+    const r = parseExtraction(noInfo({ batteries: [{ type: "unknown", count: null, included: "unknown", evidence: "30+ interactive electronic features" }] }));
+    expect(r.ok && r.value.batteries).toEqual([]);
+  });
+  it("keeps an UNKNOWN-size entry when the printed evidence really talks about batteries", () => {
+    const r = parseExtraction(noInfo({ batteries: [{ type: "unknown", count: null, included: "unknown", evidence: "Batteries required" }] }));
+    expect(r.ok && r.value.batteries).toHaveLength(1);
+  });
+
+  it("incomplete info: exactly two short messages, no UNKNOWN, no invented requirement, unseen prep is not a task", () => {
+    const e = handleEvent(emptyState(), { eventId: "p1", kind: "photo", extraction: noInfo() });
+    const msgs = e.replies.map((r) => r.text);
+    expect(msgs).toHaveLength(2);
+    const all = msgs.join("\n");
+    expect(all).not.toMatch(/unknown/i);
+    expect(all).toContain("Zeta Widget");
+    expect(msgs[1]).not.toContain("Zeta Widget"); // the long product name is not repeated
+    expect(msgs[1]!.length).toBeLessThan(110);
+    expect(all).not.toMatch(/To do:/);
+    expect(e.state.gifts[0]!.requirements.some((r) => r.kind === "battery")).toBe(false);
+    // TONIGHT must not list unconfirmed prep as a job.
+    const t = handleEvent(e.state, { eventId: "t1", kind: "text", text: "TONIGHT" });
+    expect(t.replies.map((r) => r.text).join(" ")).toMatch(/No preparation jobs/);
+  });
+
+  it("a battery entry of unspecified size (but printed 'batteries required') never shows the word UNKNOWN", () => {
+    const e = handleEvent(emptyState(), { eventId: "p2", kind: "photo", extraction: noInfo({ batteries: [{ type: "unknown", count: null, included: "unknown", evidence: "Batteries required" }] }) });
+    for (const cmd of ["LIST", "SHOP", "TONIGHT"]) {
+      const r = handleEvent(e.state, { eventId: "c" + cmd, kind: "text", text: cmd });
+      expect(r.replies.map((x) => x.text).join(" ")).not.toMatch(/unknown/i);
+    }
+    expect(e.replies.map((r) => r.text).join(" ")).not.toMatch(/unknown/i);
   });
 });

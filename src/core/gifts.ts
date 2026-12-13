@@ -9,9 +9,10 @@ export const PREP_LABEL: Record<PrepJob, string> = {
 
 /** Higher wins when a follow-up disagrees with what is already recorded. */
 const SOURCE_RANK: Record<Source, number> = {
-  user: 5,
-  manufacturer: 4,
-  photo_text: 3,
+  user: 6,
+  manufacturer: 5,
+  photo_text: 4,
+  listing: 3,
   estimate: 2,
   unknown: 1,
 };
@@ -124,24 +125,30 @@ export function buildRequirements(x: Extraction): Built {
 /** Questions the core can always ask without the model. */
 export function deriveQuestion(g: Pick<Gift, "identified" | "name" | "requirements">): string | null {
   if (!g.identified) {
-    return "I couldn't tell what this gift is. Can you send a clearer photo of the front of the box or its label?";
+    return "I couldn't tell what this is. Can you send a clearer photo of the front or the label?";
   }
+  const lbl = (r: Requirement) => (r.kind === "battery" ? (r.name === "UNKNOWN" ? "the batteries" : `the ${r.name} batteries`) : `the ${r.name}`);
   for (const r of g.requirements) {
     if (r.kind !== "battery" && r.kind !== "supply") continue;
-    if (r.included === "unknown") {
-      return `Does the box say whether the ${r.name} ${r.kind === "battery" ? "batteries are" : "items are"} included with ${g.name}? A photo of the "included" or "requires" text helps.`;
-    }
-    if (r.included === "no" && r.count === null) {
-      return `How many ${r.name} ${r.kind === "battery" ? "batteries" : "items"} does ${g.name} need? A photo of the battery compartment or label helps.`;
-    }
+    if (r.included === "unknown") return `Does the box say if ${lbl(r)} are included?`;
+    if (r.included === "no" && r.count === null) return `How many ${r.kind === "battery" && r.name !== "UNKNOWN" ? r.name : r.name === "UNKNOWN" ? "batteries" : r.name} does it need? The compartment or label shows it.`;
   }
   // A qualified guess is still a question: nothing printed backs it up yet.
   for (const r of g.requirements) {
     if ((r.kind === "battery" || r.kind === "supply") && r.included === "no" && r.count !== null && r.resolution === "estimated") {
-      return `I'm guessing ${g.name} needs ${r.count} ${r.name}, but nothing I can read confirms it. A photo of the label or battery compartment would settle it.`;
+      return `I'm guessing ${r.count} ${r.name}, but nothing printed confirms it. A photo of the label would settle it.`;
     }
   }
+  // Nothing about power was found at all: say what to send, in one line, and assume nothing.
+  if (!g.requirements.some((r) => r.kind === "battery" || r.kind === "supply")) {
+    return "Send the back or side of the box and I'll read it. I haven't assumed anything.";
+  }
   return null;
+}
+
+/** A gift whose power needs are not yet backed by anything confirmed: worth an automatic online lookup. */
+export function needsLookup(g: Pick<Gift, "identified" | "requirements" | "lookup">): boolean {
+  return g.identified && g.lookup === undefined && !g.requirements.some((r) => r.kind === "battery" && r.resolution === "confirmed");
 }
 
 export function newGift(number: number, eventId: string, x: Extraction): Gift {
@@ -167,7 +174,7 @@ export function newGift(number: number, eventId: string, x: Extraction): Gift {
  * counted. Weaker or unknown follow-up data never erases stronger recorded data. `done`
  * flags on prep jobs are preserved across replacement.
  */
-export function mergeIntoGift(gift: Gift, x: Extraction): Gift {
+export function mergeIntoGift(gift: Gift, x: Extraction, canonicalName: string | null = null): Gift {
   const built = buildRequirements(x);
   let reqs = gift.requirements.map((r) => ({ ...r }));
 
@@ -208,7 +215,7 @@ export function mergeIntoGift(gift: Gift, x: Extraction): Gift {
     ...gift,
     requirements: reqs,
     identified: gift.identified || x.identified,
-    name: !gift.identified && x.identified && x.product_name ? x.product_name : gift.name,
+    name: canonicalName ?? (!gift.identified && x.identified && x.product_name ? x.product_name : gift.name),
     identifier: gift.identifier ?? x.model_or_identifier_if_visible,
     estimatedPrepMinutes: x.estimated_prep_minutes ?? gift.estimatedPrepMinutes,
     question: null,

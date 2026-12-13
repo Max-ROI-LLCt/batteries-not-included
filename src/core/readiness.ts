@@ -1,5 +1,5 @@
 import { PREP_LABEL } from "./gifts";
-import { normalizeBatteryType, normalizeItemName } from "./text";
+import { batteryLabel, normalizeBatteryType, normalizeItemName } from "./text";
 import type {
   HouseholdState,
   PrepJob,
@@ -43,7 +43,7 @@ export function computeReadiness(state: HouseholdState): Readiness {
     for (const r of g.requirements) {
       const base = { giftNumber: g.number, giftName: g.name, key: r.key };
       if (r.kind === "battery" || r.kind === "supply") {
-        const label = r.kind === "battery" ? `${r.name} batteries` : r.name;
+        const label = r.kind === "battery" ? batteryLabel(r.name) : r.name;
         const lineKey = `${r.kind}:${r.name}`;
         let line = lines.get(lineKey);
         if (!line) {

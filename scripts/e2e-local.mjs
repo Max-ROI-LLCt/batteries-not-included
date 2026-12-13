@@ -30,7 +30,7 @@ const EXTRACTION = {
 };
 
 // ---- mocks ----
-const mock = { linq: [], azure: 0, media: 0, deletes: [], typing: 0, failNextSend: 0, azureStatus: 200 };
+const mock = { visionMode: "full", pageHasQuote: true, search: 0, pages: 0, linq: [], azure: 0, media: 0, deletes: [], typing: 0, failNextSend: 0, azureStatus: 200 };
 const server = createServer((req, res) => {
   const chunks = [];
   req.on("data", (c) => chunks.push(c));
@@ -38,11 +38,24 @@ const server = createServer((req, res) => {
     const body = Buffer.concat(chunks).toString();
     const url = req.url ?? "";
     if (req.method === "GET" && url.startsWith("/media/")) { mock.media++; res.writeHead(200, { "content-type": "image/jpeg" }); return res.end(JPEG); }
+    if (req.method === "GET" && url.startsWith("/page/")) {
+      mock.pages++;
+      res.writeHead(200, { "content-type": "text/html" });
+      return res.end(mock.pageHasQuote ? "<html><h1>Zeta Widget Brain Rot Brian</h1><p>Batteries 3 &times; AA required, included</p></html>" : "<html><p>nothing relevant</p></html>");
+    }
+    if (req.method === "POST" && url.endsWith("/responses") && body.includes("web_search_preview")) {
+      mock.search++;
+      const claim = { product_match: "exact", product_name: "Zeta Widget Brain Rot Brian", source_url: `http://127.0.0.1:${MOCK_PORT}/page/zeta`, source_type: "retailer",
+        identified: true, model_or_identifier_if_visible: null, batteries: [{ type: "AA", count: 3, included: "yes", evidence: "Batteries 3 × AA required, included" }],
+        tools: [], other_items: [], charge_needed: "unknown", account_or_app_setup: "unknown", assembly: "unknown", estimated_prep_minutes: null, question_for_user: null, prep_evidence: { charge: "", setup: "", assemble: "" } };
+      res.writeHead(200, { "content-type": "application/json" });
+      return res.end(JSON.stringify({ output: [{ type: "message", content: [{ type: "output_text", text: JSON.stringify(claim) }] }], usage: { input_tokens: 9000, output_tokens: 150 } }));
+    }
     if (req.method === "POST" && url.endsWith("/responses")) {
       mock.azure++;
       if (mock.azureStatus !== 200) { res.writeHead(mock.azureStatus, { "content-type": "application/json" }); return res.end(JSON.stringify({ error: { code: "x", message: "x" } })); }
       res.writeHead(200, { "content-type": "application/json" });
-      return res.end(JSON.stringify({ output: [{ type: "message", content: [{ type: "output_text", text: JSON.stringify(EXTRACTION) }] }], usage: { input_tokens: 1700, output_tokens: 120 } }));
+      return res.end(JSON.stringify({ output: [{ type: "message", content: [{ type: "output_text", text: JSON.stringify(mock.visionMode === "noinfo" ? { ...EXTRACTION, product_name: "Zeta Widget Brian", batteries: [] , charge_needed: "unknown" } : EXTRACTION) }] }], usage: { input_tokens: 1700, output_tokens: 120 } }));
     }
     if (req.method === "POST" && /\/chats\/[^/]+\/messages$/.test(url)) {
       let j = {}; try { j = JSON.parse(body); } catch { /* ignore */ }
@@ -140,6 +153,26 @@ try {
   check("photo: reply names the gift and the evidence-backed battery need", /Robo-Pup/i.test(photoText) && /AA/.test(photoText), photoText.replace(/\n/g, " | ").slice(0, 160));
   check("photo: inbound attachment deleted after processing", await waitFor(() => mock.deletes.includes(photo.data.parts[0].id)));
   console.log(`      (local mock round trip receipt->replies: ${photoMs} ms; NOT a live latency)`);
+
+  // 4b. photo whose box says nothing about power -> automatic lookup with page verification
+  mock.visionMode = "noinfo";
+  const lbase = { sent: sent().length, search: mock.search, pages: mock.pages, azure: mock.azure };
+  const lp = event(media());
+  await post(lp);
+  check("no-info photo: immediate 'checking online' reply, then a sourced result", await waitFor(() => sent().length >= lbase.sent + 2 && sent().slice(lbase.sent).some((m) => /AA/.test(m.text))));
+  const ltexts = sent().slice(lbase.sent).map((m) => m.text);
+  check("lookup: first reply is the short 'checking online' note", /checking online/i.test(ltexts[0] ?? ""), (ltexts[0] ?? "").slice(0, 100));
+  check("lookup: ran exactly one search, fetched the cited page itself, one vision call", mock.search === lbase.search + 1 && mock.pages === lbase.pages + 1 && mock.azure === lbase.azure + 1);
+  check("lookup: result is attributed to its source, carries the verified requirement, corrects the name", /listing \(127\.0\.0\.1\)/.test(ltexts.join(" ")) && /3|AA/.test(ltexts.join(" ")) && /Zeta Widget Brain Rot Brian/.test(ltexts.join(" ")), ltexts.join(" | ").replace(/\n/g, " / ").slice(0, 200));
+  check("lookup: no internal 'UNKNOWN' wording reaches the user", !/unknown/i.test(ltexts.join(" ")));
+  const lkeys = sent().slice(lbase.sent).map((m) => m.key);
+  check("lookup: reply keys are distinct and the second stage has its own key", new Set(lkeys).size === lkeys.length && lkeys.some((k) => k.includes(":lookup")));
+  // same box but the page does NOT contain the model's quote -> only a qualified estimate, never confirmed
+  mock.pageHasQuote = false;
+  const l2 = { sent: sent().length };
+  await post(event(media()));
+  check("unverifiable claim: reply says it could not be confirmed on the page", await waitFor(() => sent().length >= l2.sent + 2) && /couldn't confirm it on the page/i.test(sent().slice(l2.sent).map((m) => m.text).join(" ")));
+  mock.visionMode = "full"; mock.pageHasQuote = true;
 
   // 5. LIST reflects state
   const before = sent().length;

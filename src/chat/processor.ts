@@ -4,9 +4,10 @@
 //   * the readiness core applies each event's mutation exactly once, and replays only UNSENT replies
 //     with the SAME idempotency keys, so a retry can never double-apply a gift or double-send a reply;
 //   * failures are bounded (MAX_ATTEMPTS, backoff); an opt-out (Linq 2024) is honoured and never retried.
-import { emptyState, handleEvent, markSent, type HouseholdState, type InboundEvent, type Outbound } from "../core";
+import { emptyState, handleEvent, markSent, type HouseholdState, type InboundEvent, type LookupFinding, type Outbound } from "../core";
 import type { VisionResult } from "../azure/vision";
 import type { MediaResult } from "../linq/media";
+import type { LookupOutcome } from "../lookup/lookup";
 import type { InboundMessage } from "../linq/events";
 import type { Sender } from "../linq/sender";
 import type { ChatStorage, EnqueueResult, Job } from "./types";
@@ -27,6 +28,11 @@ export interface ProcessorDeps {
   visionBudget(): Promise<boolean>;
   vision(bytes: Uint8Array, mime: string): Promise<VisionResult>;
   recordMetric(kind: string, ms: number, ok: boolean): Promise<void>;
+  /** Automatic online lookup (web search + page verification). Absent = disabled: the user is asked instead. */
+  lookup?: {
+    budget(): Promise<boolean>;
+    run(name: string, identifier: string | null): Promise<LookupOutcome>;
+  };
   privacyUrl: string | null;
   /** Sanitised, identifier-free structured logging only. */
   log(event: string, fields?: Record<string, string | number | boolean>): void;
@@ -110,17 +116,48 @@ export class ChatProcessor {
             extraction: job.vision?.state === "done" ? job.vision.extraction : null,
             unavailable: job.vision?.state === "failed" && job.vision.reason === "unavailable",
           };
-    const result = s.transaction(() => {
-      const r = handleEvent(s.getState() ?? emptyState(), event, { privacyUrl: this.d.privacyUrl });
-      s.putState(r.state);
-      return r;
-    });
+    const opts = { privacyUrl: this.d.privacyUrl, lookup: this.d.lookup !== undefined };
+    const apply = (ev: InboundEvent) =>
+      s.transaction(() => {
+        const r = handleEvent(s.getState() ?? emptyState(), ev, opts);
+        s.putState(r.state);
+        return r;
+      });
+    const result = apply(event);
 
     // 4. Send each unsent reply with its stable idempotency key.
-    for (const reply of result.replies) {
+    let status = await this.sendAll(job, job.eventId, result.replies);
+    if (status === "retry") return "retry";
+
+    // 4b. Photo of a gift whose box did not settle its power needs: automatic online lookup (checkpointed; the result
+    //     is a separate, duplicate-safe event with its own idempotency keys). Skipped if the user opted out or sends were dropped.
+    if (status === "ok" && job.kind === "photo" && this.d.lookup) {
+      const giftId =
+        job.lookup?.giftId ?? s.getState()?.gifts.find((g) => g.lookup === "pending" && g.createdByEvent === job.eventId)?.id;
+      if (giftId) {
+        if (!job.lookup) await this.runLookup(job, giftId);
+        const lres = apply({ eventId: `${job.eventId}:lookup`, kind: "lookup", giftId, finding: job.lookup?.finding ?? null });
+        status = await this.sendAll(job, `${job.eventId}:lookup`, lres.replies);
+        if (status === "retry") return "retry";
+        if (status === "ok") await this.d.recordMetric("photo_done", this.d.now() - job.receivedAt, true);
+      }
+    }
+
+    // 5. Finished: delete the inbound attachment (best effort) and every temporary reference.
+    if (job.media?.id) await sender.deleteAttachment(job.media.id);
+    s.deleteJob(job.eventId);
+    return "done";
+  }
+
+  /** Send unsent replies in order. "dropped" = opt-out/permanent failure/gave up: the rest are discarded, not retried. */
+  private async sendAll(job: Job, eventId: string, replies: Outbound[]): Promise<"ok" | "retry" | "dropped"> {
+    const { storage: s, sender } = this.d;
+    const meta = s.getMeta();
+    if (!meta) return "dropped";
+    for (const reply of replies) {
       const out = await sender.send(meta.linqChatId, reply.text, reply.idempotencyKey, reply.overrideOptout === true);
       if (out.ok) {
-        this.markSent(job.eventId, reply.idempotencyKey);
+        this.markSent(eventId, reply.idempotencyKey);
         if (job.firstReplyAt === undefined) {
           job.firstReplyAt = this.d.now();
           s.putJob(job);
@@ -130,30 +167,46 @@ export class ChatProcessor {
       }
       if (out.kind === "optout") {
         this.d.log("send_optout", { status: out.status ?? 0 });
-        this.dropRemaining(job.eventId, result.replies);
-        break;
+        this.dropRemaining(eventId, replies);
+        return "dropped";
       }
       if (out.kind === "permanent") {
         this.d.log("send_permanent_failure", { status: out.status ?? 0, code: out.code ?? 0 });
-        this.dropRemaining(job.eventId, result.replies);
-        break;
+        this.dropRemaining(eventId, replies);
+        return "dropped";
       }
-      // retryable
       if (job.attempts + 1 >= MAX_ATTEMPTS) {
         this.d.log("send_gave_up", { attempts: job.attempts + 1 });
-        this.dropRemaining(job.eventId, result.replies);
+        this.dropRemaining(eventId, replies);
         await this.d.recordMetric(job.kind, this.d.now() - job.receivedAt, false);
-        break;
+        return "dropped";
       }
       this.d.log("send_retry", { attempt: job.attempts + 1, status: out.status ?? 0 });
       this.backoff(job);
       return "retry";
     }
+    return "ok";
+  }
 
-    // 5. Finished: delete the inbound attachment (best effort) and every temporary reference.
-    if (job.media?.id) await sender.deleteAttachment(job.media.id);
-    s.deleteJob(job.eventId);
-    return "done";
+  private async runLookup(job: Job, giftId: string): Promise<void> {
+    const { storage: s } = this.d;
+    const lookup = this.d.lookup!;
+    const g = s.getState()?.gifts.find((x) => x.id === giftId);
+    let finding: LookupFinding | null = null;
+    if (g) {
+      if (await lookup.budget()) {
+        const t0 = this.d.now();
+        let r = await lookup.run(g.name, g.identifier);
+        if (!r.ok && r.retryable && this.d.now() - t0 < 6_000) r = await lookup.run(g.name, g.identifier);
+        await this.d.recordMetric("lookup", r.ms, r.ok);
+        this.d.log("lookup", { ok: r.ok, why: r.why, ms: r.ms });
+        finding = r.ok ? r.finding : null;
+      } else {
+        this.d.log("lookup_budget_exhausted");
+      }
+    }
+    job.lookup = { giftId, finding };
+    s.putJob(job);
   }
 
   private async readPhoto(job: Job): Promise<"ok" | "retry"> {

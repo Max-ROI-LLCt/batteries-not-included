@@ -14,7 +14,9 @@ export type ParseResult = { ok: true; value: Extraction } | { ok: false; error: 
 const MAX_ITEMS = 12;
 const MAX_COUNT = 1000;
 const MAX_MINUTES = 600;
-const SOURCES: readonly Source[] = ["photo_text", "manufacturer", "user", "estimate", "unknown"];
+/** Evidence that actually talks about power. */
+const BATTERY_WORDS = /batter|\bcells?\b|\bAA{1,2}\b|\bAAA\b|\b[CD]\s*cell|\b9\s*v\b|button cell|coin cell|\bCR\d{3,4}\b|\bLR\d{2,3}\b|power source|powered by/i;
+const SOURCES: readonly Source[] = ["photo_text", "manufacturer", "listing", "user", "estimate", "unknown"];
 
 const isObj = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
@@ -66,17 +68,25 @@ export function parseExtraction(raw: unknown): ParseResult {
         : sanitizeText(raw["model_or_identifier_if_visible"], 40) || null;
     if (identified && !productName) throw new Error("identified gift needs product_name");
 
-    const batteries: BatterySpec[] = list(raw["batteries"], "batteries").map((b, i) => {
+    const batteries: BatterySpec[] = list(raw["batteries"], "batteries").flatMap((b, i): BatterySpec[] => {
       if (!isObj(b)) throw new Error(`batteries[${i}] must be an object`);
-      const type = nameOf(b["type"], `batteries[${i}].type`, normalizeBatteryType);
+      const rawType = sanitizeText(b["type"], 60);
+      if (!rawType) throw new Error(`batteries[${i}].type needs a name`);
+      const type = normalizeBatteryType(rawType);
       const src = source(b["source"]);
-      return {
-        type,
+      const evidence = sanitizeText(b["evidence"], 160);
+      // Never let a battery requirement exist without battery-related printed evidence when even the size is unknown:
+      // an "unknown battery" inferred from unrelated box text (a feature list, say) is an invention, not a finding.
+      // A non-size entry ("rechargeable battery", "built-in") is not a replaceable-battery requirement at all.
+      if (type === "") return [];
+      if (type === "UNKNOWN" && !BATTERY_WORDS.test(evidence)) return [];
+      return [{
+        type: rawType,
         count: count(b["count"], `batteries[${i}].count`),
         included: tri(b["included"], `batteries[${i}].included`),
-        evidence: sanitizeText(b["evidence"], 160),
+        evidence,
         ...(src ? { source: src } : {}),
-      };
+      }];
     });
 
     const tools: ToolSpec[] = list(raw["tools"], "tools").map((t, i) => {

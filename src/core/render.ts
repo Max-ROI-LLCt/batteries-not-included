@@ -1,5 +1,6 @@
 // Plain-text reply rendering. SMS/iMessage text: no markdown, short messages, at most four.
 import { PREP_LABEL } from "./gifts";
+import { batteryLabel } from "./text";
 import { computeReadiness, computeTonight } from "./readiness";
 import type { Gift, HouseholdState, PrepJob, Requirement } from "./types";
 
@@ -44,51 +45,58 @@ export function helpText(): string[] {
 const unresolvedWord = (r: Requirement) =>
   r.included === "unknown" ? "not sure if included" : "quantity unknown";
 
-function requirementLines(g: Gift): string[] {
-  const out: string[] = [];
+/** Findings (what the box/sources actually say) vs. things we could not see. Unseen prep is NOT a task. */
+function requirementParts(g: Gift): { found: string[]; unseen: string[] } {
+  const found: string[] = [];
   const prepYes: string[] = [];
-  const prepUnknown: string[] = [];
+  const prepUnseen: string[] = [];
   for (const r of g.requirements) {
     const q = r.resolution === "confirmed" ? "" : " (estimate, unconfirmed)";
+    const via = r.source === "manufacturer" ? " (maker's site)" : r.source === "listing" ? " (retailer listing)" : "";
     if (r.kind === "battery" || r.kind === "supply") {
-      const name = r.kind === "battery" ? `${r.name} batteries` : r.name;
-      if (r.included === "yes") out.push(`${name}: ${r.resolution === "confirmed" ? "included" : "probably included, unconfirmed"}`);
-      else if (r.included === "unknown") out.push(`${name}: ${unresolvedWord(r)}`);
-      else if (r.count === null) out.push(`${name}: needed, ${unresolvedWord(r)}`);
-      else out.push(`Needs ${r.count} ${name}, not included${q}`);
+      const name = r.kind === "battery" ? batteryLabel(r.name) : r.name;
+      if (r.included === "yes") found.push(`${name}: ${r.resolution === "confirmed" ? "included" : "probably included, unconfirmed"}${via}`);
+      else if (r.included === "unknown") found.push(`${name}: not clear if included`);
+      else if (r.count === null) found.push(`${name}: needed, how many isn't clear`);
+      else found.push(`Needs ${r.count} ${name}, not included${q}${via}`);
     } else if (r.kind === "tool") {
-      out.push(`Tool: ${r.name.charAt(0).toUpperCase()}${r.name.slice(1)}${r.resolution === "confirmed" ? "" : " (probably)"}`);
+      found.push(`Tool: ${r.name.charAt(0).toUpperCase()}${r.name.slice(1)}${r.resolution === "confirmed" ? "" : " (probably)"}${via}`);
     } else if (r.included === "unknown") {
-      prepUnknown.push(PREP_LABEL[r.name as PrepJob]);
+      prepUnseen.push(PREP_LABEL[r.name as PrepJob]);
     } else {
       prepYes.push(PREP_LABEL[r.name as PrepJob]);
     }
   }
-  if (prepYes.length) out.push(`To do: ${prepYes.join(", ")}`);
-  if (prepUnknown.length) out.push(`Not sure if it needs: ${prepUnknown.join(", ")}`);
-  if (g.estimatedPrepMinutes !== null) out.push(`Prep time: about ${g.estimatedPrepMinutes} min (estimate)`);
-  return out;
+  if (prepYes.length) found.push(`To do: ${prepYes.join(", ")}`);
+  if (g.estimatedPrepMinutes !== null) found.push(`Prep time: about ${g.estimatedPrepMinutes} min (estimate)`);
+  const unseen: string[] = [];
+  if (prepUnseen.length) unseen.push(`nothing shown about ${prepUnseen.map((p) => p.replace(/^set up app\/account$/, "app setup").replace(/ it$/, "")).join(" or ")}`);
+  return { found, unseen };
 }
+const requirementLines = (g: Gift): string[] => requirementParts(g).found;
+
+const gotIt = (g: Gift) => `Gift ${g.number}: ${g.name}${g.identifier ? ` (${g.identifier})` : ""}.`;
+const NEXT = "Text LIST for everything, SHOP for what to buy, TONIGHT for tasks.";
 
 export function giftAdded(g: Gift, duplicateOf: number | null): string[] {
-  const head =
-    `Gift ${g.number}: ${g.name}${g.identifier ? ` (${g.identifier})` : ""}.` +
-    (duplicateOf !== null
-      ? ` Same product as gift ${duplicateOf}; I've counted it as a separate gift. Text REMOVE ${g.number} if it's the same box.`
-      : "");
-  const reqs = requirementLines(g);
-  const body = reqs.length
-    ? reqs.join("\n")
-    : "I didn't spot any batteries, tools or setup in this photo. That doesn't prove there are none.";
-  const tail = g.question ? g.question : "Text LIST for everything, SHOP for what to buy, TONIGHT for tasks.";
-  // Head / requirements / next step as separate short messages (2-4 total, never one wall of text).
-  return [head, ...chunk(body.split("\n"), 2), tail];
+  const dup =
+    duplicateOf !== null
+      ? ` Same product as gift ${duplicateOf}; I've counted it separately. Text REMOVE ${g.number} if it's the same box.`
+      : "";
+  const { found, unseen } = requirementParts(g);
+  if (found.length === 0) {
+    // Incomplete: exactly two short messages. Say what we could not see, then the one next step.
+    const seen = unseen.length ? ` I couldn't see anything about batteries${unseen.length ? `, and ${unseen[0]}` : ""}.` : " I couldn't see anything about batteries or setup.";
+    return [`${gotIt(g)}${dup}${seen}`, g.question ?? "Send the back or side of the box and I'll read it. I haven't assumed anything."];
+  }
+  const tail = g.question ?? NEXT;
+  return [`${gotIt(g)}${dup}`, ...chunk([...found, ...(unseen.length ? [`(${unseen[0]})`] : [])], 2), tail];
 }
 
 export function giftCorrected(g: Gift): string[] {
   const reqs = requirementLines(g);
-  const head = `Updated gift ${g.number}: ${g.name}${g.identifier ? ` (${g.identifier})` : ""}.`;
-  const tail = g.question ?? "Text LIST for everything, SHOP for what to buy, TONIGHT for tasks.";
+  const head = `Updated ${gotIt(g).replace(/^Gift/, "gift")}`;
+  const tail = g.question ?? NEXT;
   return [head, ...(reqs.length ? chunk(reqs, 2) : []), tail];
 }
 
@@ -112,7 +120,7 @@ export function shopText(state: HouseholdState): string[] {
   const r = computeReadiness(state);
   const lines: string[] = [];
   for (const l of r.shopping) {
-    const name = l.kind === "battery" ? `${l.name} batteries` : l.name;
+    const name = l.kind === "battery" ? batteryLabel(l.name) : l.name;
     const unresolved = l.unresolvedGifts.length
       ? ` (at least; gift${l.unresolvedGifts.length === 1 ? "" : "s"} ${l.unresolvedGifts.join(", ")} still unknown)`
       : "";
@@ -142,4 +150,23 @@ export function tonightText(state: HouseholdState): string[] {
     `Estimated time: about ${t.estimatedMinutes} min${t.giftsWithoutEstimate ? ` plus ${t.giftsWithoutEstimate} gift(s) with no estimate` : ""}. Text DONE <item> as you go.`,
   );
   return chunk(lines);
+}
+
+/** First reply for a new gift when an online lookup will follow: short, honest, no question yet. */
+export function giftLookingUp(g: Gift, duplicateOf: number | null): string[] {
+  const dup = duplicateOf !== null ? ` Same product as gift ${duplicateOf}; counted separately (REMOVE ${g.number} if it's the same box).` : "";
+  return [`${gotIt(g)}${dup} Nothing about batteries on this part of the box, so I'm checking online.`];
+}
+
+/** Reply once the lookup has been applied. `found` = lookup produced usable requirement lines. */
+export function lookupResult(g: Gift, host: string, source: "manufacturer" | "listing" | "estimate", renamedFrom: string | null): string[] {
+  const { found } = requirementParts(g);
+  const via = source === "manufacturer" ? `the maker's site (${host})` : source === "listing" ? `a retailer listing (${host})` : `online sources (${host})`;
+  const head = source === "estimate" ? `Online sources suggest this, but I couldn't confirm it on the page:` : `From ${via}:`;
+  const rename = renamedFrom && renamedFrom !== g.name ? `\nName corrected to ${g.name}.` : "";
+  return [`${head}\n${found.join("\n")}${rename}`, g.question ?? NEXT];
+}
+
+export function lookupNothing(g: Gift): string[] {
+  return [`I couldn't find reliable battery details online for gift ${g.number}. ${g.question ?? "Send the back or side of the box and I'll read it. I haven't assumed anything."}`];
 }

@@ -4,3 +4,4 @@ export { parseExtraction, type ParseResult } from "./extraction";
 export { emptyState, handleEvent, markSent, MAX_EVENTS, type EngineOptions } from "./engine";
 export { computeReadiness, computeTonight, inventoryKey } from "./readiness";
 export { sanitizeText, normalizeBatteryType, normalizeItemName } from "./text";
+export { needsLookup } from "./gifts";

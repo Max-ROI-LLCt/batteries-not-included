@@ -64,3 +64,8 @@ export function normalizeItemName(input: string): string {
     .map((w, i) => (i === last && w.length > 3 && w.endsWith("s") && !w.endsWith("ss") ? w.slice(0, -1) : w))
     .join(" ");
 }
+
+/** Customer-facing battery label. "UNKNOWN" is an internal marker and must never reach a customer. */
+export function batteryLabel(name: string): string {
+  return name === "UNKNOWN" || name === "" ? "Batteries (size not shown)" : `${name} batteries`;
+}

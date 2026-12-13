@@ -4,7 +4,7 @@
 export type Tri = "yes" | "no" | "unknown";
 
 /** Where a requirement came from. `user` and `manufacturer` outrank `photo_text`. */
-export type Source = "photo_text" | "manufacturer" | "user" | "estimate" | "unknown";
+export type Source = "photo_text" | "manufacturer" | "listing" | "user" | "estimate" | "unknown";
 
 /** confirmed = exact claim backed by non-estimate evidence; estimated = a qualified guess; unknown = not known. */
 export type Resolution = "confirmed" | "estimated" | "unknown";
@@ -82,6 +82,8 @@ export interface Gift {
   estimatedPrepMinutes: number | null;
   question: string | null;
   createdByEvent: string;
+  /** Online lookup state: "pending" = a lookup was promised and has not been applied yet. Absent = never looked up. */
+  lookup?: "pending" | "done";
 }
 
 export interface Outbound {
@@ -117,8 +119,25 @@ export interface HouseholdState {
 
 // ---- Events in / replies out ----
 
+/** Result of an automatic online lookup for one gift. The worker verified the page; the core only applies it. */
+export interface LookupFinding {
+  /** Untrusted until validated: same shape as Extraction (the lookup's own `question_for_user` is ignored). */
+  extraction: unknown;
+  /**
+   * manufacturer / listing: the quoted excerpt was found on the fetched page.
+   * estimate: a web claim we could NOT verify on the page: treated as a qualified guess.
+   */
+  source: "manufacturer" | "listing" | "estimate";
+  /** Display host of the cited page (no path, no query). */
+  host: string;
+  /** Page-verified product name, only for an exact product match. */
+  canonicalName: string | null;
+}
+
 export type InboundEvent =
   | { eventId: string; kind: "text"; text: string }
+  /** Applies (or records the absence of) an online lookup for a gift. `finding: null` = nothing reliable found. */
+  | { eventId: string; kind: "lookup"; giftId: string; finding: LookupFinding | null }
   /** `extraction` is untrusted and is validated by the core before use. */
   | {
       eventId: string;

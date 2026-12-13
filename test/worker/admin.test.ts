@@ -5,7 +5,7 @@ const TOKEN = "t".repeat(48);
 const SECRETS = { LINQ_API_KEY: "linq-secret-XYZ", AZURE_OPENAI_API_KEY: "azure-secret-ABC", LINQ_WEBHOOK_SECRET: "whsec_SECRETVALUE", ID_SALT: "salt-secret-123", OWNER_PHONE: "+19998887777" };
 const env = (extra: Partial<AdminEnv> = {}): AdminEnv => ({
   ADMIN_TOKEN: TOKEN, ...SECRETS, AZURE_OPENAI_BASE_URL: "https://res.openai.azure.com/openai/v1",
-  AGGREGATE: { getByName: () => ({ metrics: async () => ({ visionToday: 1, day: "2026-12-13", stats: [] }) }) },
+  AGGREGATE: { getByName: () => ({ metrics: async () => ({ visionToday: 1, lookupToday: 0, day: "2026-12-13", stats: [] }) }) },
   ...extra,
 });
 const call = (path: string, init: RequestInit = {}, e: AdminEnv = env(), f?: typeof fetch) =>

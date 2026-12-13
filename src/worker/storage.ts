@@ -4,7 +4,7 @@ export const SCHEMA_VERSION = 1;
 const LATENCY_KEEP = 1000;
 
 export interface KindStats { kind: string; count: number; ok: number; p50: number | null; p95: number | null; max: number | null }
-export interface MetricsSummary { visionToday: number; day: string; stats: KindStats[] }
+export interface MetricsSummary { visionToday: number; lookupToday: number; day: string; stats: KindStats[] }
 
 /**
  * Small aggregate storage object (SQLite-backed Durable Object).
@@ -20,6 +20,7 @@ export class AggregateStore extends DurableObject<Env> {
       sql.exec("CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)");
       sql.exec("INSERT OR IGNORE INTO meta (key, value) VALUES ('schema_version', ?)", String(SCHEMA_VERSION));
       sql.exec("CREATE TABLE IF NOT EXISTS budget (day TEXT PRIMARY KEY, vision INTEGER NOT NULL)");
+      sql.exec("CREATE TABLE IF NOT EXISTS budget_kind (day TEXT NOT NULL, kind TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (day, kind))");
       sql.exec("CREATE TABLE IF NOT EXISTS latency (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, kind TEXT NOT NULL, ms INTEGER NOT NULL, ok INTEGER NOT NULL)");
     });
   }
@@ -44,6 +45,20 @@ export class AggregateStore extends DurableObject<Env> {
     });
   }
 
+  /** Atomically take one unit of today's (UTC) budget for `kind` (e.g. "lookup", "brain", "brain-ip:<hash>"). false = cap reached. */
+  async consumeBudget(kind: string, cap: number): Promise<boolean> {
+    const sql = this.ctx.storage.sql;
+    const day = new Date().toISOString().slice(0, 10);
+    const k = kind.slice(0, 80);
+    return this.ctx.storage.transactionSync(() => {
+      const used = [...sql.exec<{ n: number }>("SELECT n FROM budget_kind WHERE day = ? AND kind = ?", day, k)][0]?.n ?? 0;
+      if (used >= cap) return false;
+      sql.exec("INSERT INTO budget_kind (day, kind, n) VALUES (?, ?, 1) ON CONFLICT(day, kind) DO UPDATE SET n = n + 1", day, k);
+      sql.exec("DELETE FROM budget_kind WHERE day < date(?, '-3 days')", day);
+      return true;
+    });
+  }
+
   async recordLatency(kind: string, ms: number, ok: boolean): Promise<void> {
     const sql = this.ctx.storage.sql;
     const k = kind.slice(0, 20);
@@ -62,6 +77,7 @@ export class AggregateStore extends DurableObject<Env> {
       const q = (p: number) => (ms.length ? ms[Math.min(ms.length - 1, Math.floor(p * ms.length))]! : null);
       return { kind, count: rows.length, ok: rows.filter((r) => r.ok === 1).length, p50: q(0.5), p95: q(0.95), max: ms.length ? ms[ms.length - 1]! : null };
     });
-    return { visionToday: used, day, stats };
+    const lookups = [...sql.exec<{ n: number }>("SELECT n FROM budget_kind WHERE day = ? AND kind = 'lookup'", day)][0]?.n ?? 0;
+    return { visionToday: used, lookupToday: lookups, day, stats };
   }
 }

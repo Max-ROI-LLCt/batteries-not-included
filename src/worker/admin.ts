@@ -5,6 +5,9 @@
 import { parseExtraction } from "../core";
 import { readBox, IMAGE_MIME } from "../azure/vision";
 import { createLinqClient } from "../linq/sender";
+import { lookupGift } from "../lookup/lookup";
+import { normalizeHandle } from "../linq/events";
+import { chatId } from "../linq/webhook";
 import type { MetricsSummary } from "./storage";
 
 export interface AdminEnv {
@@ -18,6 +21,7 @@ export interface AdminEnv {
   OWNER_PHONE?: string;
   LINQ_PHONE_NUMBER?: string;
   PUBLIC_LAUNCH?: string;
+  CHAT?: { getByName(name: string): { inspect(): Promise<unknown> } };
   AGGREGATE: { getByName(name: string): { metrics(): Promise<MetricsSummary> } };
 }
 
@@ -65,6 +69,13 @@ export async function handleAdmin(request: Request, env: AdminEnv, fetchImpl: ty
     return json(await env.AGGREGATE.getByName("aggregate").metrics());
   }
 
+  if (path === "/admin/chat/owner" && request.method === "GET") {
+    // The owner's own test chat only: identity is derived server-side from OWNER_PHONE; no number is accepted or returned.
+    if (!env.OWNER_PHONE || !env.ID_SALT || !env.CHAT) return json({ error: "unconfigured" }, 409);
+    const id = await chatId(env.ID_SALT, normalizeHandle(env.OWNER_PHONE));
+    return json(await env.CHAT.getByName(id).inspect());
+  }
+
   if (path === "/admin/azure/models" && request.method === "GET") {
     if (!env.AZURE_OPENAI_API_KEY || !env.AZURE_OPENAI_BASE_URL) return json({ error: "azure_unconfigured" }, 409);
     const base = env.AZURE_OPENAI_BASE_URL.replace(/\/+$/, "");
@@ -96,6 +107,44 @@ export async function handleAdmin(request: Request, env: AdminEnv, fetchImpl: ty
     if (!r.ok) return json({ ok: false, kind: r.kind, status: r.status, ms: r.ms, detail: r.detail });
     const checked = parseExtraction(r.extraction);
     return json({ ok: true, ms: r.ms, inputTokens: r.inputTokens, outputTokens: r.outputTokens, coreValid: checked.ok, coreError: checked.ok ? null : checked.error, extraction: r.extraction });
+  }
+
+  if (path === "/admin/lookup" && request.method === "POST") {
+    if (!env.AZURE_OPENAI_API_KEY || !env.AZURE_OPENAI_BASE_URL || !env.AZURE_OPENAI_DEPLOYMENT) return json({ error: "azure_unconfigured" }, 409);
+    const b = (await request.json().catch(() => null)) as { name?: string; identifier?: string | null; deployment?: string } | null;
+    if (!b?.name || b.name.length > 80) return json({ error: "bad_request" }, 400);
+    const r = await lookupGift({ baseUrl: env.AZURE_OPENAI_BASE_URL, apiKey: env.AZURE_OPENAI_API_KEY, deployment: b.deployment ?? env.AZURE_OPENAI_DEPLOYMENT, searchTimeoutMs: 20_000, fetchImpl }, { name: b.name, identifier: b.identifier ?? null });
+    return json(r.ok ? { ok: true, ms: r.ms, why: r.why, finding: r.finding } : r);
+  }
+
+  if (path === "/admin/azure/probe-search" && request.method === "POST") {
+    // Temporary feasibility probe: does this resource support a web-search tool on the Responses API?
+    if (!env.AZURE_OPENAI_API_KEY || !env.AZURE_OPENAI_BASE_URL) return json({ error: "azure_unconfigured" }, 409);
+    const b = (await request.json().catch(() => null)) as { deployment?: string; query?: string; tool?: string } | null;
+    if (!b?.deployment || !b.query || b.query.length > 300) return json({ error: "bad_request" }, 400);
+    const toolType = b.tool === "web_search" ? "web_search" : "web_search_preview";
+    const t0 = Date.now();
+    try {
+      const res = await fetchImpl(`${env.AZURE_OPENAI_BASE_URL.replace(/\/+$/, "")}/responses`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "api-key": env.AZURE_OPENAI_API_KEY },
+        body: JSON.stringify({ model: b.deployment, store: false, max_output_tokens: 900, tools: [{ type: toolType }], input: b.query }),
+        signal: AbortSignal.timeout(40_000),
+      });
+      const raw = (await res.json().catch(() => null)) as Record<string, unknown> | null;
+      const out = Array.isArray(raw?.["output"]) ? (raw!["output"] as Array<Record<string, unknown>>) : [];
+      const cites: string[] = [];
+      let text = "";
+      for (const it of out) {
+        for (const c of (Array.isArray(it["content"]) ? (it["content"] as Array<Record<string, unknown>>) : [])) {
+          if (typeof c["text"] === "string") text += c["text"];
+          for (const a of (Array.isArray(c["annotations"]) ? (c["annotations"] as Array<Record<string, unknown>>) : [])) if (typeof a["url"] === "string") cites.push(a["url"]);
+        }
+      }
+      return json({ status: res.status, ms: Date.now() - t0, tool: toolType, itemTypes: out.map((o) => o["type"]), err: res.ok ? null : JSON.stringify(raw?.["error"] ?? {}).slice(0, 300), text: text.slice(0, 1200), cites: cites.slice(0, 8), usage: raw?.["usage"] ?? null });
+    } catch (e) {
+      return json({ status: 0, ms: Date.now() - t0, err: (e as Error).name });
+    }
   }
 
   if (path === "/admin/linq/line" && request.method === "GET") {

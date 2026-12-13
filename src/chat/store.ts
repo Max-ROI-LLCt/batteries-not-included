@@ -3,6 +3,8 @@ import { readBox } from "../azure/vision";
 import { DEFAULT_ALLOWED_HOSTS, DEFAULT_MAX_BYTES, fetchMedia } from "../linq/media";
 import type { InboundMessage } from "../linq/events";
 import { createSender } from "../linq/sender";
+import { lookupGift } from "../lookup/lookup";
+import { DEFAULT_PAGE_LIMITS } from "../lookup/page";
 import { AGGREGATE_NAME } from "../worker/handler";
 import { ChatProcessor } from "./processor";
 import { SqlChatStorage } from "./storage";
@@ -10,6 +12,8 @@ import type { EnqueueResult } from "./types";
 
 export const DEFAULT_VISION_CAP = 300;
 export const DEFAULT_VISION_TIMEOUT_MS = 9000;
+export const DEFAULT_LOOKUP_CAP = 150;
+export const LOOKUP_SEARCH_TIMEOUT_MS = 9000;
 const PRIVACY_URL = "https://batteries.kinganlogic.com/#privacy";
 
 /** Per-chat Durable Object (SQLite). One per direct chat, named by a salted HMAC of the sender. */
@@ -43,9 +47,41 @@ export class ChatStore extends DurableObject<Env> {
           mime,
         ),
       recordMetric: (kind, ms, ok) => agg.recordLatency(kind, ms, ok),
+      ...(e["LOOKUP_ENABLED"] === "0"
+        ? {}
+        : {
+            lookup: {
+              budget: () => agg.consumeBudget("lookup", Number(e["LOOKUP_DAILY_CAP"] ?? DEFAULT_LOOKUP_CAP) || DEFAULT_LOOKUP_CAP),
+              run: (name: string, identifier: string | null) =>
+                lookupGift(
+                  {
+                    baseUrl: e["AZURE_OPENAI_BASE_URL"]!, apiKey: e["AZURE_OPENAI_API_KEY"]!, deployment: e["AZURE_OPENAI_DEPLOYMENT"]!,
+                    searchTimeoutMs: LOOKUP_SEARCH_TIMEOUT_MS,
+                    page: testMode ? { ...DEFAULT_PAGE_LIMITS, testHosts: hosts } : DEFAULT_PAGE_LIMITS,
+                  },
+                  { name, identifier },
+                ),
+            },
+          }),
       privacyUrl: PRIVACY_URL,
       log: (event, fields) => console.log(JSON.stringify({ event, ...fields })),
     });
+  }
+
+  /** Operator diagnostics: structural summary of this chat's state (admin route only; counts the owner's own test data). */
+  async inspect(): Promise<unknown> {
+    const st = this.storage.getState();
+    return {
+      state: st && {
+        optedOut: st.optedOut, pending: st.pending, nextGiftNumber: st.nextGiftNumber, inventory: st.inventory, eventsRecorded: st.events.length,
+        unsentReplies: st.events.reduce((n, e) => n + e.outbound.filter((o) => !e.sentKeys.includes(o.idempotencyKey)).length, 0),
+        gifts: st.gifts.map((g) => ({
+          number: g.number, name: g.name, identifier: g.identifier, identified: g.identified, question: g.question, estimatedPrepMinutes: g.estimatedPrepMinutes,
+          requirements: g.requirements.map((r) => ({ kind: r.kind, name: r.name, count: r.count, included: r.included, source: r.source, resolution: r.resolution, done: r.done, evidence: r.evidence })),
+        })),
+      },
+      jobsPending: this.storage.headJob() !== null,
+    };
   }
 
   async enqueue(msg: InboundMessage): Promise<EnqueueResult> {

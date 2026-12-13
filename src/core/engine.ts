@@ -6,12 +6,15 @@
 //     sent (markSent), with the SAME idempotency keys, so a retry after a failed send can
 //     resend safely without re-applying the gift mutation.
 import { parseCommand, type Command } from "./commands";
-import { mergeIntoGift, newGift, sameProduct } from "./gifts";
+import { deriveQuestion as deriveGiftQuestion, mergeIntoGift, needsLookup, newGift, sameProduct } from "./gifts";
 import { parseExtraction } from "./extraction";
 import { computeReadiness, inventoryKey } from "./readiness";
 import {
   giftAdded,
   giftCorrected,
+  giftLookingUp,
+  lookupNothing,
+  lookupResult,
   helpText,
   listText,
   shopText,
@@ -22,11 +25,13 @@ import { normalizeItemName, tokenize } from "./text";
 import type { Gift, HandleResult, HouseholdState, InboundEvent, Outbound, PrepJob } from "./types";
 
 export const MAX_EVENTS = 500;
-const MAX_EVENT_ID = 200;
+const MAX_EVENT_ID = 256;
 
 export interface EngineOptions {
   /** Public privacy page URL for the START message. Omitted until one exists. */
   privacyUrl?: string | null;
+  /** True when the worker can run an automatic online lookup after a photo. Off = ask the user instead. */
+  lookup?: boolean;
 }
 
 export function emptyState(): HouseholdState {
@@ -63,7 +68,12 @@ export function handleEvent(state: HouseholdState, event: InboundEvent, opts: En
   }
 
   const s = structuredClone(state);
-  const texts = event.kind === "text" ? onText(s, id, event.text, opts) : onPhoto(s, id, event.extraction, event.unavailable === true);
+  const texts =
+    event.kind === "text"
+      ? onText(s, id, event.text, opts)
+      : event.kind === "lookup"
+        ? onLookup(s, event.giftId, event.finding)
+        : onPhoto(s, id, event.extraction, event.unavailable === true, opts);
 
   const isStop = event.kind === "text" && parseCommand(typeof event.text === "string" ? event.text : "").type === "stop";
   const outbound: Outbound[] = texts.map((text, i) => ({
@@ -140,7 +150,7 @@ function wipe(s: HouseholdState): void {
   }
 }
 
-function onPhoto(s: HouseholdState, eventId: string, raw: unknown, unavailable: boolean): string[] {
+function onPhoto(s: HouseholdState, eventId: string, raw: unknown, unavailable: boolean, opts: EngineOptions): string[] {
   if (s.optedOut) return [];
   if (unavailable) {
     return ["I can't read photos right now, and nothing was added to your list. Please send it again in a few minutes."];
@@ -168,8 +178,36 @@ function onPhoto(s: HouseholdState, eventId: string, raw: unknown, unavailable: 
   // which is caught by eventId); say so and let the user undo it.
   const twin = s.gifts.find((g) => sameProduct(g, x));
   s.gifts.push(gift);
+  if (opts.lookup && needsLookup(gift)) {
+    // A lookup was promised: no question to the user until it has run (it may answer it).
+    gift.lookup = "pending";
+    return giftLookingUp(gift, twin ? twin.number : null);
+  }
   if (gift.question) s.pending = { giftId: gift.id, question: gift.question };
   return giftAdded(gift, twin ? twin.number : null);
+}
+
+/** Apply the outcome of an online lookup. Silent if the gift was removed/deleted meanwhile or the user opted out. */
+function onLookup(s: HouseholdState, giftId: string, finding: import("./types").LookupFinding | null): string[] {
+  const g = s.gifts.find((x) => x.id === giftId);
+  if (!g || s.optedOut) return [];
+  g.lookup = "done";
+  const parsed = finding ? parseExtraction(finding.extraction) : null;
+  const usable = finding && parsed && parsed.ok ? parsed.value : null;
+  const stamp = <T extends { source?: import("./types").Source }>(l: T[]): T[] => l.map((e) => ({ ...e, source: finding!.source === "estimate" ? ("estimate" as const) : finding!.source }));
+  const hasContent = usable && (usable.batteries.length > 0 || usable.tools.length > 0 || usable.other_items.length > 0 || usable.charge_needed === "yes" || usable.assembly === "yes" || usable.account_or_app_setup === "yes");
+  if (!finding || !usable || !hasContent) {
+    if (g.question === null) g.question = deriveGiftQuestion(g);
+    if (g.question) s.pending = { giftId: g.id, question: g.question };
+    return lookupNothing(g);
+  }
+  const x = { ...usable, batteries: stamp(usable.batteries), tools: stamp(usable.tools), other_items: stamp(usable.other_items), question_for_user: null };
+  const before = g.name;
+  const merged = mergeIntoGift(g, x, finding.canonicalName);
+  merged.lookup = "done";
+  s.gifts = s.gifts.map((y) => (y.id === merged.id ? merged : y));
+  s.pending = merged.question ? { giftId: merged.id, question: merged.question } : null;
+  return lookupResult(merged, finding.host, finding.source, before);
 }
 
 // ---------------------------------------------------------------------------------------

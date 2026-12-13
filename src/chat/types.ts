@@ -15,6 +15,8 @@ export interface Job {
   typingSent?: boolean;
   /** Checkpoint so a retry never repeats a (paid) vision call. */
   vision?: { state: "done"; extraction: unknown } | { state: "failed"; reason: "unreadable" | "unavailable" };
+  /** Checkpoint of the online lookup so a retry never repeats a (paid) search. */
+  lookup?: { giftId: string; finding: import("../core").LookupFinding | null };
   firstReplyAt?: number;
 }
 
