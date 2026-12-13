@@ -1,31 +1,22 @@
-# Handoff — Execution Package 004 (first real exchange, sourced lookup, public surface)
+# Handoff — Execution Package 005 (public launch)
 
-Date: 2026-12-13 · Package commit: the commit that adds this file (`git log -1 -- handoff/LATEST.md`). Evidence: `SHIP-LOG.md` ("Execution Package 004"). Worker version 0.4.0.
+Date: 2026-12-13 · Commit: the one that adds this file (`git log -1 --format=%H -- handoff/LATEST.md`) · Worker 0.5.0, version `bb7b68d4-9ded-49b1-911f-1cdf16755759` · Evidence: `SHIP-LOG.md` (Package 005), `handoff/LINQ-SPONSOR-PROOF.md`.
 
-## Status
-- **Real exchange done once** (owner, Android RCS, real ZURU product): webhook accepted, photo read, 3 replies delivered. Receipt-to-first-reply **2,152 ms** (photo), 91 ms (START), vision 1,827 ms. Server-side measure, excludes carrier delivery.
-- That exchange exposed 7 product problems (an invented "UNKNOWN" battery, UNKNOWN wording, long questions, unconfirmed prep shown as tasks, 3 messages for incomplete info, name misread, and **asking for a photo instead of looking it up**). All fixed and deployed; **the new flow has not yet been run on a real phone**.
-- **Automatic sourced lookup** built: web search finds the product page, the Worker opens it itself, only page-verified quotes become facts (labeled maker's site / retailer listing), unverifiable claims are labeled estimates, nothing is invented. Live probe on the real product found the maker's page: **3 x AA, included**, and corrected the name.
-- **Public surface live**: `/api/turns` (empty until real use), web test `/api/brain` + page UI, `/privacy`, MIRROR OFF, updated `/llms.txt`. Admin mutation/benchmark routes removed.
-- **Not launched**: `PUBLIC_LAUNCH` unset (page shows no number/START), telemetry disabled.
+## Status: LIVE
+- Companion https://batteries.kinganlogic.com/ (200, mobile checked on iPhone 13 and Pixel 7 profiles), one-tap `sms:+14152946420?&body=START`, visible number +1 (415) 294-6420.
+- Real Android RCS exchanges (owner): first reply 1.8 s (photo), lookup 2.3 s, final reply 4.4 s; stored requirement AA x3 included, source manufacturer, confirmed; 0 unsent replies.
+- Replies now: "3 AA batteries — included", exact maker page link, one closing outcome sentence, no zero-minute estimates, LIST/SHOP/TONIGHT consistent. Shown live only via the web test with a synthetic image, not yet on a phone.
+- Telemetry is ON with the dashboard contract (equivalence-tested against node createHmac); owner excluded. **No ping has been sent; the dashboard still shows 0 real users.**
+- `/u.js` is on the landing page with `data-project="batteries-not-included"`; privacy page discloses it.
+- Caps set: lookup 150/day, web photos 150/day (6 per visitor), vision 300/day, 60 inbound/hour/chat.
+- `ADMIN_TOKEN` deleted; all `/admin/*` is 404.
+- Merry Shipmas: **version 1 recorded**. Final submission NOT made.
 
-## Acceptance gate for public launch
-| Check | State |
-|---|---|
-| Webhook verified live (401 bad sig; real signed events accepted) | done |
-| Real owner photo exchange, latency measured | done (old flow) |
-| New flow (lookup, short replies) on a real phone | **needs owner (below)** |
-| Public mirror, web test, privacy page live and verified | done |
-| Admin mutation/benchmark routes removed | done; delete `ADMIN_TOKEN` at launch |
-| Telemetry contract confirmed from the dashboard | **needs owner (below)** |
-| Spend caps approved (lookup 150/day, web test 150 photos/day, 6/visitor) | **needs owner (below)** |
+## Evidence ceilings
+Not verified: genuine iMessage, any outside user, telemetry counting end-to-end, v0.5.0 wording on a real phone, Linq sandbox expiry (Dec 20 dashboard vs Jan 1 event page; docs silent; ask Linq/owner in writing).
 
-## Needs the owner (one reply)
-1. **Retest on your phone** (about a minute): text `DELETE`, then `START`, then send the same ZURU box photo (front only). Expect: reply 1 "Gift 1: ... checking online", reply 2 from the maker's site "3 AA batteries: included", name corrected to "Robo Alive Brain Rot Brian". Tell me what you see. I am capturing the sanitized logs.
-2. **Telemetry snippet**: open `/ms/build` -> "Connect your app" and paste the snippet **with the key removed** (I need `project_id` and the line that builds `hashed_person_id`). I will not send any ping until it matches the intended contract (`HMAC-SHA256(MS_INGEST_KEY, "<project_id>:linq:<sender>")` truncated to 24 hex), then I set `MS_PROJECT_ID` + `TELEMETRY_ENABLED=1`. `MS_INGEST_KEY` is already uploaded.
-3. **Approve the caps**: online lookup 150/day (the Azure search tool bills per call, about 9k input tokens each), web test 150 photos/day and 6 per visitor, vision 300/day.
-4. Confirm in the dashboard that +14152946420 is your assigned number.
-Then I set `PUBLIC_LAUNCH=1`, delete `ADMIN_TOKEN`, enable telemetry, re-verify, and the family can start.
-
-## Honest limits
-Lookup accuracy is verified on one real product plus synthetic boxes, not a photo set. The web test and lookup have never been exercised by a stranger. Azure search availability/cost beyond the credits is unknown. Shelled board, Luxor CHECK, feedback gate, versions: not started (CHECK still a stub).
+## Next bounded actions
+1. **Owner**: on your phone text `DELETE` then `START` and re-send the Brian photo, to see the new v0.5.0 wording (I can't read logs now without a token; tell me what you see, or say "restore monitoring" and I'll provision a new admin token).
+2. **Owner/family**: one genuine iMessage test from a family iPhone (START, photo, LIST), then invite real outside people (not peer builders/voters) to text START; the dashboard classifies them.
+3. **Wed 16 Dec 09:00**: feedback gate (give 2, receive 2, log 1 change) via the MCP.
+4. Then Shelled board (BOARD), Luxor CHECK, final submission check before Sat 19 Dec 23:59 PT.
