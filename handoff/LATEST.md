@@ -8,8 +8,8 @@ Date: 2026-12-13 · Commit: the one that adds this file (`git log -1 --format=%H
 - Merry Shipmas: v1 recorded, **3 real users** (no per-channel breakdown), gate 0/2, 0/2, 0/1, **gate opens Wed 16 Dec 11:00 Central**, submissions close Sat 19 Dec 23:59 PT. Final submission NOT made.
 
 ## Owner decisions / actions
-1. **Merry Shipmas version 2:** say "yes" to the drafted line in my last message (and one optional sponsor-feedback line) and I record it. The Luxor proof link cannot be saved by the tool until 16 Dec; it goes in at submission: `https://github.com/tlogandavis-crypto/batteries-not-included/blob/main/handoff/LUXOR-SPONSOR-PROOF.md`.
-2. **Shelled (the biggest open item):** follow `handoff/SHELLED-INTEGRATION.md` (sample data in `handoff/shelled/board-sample.json`); send me the export path and share link.
+1. **Merry Shipmas version 2: recorded** (2026-12-13 11:26 Central; dashboard shows version 2). The Luxor proof link cannot be saved by the tool until 16 Dec; it goes in at submission: `https://github.com/tlogandavis-crypto/batteries-not-included/blob/main/handoff/LUXOR-SPONSOR-PROOF.md`.
+2. **Shelled (the owner's current priority; I wait for the genuine export, no substitute UI):** follow `handoff/SHELLED-INTEGRATION.md` (sample data in `handoff/shelled/board-sample.json`); send me the export path and share link.
 3. **Real iPhone/iMessage:** a family iPhone text START, a box photo, then CHECK, to verify photo-to-result on genuine iMessage and how the branded contact card looks. Outside users: ask people who are not Merry Shipmas builders.
 4. Linq: ask Ray/the sponsor contact about the sandbox welcome notices and the event-line expiry (`handoff/LINQ-SANDBOX-MESSAGES.md`).
 5. From Wed 16 Dec 11:00 Central: give 2 peer reviews (>= 45 s each, on the web), get 2, and ship one version answering feedback; I then use `ms_get_feedback`.
