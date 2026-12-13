@@ -120,7 +120,13 @@ export interface HouseholdState {
 export type InboundEvent =
   | { eventId: string; kind: "text"; text: string }
   /** `extraction` is untrusted and is validated by the core before use. */
-  | { eventId: string; kind: "photo"; extraction: unknown };
+  | {
+      eventId: string;
+      kind: "photo";
+      extraction: unknown;
+      /** The photo could not be read because our reader was unavailable (outage, timeout, budget), not because it was unclear. */
+      unavailable?: boolean;
+    };
 
 export interface HandleResult {
   state: HouseholdState;

@@ -63,7 +63,7 @@ export function handleEvent(state: HouseholdState, event: InboundEvent, opts: En
   }
 
   const s = structuredClone(state);
-  const texts = event.kind === "text" ? onText(s, id, event.text, opts) : onPhoto(s, id, event.extraction);
+  const texts = event.kind === "text" ? onText(s, id, event.text, opts) : onPhoto(s, id, event.extraction, event.unavailable === true);
 
   const isStop = event.kind === "text" && parseCommand(typeof event.text === "string" ? event.text : "").type === "stop";
   const outbound: Outbound[] = texts.map((text, i) => ({
@@ -140,8 +140,11 @@ function wipe(s: HouseholdState): void {
   }
 }
 
-function onPhoto(s: HouseholdState, eventId: string, raw: unknown): string[] {
+function onPhoto(s: HouseholdState, eventId: string, raw: unknown, unavailable: boolean): string[] {
   if (s.optedOut) return [];
+  if (unavailable) {
+    return ["I can't read photos right now, and nothing was added to your list. Please send it again in a few minutes."];
+  }
   const parsed = parseExtraction(raw);
   if (!parsed.ok) {
     return ["I couldn't read that photo reliably. Could you send another one, closer and well lit?"];

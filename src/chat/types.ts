@@ -1,0 +1,42 @@
+import type { HouseholdState } from "../core";
+
+export interface Job {
+  eventId: string;
+  kind: "text" | "photo";
+  /** Webhook arrival (ms epoch). Basis of the receipt-to-reply latency measurement. */
+  receivedAt: number;
+  /** Earliest time this job may run (retry backoff). */
+  nextAt: number;
+  attempts: number;
+  /** Temporary: deleted with the job. Never logged. */
+  text?: string;
+  /** Temporary media reference. The URL is cleared as soon as the bytes were consumed. */
+  media?: { id: string; url: string | null } | null;
+  typingSent?: boolean;
+  /** Checkpoint so a retry never repeats a (paid) vision call. */
+  vision?: { state: "done"; extraction: unknown } | { state: "failed"; reason: "unreadable" | "unavailable" };
+  firstReplyAt?: number;
+}
+
+export interface ChatMeta { linqChatId: string }
+
+/** Everything the processor needs from persistence. Backed by Durable Object SQLite in production. */
+export interface ChatStorage {
+  getState(): HouseholdState | null;
+  putState(s: HouseholdState): void;
+  getMeta(): ChatMeta | null;
+  putMeta(m: ChatMeta): void;
+  /** false if a job with this event id already exists. */
+  insertJob(job: Job): boolean;
+  /** Oldest job by receivedAt. */
+  headJob(): Job | null;
+  putJob(job: Job): void;
+  deleteJob(eventId: string): void;
+  /** Drop jobs received before `cutoff`; returns how many. */
+  purgeJobsBefore(cutoff: number): number;
+  /** Increment and return the inbound counter for an hour bucket. */
+  bumpRate(hourBucket: number): number;
+  transaction<T>(fn: () => T): T;
+}
+
+export type EnqueueResult = "queued" | "duplicate" | "limited";

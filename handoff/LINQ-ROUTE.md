@@ -64,3 +64,9 @@ Prepared 2026-12-12 from the official docs (`llms-full.txt`, canonical OpenAPI `
 **D. Parallel / independent**
 12. Merry Shipmas MCP: `/mcp` -> `merry-shipmas` -> approve; then I call `ms_next_step` and verify the project's snippet.
 13. Zone-level note for you: your zone injects a WebMCP bridge script and a Cloudflare analytics beacon snippet into HTML responses. Our CSP blocks the beacon (verified `csp` failure in a real browser) and allows only `/.webmcp/bridge.js`. If you do not want the analytics beacon injected on this hostname, that is a zone setting I did not touch.
+
+## Addendum 2026-12-13 (Package 003) — corrections and facts verified against the live account
+- The API key's account owns one line, **+14152946420** (ACTIVE, iMessage, HEALTHY). The earlier-quoted +14152946120 was wrong by one digit; config now uses the API value (owner to confirm).
+- Linq error bodies are `{ "error": { status, code, message, doc_url }, "success": false }`; the SDK reads `code` from the inner `error`. `classifyError` relies on that (tested with the real shape).
+- A validly signed but non-JSON body is rejected by the verifier as 401 (it parses the body), still fail-closed.
+- Webhook registration is staged in `scripts/register-webhook.sh` (not yet run). Linq's own sandbox subscription (`chat.created` -> `webhook.linqapp.com/sandbox-welcome`) exists on the line and must not be removed.

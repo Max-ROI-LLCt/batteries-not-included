@@ -1,32 +1,67 @@
 import { DurableObject } from "cloudflare:workers";
 
 export const SCHEMA_VERSION = 1;
+const LATENCY_KEEP = 1000;
+
+export interface KindStats { kind: string; count: number; ok: number; p50: number | null; p95: number | null; max: number | null }
+export interface MetricsSummary { visionToday: number; day: string; stats: KindStats[] }
 
 /**
  * Small aggregate storage object (SQLite-backed Durable Object).
- *
- * Reserved by CLAUDE.md for privacy-safe public mirror events and the global demo budget.
- * In this package it holds only a schema marker, which /api/health round-trips so that
- * "healthy" really means "storage responded". It stores NO user content.
- * Per-chat state objects are a later build step and are deliberately not defined yet.
+ * Holds ONLY privacy-safe aggregates: a schema marker, the global daily vision budget counter, and
+ * latency samples (kind, milliseconds, ok flag, timestamp). No user content, no identifiers.
+ * (The privacy-safe public mirror events from CLAUDE.md are a later build step.)
  */
 export class AggregateStore extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     ctx.blockConcurrencyWhile(async () => {
-      this.ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)");
-      this.ctx.storage.sql.exec(
-        "INSERT OR IGNORE INTO meta (key, value) VALUES ('schema_version', ?)",
-        String(SCHEMA_VERSION),
-      );
+      const sql = this.ctx.storage.sql;
+      sql.exec("CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)");
+      sql.exec("INSERT OR IGNORE INTO meta (key, value) VALUES ('schema_version', ?)", String(SCHEMA_VERSION));
+      sql.exec("CREATE TABLE IF NOT EXISTS budget (day TEXT PRIMARY KEY, vision INTEGER NOT NULL)");
+      sql.exec("CREATE TABLE IF NOT EXISTS latency (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, kind TEXT NOT NULL, ms INTEGER NOT NULL, ok INTEGER NOT NULL)");
     });
   }
 
   /** Read-only round trip through SQLite storage. Throws if storage or the schema is unavailable. */
   async health(): Promise<{ schemaVersion: number }> {
-    const row = this.ctx.storage.sql
-      .exec<{ value: string }>("SELECT value FROM meta WHERE key = 'schema_version'")
-      .one();
+    const row = this.ctx.storage.sql.exec<{ value: string }>("SELECT value FROM meta WHERE key = 'schema_version'").one();
     return { schemaVersion: Number(row.value) };
+  }
+
+  /** Atomically take one unit of today's (UTC) vision budget. false = cap reached. */
+  async consumeVisionBudget(cap: number): Promise<boolean> {
+    const sql = this.ctx.storage.sql;
+    const day = new Date().toISOString().slice(0, 10);
+    return this.ctx.storage.transactionSync(() => {
+      const rows = [...sql.exec<{ vision: number }>("SELECT vision FROM budget WHERE day = ?", day)];
+      const used = rows[0]?.vision ?? 0;
+      if (used >= cap) return false;
+      sql.exec("INSERT INTO budget (day, vision) VALUES (?, 1) ON CONFLICT(day) DO UPDATE SET vision = vision + 1", day);
+      sql.exec("DELETE FROM budget WHERE day < date(?, '-7 days')", day);
+      return true;
+    });
+  }
+
+  async recordLatency(kind: string, ms: number, ok: boolean): Promise<void> {
+    const sql = this.ctx.storage.sql;
+    const k = kind.slice(0, 20);
+    sql.exec("INSERT INTO latency (ts, kind, ms, ok) VALUES (?, ?, ?, ?)", Date.now(), k, Math.max(0, Math.round(ms)), ok ? 1 : 0);
+    sql.exec("DELETE FROM latency WHERE id <= (SELECT MAX(id) FROM latency) - ?", LATENCY_KEEP);
+  }
+
+  async metrics(): Promise<MetricsSummary> {
+    const sql = this.ctx.storage.sql;
+    const day = new Date().toISOString().slice(0, 10);
+    const used = [...sql.exec<{ vision: number }>("SELECT vision FROM budget WHERE day = ?", day)][0]?.vision ?? 0;
+    const kinds = [...sql.exec<{ kind: string }>("SELECT DISTINCT kind FROM latency")].map((r) => r.kind);
+    const stats: KindStats[] = kinds.map((kind) => {
+      const rows = [...sql.exec<{ ms: number; ok: number }>("SELECT ms, ok FROM latency WHERE kind = ? ORDER BY id DESC LIMIT 200", kind)];
+      const ms = rows.map((r) => r.ms).sort((a, b) => a - b);
+      const q = (p: number) => (ms.length ? ms[Math.min(ms.length - 1, Math.floor(p * ms.length))]! : null);
+      return { kind, count: rows.length, ok: rows.filter((r) => r.ok === 1).length, p50: q(0.5), p95: q(0.95), max: ms.length ? ms[ms.length - 1]! : null };
+    });
+    return { visionToday: used, day, stats };
   }
 }

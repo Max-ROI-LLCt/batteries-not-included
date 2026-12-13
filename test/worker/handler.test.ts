@@ -82,7 +82,7 @@ describe("GET /", () => {
   });
 
   it("shows the sms: START button and visible number only once a valid number is configured", async () => {
-    const html = await (await get("/", okEnv({ LINQ_PHONE_NUMBER: "+15551234567" }))).text();
+    const html = await (await get("/", okEnv({ LINQ_PHONE_NUMBER: "+15551234567", PUBLIC_LAUNCH: "1" }))).text();
     expect(html).toContain('href="sms:+15551234567?&amp;body=START"');
     expect(html).toContain("+1 (555) 123-4567");
     expect(html).not.toContain("Not launched yet");
@@ -90,7 +90,7 @@ describe("GET /", () => {
 
   it("ignores an invalid or hostile number rather than rendering it", async () => {
     for (const bad of ['+1555"><script>alert(1)</script>', "5551234567", "+0123456789", "", "   ", "tel:+15551234567"]) {
-      const html = await (await get("/", okEnv({ LINQ_PHONE_NUMBER: bad }))).text();
+      const html = await (await get("/", okEnv({ LINQ_PHONE_NUMBER: bad, PUBLIC_LAUNCH: "1" }))).text();
       expect(html).not.toMatch(/href="sms:/);
       expect(html).not.toContain("<script");
       expect(html).toContain("Not launched yet");
@@ -184,9 +184,9 @@ describe("GET /llms.txt and /robots.txt", () => {
   });
 
   it("llms.txt names the line only when a valid number is configured", async () => {
-    const on = await (await get("/llms.txt", okEnv({ LINQ_PHONE_NUMBER: "+15551234567" }))).text();
+    const on = await (await get("/llms.txt", okEnv({ LINQ_PHONE_NUMBER: "+15551234567", PUBLIC_LAUNCH: "1" }))).text();
     expect(on).toContain("Texting line: +15551234567 (send START).");
-    const bad = await (await get("/llms.txt", okEnv({ LINQ_PHONE_NUMBER: "<script>" }))).text();
+    const bad = await (await get("/llms.txt", okEnv({ LINQ_PHONE_NUMBER: "<script>", PUBLIC_LAUNCH: "1" }))).text();
     expect(bad).not.toContain("<script>");
     expect(bad).toContain("Texting is not live");
   });
@@ -195,5 +195,20 @@ describe("GET /llms.txt and /robots.txt", () => {
     const res = await get("/robots.txt", okEnv());
     expect(res.status).toBe(200);
     expect(await res.text()).toBe("User-agent: *\nAllow: /\n");
+  });
+});
+
+describe("launch gating", () => {
+  it("a configured number stays hidden everywhere until PUBLIC_LAUNCH is explicitly 1", async () => {
+    for (const flag of [undefined, "", "0", "true", "yes"]) {
+      const env = okEnv({ LINQ_PHONE_NUMBER: "+14152946420", ...(flag === undefined ? {} : { PUBLIC_LAUNCH: flag }) });
+      const html = await (await get("/", env)).text();
+      expect(html).not.toContain("4152946420");
+      expect(html).not.toMatch(/href="sms:/);
+      expect(html).toContain("Not launched yet");
+      expect(await (await get("/llms.txt", env)).text()).not.toContain("4152946420");
+    }
+    const live = okEnv({ LINQ_PHONE_NUMBER: "+14152946420", PUBLIC_LAUNCH: "1" });
+    expect(await (await get("/", live)).text()).toContain('href="sms:+14152946420?&amp;body=START"');
   });
 });

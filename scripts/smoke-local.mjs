@@ -60,7 +60,7 @@ await withDev(8791, [], async (base) => {
   const home = await timed(`${base}/`);
   check("GET / -> 200 text/html", home.res.status === 200 && /^text\/html/.test(home.res.headers.get("content-type") ?? ""), `${home.ms}ms, ${home.body.length} bytes`);
   check("landing: headline + honest pre-launch state", home.body.includes("Everything under the tree <em>works</em> on Christmas morning.") && home.body.includes("Not launched yet"));
-  check("landing: no sms: link and no <script> without a configured number", !/href="sms:/.test(home.body) && !/<script/i.test(home.body));
+  check("landing: the configured line number is NOT shown before PUBLIC_LAUNCH=1 (no sms: link, no number, no <script>)", !/href="sms:/.test(home.body) && !home.body.includes("4152946420") && !/<script/i.test(home.body));
   check("landing: CSP + nosniff headers present", /default-src 'none'/.test(home.res.headers.get("content-security-policy") ?? "") && home.res.headers.get("x-content-type-options") === "nosniff");
 
   const h1 = await timed(`${base}/api/health`);
@@ -77,14 +77,20 @@ await withDev(8791, [], async (base) => {
   check("HEAD /api/health -> 200, empty body", head.status === 200 && (await head.text()) === "");
   const post = await fetch(`${base}/api/health`, { method: "POST" });
   check("POST /api/health -> 405", post.status === 405);
-  for (const p of ["/api/turns", "/api/brain", "/linq/webhook", "/u.js", "/mcp"]) {
+  const wh = await fetch(`${base}/linq/webhook`);
+  check("GET /linq/webhook -> 405 (POST only)", wh.status === 405);
+  const whPost = await fetch(`${base}/linq/webhook`, { method: "POST", body: "{}" });
+  check("POST /linq/webhook unsigned/unconfigured -> 503 or 401, never 200", whPost.status === 503 || whPost.status === 401, String(whPost.status));
+  const adm = await fetch(`${base}/admin/status`, { headers: { authorization: "Bearer " + "x".repeat(48) } });
+  check("GET /admin/status without a valid token -> 404 (invisible)", adm.status === 404);
+  for (const p of ["/api/turns", "/api/brain", "/u.js", "/mcp"]) {
     const r = await fetch(`${base}${p}`);
     check(`GET ${p} -> 404 (not built yet, not faked)`, r.status === 404);
   }
 });
 
 // Second run: a clearly fictional 555 number injected as a LOCAL var only, to prove the CTA path.
-await withDev(8792, ["--var", "LINQ_PHONE_NUMBER:+15555550123"], async (base) => {
+await withDev(8792, ["--var", "LINQ_PHONE_NUMBER:+15555550123", "--var", "PUBLIC_LAUNCH:1"], async (base) => {
   const home = await timed(`${base}/`);
   check("with a configured number: sms:...?&body=START CTA + visible number", home.body.includes('href="sms:+15555550123?&amp;body=START"') && home.body.includes("+1 (555) 555-0123") && !home.body.includes("Not launched yet"));
 });

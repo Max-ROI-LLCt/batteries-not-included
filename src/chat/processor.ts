@@ -1,0 +1,217 @@
+// Per-chat job processor. One instance runs inside each chat's Durable Object, strictly one job at a
+// time in arrival order. Designed for at-least-once alarms:
+//   * every external step is checkpointed (vision result, state+reply plan) before the next one starts;
+//   * the readiness core applies each event's mutation exactly once, and replays only UNSENT replies
+//     with the SAME idempotency keys, so a retry can never double-apply a gift or double-send a reply;
+//   * failures are bounded (MAX_ATTEMPTS, backoff); an opt-out (Linq 2024) is honoured and never retried.
+import { emptyState, handleEvent, markSent, type HouseholdState, type InboundEvent, type Outbound } from "../core";
+import type { VisionResult } from "../azure/vision";
+import type { MediaResult } from "../linq/media";
+import type { InboundMessage } from "../linq/events";
+import type { Sender } from "../linq/sender";
+import type { ChatStorage, EnqueueResult, Job } from "./types";
+
+export const MAX_ATTEMPTS = 6;
+export const JOB_TTL_MS = 60 * 60 * 1000;
+export const RATE_PER_HOUR = 60;
+const BACKOFF_MS = [2_000, 5_000, 15_000, 30_000, 60_000, 60_000];
+const MEDIA_TRANSIENT_ATTEMPTS = 3;
+const VISION_SECOND_TRY_BEFORE_MS = 6_000;
+
+export interface ProcessorDeps {
+  storage: ChatStorage;
+  now(): number;
+  sender: Sender;
+  fetchMedia(url: string): Promise<MediaResult>;
+  /** Consume one unit of the global daily vision budget. false = exhausted. */
+  visionBudget(): Promise<boolean>;
+  vision(bytes: Uint8Array, mime: string): Promise<VisionResult>;
+  recordMetric(kind: string, ms: number, ok: boolean): Promise<void>;
+  privacyUrl: string | null;
+  /** Sanitised, identifier-free structured logging only. */
+  log(event: string, fields?: Record<string, string | number | boolean>): void;
+}
+
+export class ChatProcessor {
+  constructor(private readonly d: ProcessorDeps) {}
+
+  /** Persist the minimum needed to reply later. Safe to call repeatedly for the same event. */
+  enqueue(msg: InboundMessage): EnqueueResult {
+    const { storage: s } = this.d;
+    const now = this.d.now();
+    return s.transaction(() => {
+      s.putMeta({ linqChatId: msg.linqChatId });
+      const job: Job = {
+        eventId: msg.eventId,
+        kind: msg.media ? "photo" : "text",
+        receivedAt: now,
+        nextAt: now,
+        attempts: 0,
+        ...(msg.media ? { media: { id: msg.media.id, url: msg.media.url } } : { text: msg.text ?? "" }),
+      };
+      if (!s.insertJob(job)) return "duplicate"; // Linq redelivery: already queued or already handled
+      if (s.bumpRate(Math.floor(now / 3_600_000)) > RATE_PER_HOUR) {
+        s.deleteJob(msg.eventId);
+        return "limited";
+      }
+      return "queued";
+    });
+  }
+
+  /** Run ready jobs. Returns the epoch ms at which the DO alarm should fire next, or null if idle. */
+  async process(): Promise<number | null> {
+    const { storage: s } = this.d;
+    const purged = s.purgeJobsBefore(this.d.now() - JOB_TTL_MS);
+    if (purged) this.d.log("jobs_expired", { count: purged });
+
+    for (let i = 0; i < 25; i++) {
+      const job = s.headJob();
+      if (!job) return null;
+      if (job.nextAt > this.d.now()) return job.nextAt;
+      const outcome = await this.step(job);
+      if (outcome === "retry") return s.headJob()?.nextAt ?? null;
+    }
+    return this.d.now() + 1_000; // yield; more work remains
+  }
+
+  private backoff(job: Job): void {
+    job.attempts += 1;
+    job.nextAt = this.d.now() + (BACKOFF_MS[Math.min(job.attempts - 1, BACKOFF_MS.length - 1)] ?? 60_000);
+    this.d.storage.putJob(job);
+  }
+
+  private async step(job: Job): Promise<"done" | "retry"> {
+    const { storage: s, sender } = this.d;
+    const meta = s.getMeta();
+    if (!meta) { s.deleteJob(job.eventId); return "done"; } // cannot reply without a chat; nothing to do
+
+    // 1. Typing indicator for photos (best effort, once).
+    if (job.kind === "photo" && !job.typingSent) {
+      await sender.typing(meta.linqChatId);
+      job.typingSent = true;
+      s.putJob(job);
+    }
+
+    // 2. Read the photo (checkpointed: a retry never repeats a paid vision call). A late redelivery of an
+    //    event the chat already applied must not spend vision budget either: the core replays only unsent replies.
+    const alreadyApplied = s.getState()?.events.some((e) => e.eventId === job.eventId) === true;
+    if (job.kind === "photo" && !job.vision && !alreadyApplied) {
+      const r = await this.readPhoto(job);
+      if (r === "retry") return "retry";
+    }
+
+    // 3. Apply the event to chat state exactly once (duplicate-aware) and persist state + reply plan.
+    const event: InboundEvent =
+      job.kind === "text"
+        ? { eventId: job.eventId, kind: "text", text: job.text ?? "" }
+        : {
+            eventId: job.eventId,
+            kind: "photo",
+            extraction: job.vision?.state === "done" ? job.vision.extraction : null,
+            unavailable: job.vision?.state === "failed" && job.vision.reason === "unavailable",
+          };
+    const result = s.transaction(() => {
+      const r = handleEvent(s.getState() ?? emptyState(), event, { privacyUrl: this.d.privacyUrl });
+      s.putState(r.state);
+      return r;
+    });
+
+    // 4. Send each unsent reply with its stable idempotency key.
+    for (const reply of result.replies) {
+      const out = await sender.send(meta.linqChatId, reply.text, reply.idempotencyKey, reply.overrideOptout === true);
+      if (out.ok) {
+        this.markSent(job.eventId, reply.idempotencyKey);
+        if (job.firstReplyAt === undefined) {
+          job.firstReplyAt = this.d.now();
+          s.putJob(job);
+          await this.d.recordMetric(job.kind, job.firstReplyAt - job.receivedAt, true);
+        }
+        continue;
+      }
+      if (out.kind === "optout") {
+        this.d.log("send_optout", { status: out.status ?? 0 });
+        this.dropRemaining(job.eventId, result.replies);
+        break;
+      }
+      if (out.kind === "permanent") {
+        this.d.log("send_permanent_failure", { status: out.status ?? 0, code: out.code ?? 0 });
+        this.dropRemaining(job.eventId, result.replies);
+        break;
+      }
+      // retryable
+      if (job.attempts + 1 >= MAX_ATTEMPTS) {
+        this.d.log("send_gave_up", { attempts: job.attempts + 1 });
+        this.dropRemaining(job.eventId, result.replies);
+        await this.d.recordMetric(job.kind, this.d.now() - job.receivedAt, false);
+        break;
+      }
+      this.d.log("send_retry", { attempt: job.attempts + 1, status: out.status ?? 0 });
+      this.backoff(job);
+      return "retry";
+    }
+
+    // 5. Finished: delete the inbound attachment (best effort) and every temporary reference.
+    if (job.media?.id) await sender.deleteAttachment(job.media.id);
+    s.deleteJob(job.eventId);
+    return "done";
+  }
+
+  private async readPhoto(job: Job): Promise<"ok" | "retry"> {
+    const { storage: s } = this.d;
+    const fail = (reason: "unreadable" | "unavailable") => {
+      job.vision = { state: "failed", reason };
+      if (job.media) job.media.url = null;
+      s.putJob(job);
+      return "ok" as const;
+    };
+    const url = job.media?.url ?? null;
+    if (!url) return fail("unreadable");
+
+    const m = await this.d.fetchMedia(url);
+    if (!m.ok) {
+      const transient = m.reason === "timeout" || m.reason === "network" || m.reason === "status";
+      if (transient && job.attempts + 1 < MEDIA_TRANSIENT_ATTEMPTS) {
+        this.d.log("media_retry", { reason: m.reason });
+        this.backoff(job);
+        return "retry";
+      }
+      this.d.log("media_rejected", { reason: m.reason });
+      return fail("unreadable");
+    }
+
+    if (!(await this.d.visionBudget())) {
+      this.d.log("vision_budget_exhausted");
+      return fail("unavailable");
+    }
+
+    const t0 = this.d.now();
+    let v = await this.d.vision(m.bytes, m.mime);
+    if (!v.ok && v.retryable && this.d.now() - t0 < VISION_SECOND_TRY_BEFORE_MS) {
+      this.d.log("vision_second_try", { kind: v.kind, status: v.status ?? 0 });
+      v = await this.d.vision(m.bytes, m.mime);
+    }
+    await this.d.recordMetric("vision", v.ms, v.ok);
+    if (v.ok) {
+      job.vision = { state: "done", extraction: v.extraction };
+      if (job.media) job.media.url = null; // bytes consumed: drop the reference
+      s.putJob(job);
+      return "ok";
+    }
+    this.d.log("vision_failed", { kind: v.kind, status: v.status ?? 0 });
+    return fail(v.kind === "bad_output" ? "unreadable" : "unavailable");
+  }
+
+  private markSent(eventId: string, key: string): void {
+    const { storage: s } = this.d;
+    s.transaction(() => {
+      const st = s.getState();
+      if (st) s.putState(markSent(st, eventId, key));
+    });
+  }
+
+  private dropRemaining(eventId: string, replies: Outbound[]): void {
+    for (const r of replies) this.markSent(eventId, r.idempotencyKey);
+  }
+}
+
+export type { HouseholdState };

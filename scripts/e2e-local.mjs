@@ -1,0 +1,201 @@
+#!/usr/bin/env node
+// Local END-TO-END test in the real Workers runtime (workerd via `wrangler dev --local`).
+// A signed Standard-Webhooks request goes through the real Worker -> real SQLite Durable Object -> alarm ->
+// processor, talking to LOCAL MOCKS of Linq (send/typing/attachments), the Linq CDN and Azure OpenAI.
+// Everything is fake and local: fake keys, fake sender (Ofcom drama number), no network beyond 127.0.0.1.
+// This proves wiring and idempotency. It is NOT live proof: nothing here touched Linq, Azure or Cloudflare.
+import { spawn } from "node:child_process";
+import { createServer } from "node:http";
+import { setTimeout as sleep } from "node:timers/promises";
+import { fileURLToPath } from "node:url";
+import path from "node:path";
+import { createRequire } from "node:module";
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const require = createRequire(root + "/");
+const { Webhook } = require("standardwebhooks");
+
+const WH_SECRET = "whsec_" + Buffer.from("local-e2e-secret-not-real-0123456789").toString("base64");
+const ADMIN = "e".repeat(48);
+const LINE = "+15555550123"; // fictional 555 line, local only
+const SENDER = "+447700900123"; // Ofcom drama range
+const MOCK_PORT = 8795, DEV_PORT = 8796;
+const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0x10, 0x4a, 0x46, 0x49, 0x46, 0]);
+
+const EXTRACTION = {
+  product_name: "Robo-Pup Walker", model_or_identifier_if_visible: "RP-200", identified: true,
+  batteries: [{ type: "AA", count: 4, included: "no", evidence: "Requires 4 x AA batteries (not included)" }],
+  tools: [], other_items: [], charge_needed: "no", account_or_app_setup: "no", assembly: "no",
+  estimated_prep_minutes: null, question_for_user: null, prep_evidence: { charge: "", setup: "", assemble: "" },
+};
+
+// ---- mocks ----
+const mock = { linq: [], azure: 0, media: 0, deletes: [], typing: 0, failNextSend: 0, azureStatus: 200 };
+const server = createServer((req, res) => {
+  const chunks = [];
+  req.on("data", (c) => chunks.push(c));
+  req.on("end", () => {
+    const body = Buffer.concat(chunks).toString();
+    const url = req.url ?? "";
+    if (req.method === "GET" && url.startsWith("/media/")) { mock.media++; res.writeHead(200, { "content-type": "image/jpeg" }); return res.end(JPEG); }
+    if (req.method === "POST" && url.endsWith("/responses")) {
+      mock.azure++;
+      if (mock.azureStatus !== 200) { res.writeHead(mock.azureStatus, { "content-type": "application/json" }); return res.end(JSON.stringify({ error: { code: "x", message: "x" } })); }
+      res.writeHead(200, { "content-type": "application/json" });
+      return res.end(JSON.stringify({ output: [{ type: "message", content: [{ type: "output_text", text: JSON.stringify(EXTRACTION) }] }], usage: { input_tokens: 1700, output_tokens: 120 } }));
+    }
+    if (req.method === "POST" && /\/chats\/[^/]+\/messages$/.test(url)) {
+      let j = {}; try { j = JSON.parse(body); } catch { /* ignore */ }
+      if (mock.failNextSend > 0) { mock.failNextSend--; mock.linq.push({ failed: true, key: j?.message?.idempotency_key }); res.writeHead(503, { "content-type": "application/json" }); return res.end(JSON.stringify({ error: { status: 503, code: 4004, message: "try later" }, success: false })); }
+      mock.linq.push({ failed: false, key: j?.message?.idempotency_key, text: (j?.message?.parts ?? []).map((p) => p.value).join("\n"), override: j?.override_optout === true, chat: url });
+      res.writeHead(200, { "content-type": "application/json" });
+      return res.end(JSON.stringify({ chat_id: "chat_1", message: { id: "m" + mock.linq.length } }));
+    }
+    if (req.method === "POST" && /\/chats\/[^/]+\/typing$/.test(url)) { mock.typing++; res.writeHead(204); return res.end(); }
+    if (req.method === "DELETE" && /\/attachments\//.test(url)) { mock.deletes.push(url.split("/").pop()); res.writeHead(204); return res.end(); }
+    res.writeHead(404); res.end();
+  });
+});
+await new Promise((r) => server.listen(MOCK_PORT, "127.0.0.1", r));
+
+// ---- harness ----
+let failed = 0, total = 0;
+const check = (name, ok, detail = "") => { total++; if (!ok) failed++; console.log(`${ok ? "PASS" : "FAIL"}  ${name}${detail ? `  [${detail}]` : ""}`); };
+const sent = () => mock.linq.filter((m) => !m.failed);
+async function waitFor(cond, ms = 20000) { const end = Date.now() + ms; while (Date.now() < end) { if (cond()) return true; await sleep(100); } return cond(); }
+
+let n = 0;
+const base = `http://127.0.0.1:${DEV_PORT}`;
+function event(parts, over = {}, line = LINE) {
+  n++;
+  return { event_type: "message.received", webhook_version: "2026-02-03", event_id: `evt_local_${n}_${Date.now()}`, ...over,
+    data: { direction: "inbound", chat: { id: "chat_local_1", is_group: false, owner_handle: { handle: line } }, sender_handle: { handle: SENDER, is_me: false }, parts } };
+}
+async function post(ev, { sign = true } = {}) {
+  const raw = JSON.stringify(ev);
+  const headers = { "content-type": "application/json" };
+  if (sign) {
+    const ts = new Date();
+    headers["webhook-id"] = "msg_" + n; headers["webhook-timestamp"] = String(Math.floor(ts.getTime() / 1000));
+    headers["webhook-signature"] = new Webhook(WH_SECRET).sign("msg_" + n, ts, raw);
+  }
+  const t0 = Date.now();
+  const res = await fetch(`${base}/linq/webhook`, { method: "POST", headers, body: raw });
+  return { status: res.status, json: await res.json().catch(() => null), ms: Date.now() - t0 };
+}
+const text = (t) => [{ type: "text", value: t }];
+const media = (host = `127.0.0.1:${MOCK_PORT}`) => [{ type: "media", id: "att_" + n, url: `http://${host}/media/box.jpg`, mime_type: "image/jpeg", size_bytes: JPEG.length }];
+
+const vars = {
+  LOCAL_TEST_MODE: "1", LOCAL_LINQ_BASE_URL: `http://127.0.0.1:${MOCK_PORT}`, LOCAL_MEDIA_HOSTS: `127.0.0.1:${MOCK_PORT}`,
+  AZURE_OPENAI_BASE_URL: `http://127.0.0.1:${MOCK_PORT}`, AZURE_OPENAI_DEPLOYMENT: "local-mock", AZURE_OPENAI_API_KEY: "fake-azure",
+  LINQ_API_KEY: "fake-linq", LINQ_WEBHOOK_SECRET: WH_SECRET, ID_SALT: "local-e2e-salt", LINQ_PHONE_NUMBER: LINE, ADMIN_TOKEN: ADMIN,
+};
+const args = ["dev", "--local", "--ip", "127.0.0.1", "--port", String(DEV_PORT), "--persist-to", `/tmp/bni-e2e-${process.pid}`, ...Object.entries(vars).flatMap(([k, v]) => ["--var", `${k}:${v}`])];
+const child = spawn(path.join(root, "node_modules/.bin/wrangler"), args, { cwd: root, env: { ...process.env, WRANGLER_SEND_METRICS: "false", NO_COLOR: "1", CI: "1" }, stdio: ["ignore", "pipe", "pipe"] });
+let log = ""; child.stdout.on("data", (d) => (log += d)); child.stderr.on("data", (d) => (log += d));
+const exited = new Promise((r) => child.on("exit", r));
+
+try {
+  let up = false;
+  for (const end = Date.now() + 90000; Date.now() < end && child.exitCode === null;) {
+    try { const r = await fetch(`${base}/api/health`); if (r.status === 200) { up = true; break; } } catch { /* not yet */ }
+    await sleep(500);
+  }
+  check("wrangler dev (local) is up", up, up ? "" : log.slice(-400));
+  if (!up) throw new Error("no dev server");
+
+  // 1. rejection paths
+  const un = await post(event(text("START")), { sign: false });
+  check("unsigned webhook -> 401, nothing sent", un.status === 401 && sent().length === 0);
+  const other = await post(event(text("START"), {}, "+15555550999"));
+  check("event for a different line -> 200 ignored, nothing sent", other.status === 200 && other.json?.ignored === "other_line" && sent().length === 0);
+  const group = event(text("START")); group.data.chat.is_group = true;
+  check("group chat -> ignored", (await post(group)).json?.ignored === "group_or_unknown");
+
+  // 2. START
+  const start = event(text("START"));
+  const rs = await post(start);
+  check("signed START -> 200 queued, acknowledged quickly", rs.status === 200 && rs.json?.outcome === "queued" && rs.ms < 1500, `${rs.ms}ms`);
+  check("START: welcome sent through the processor (alarm)", await waitFor(() => sent().length >= 1));
+  check("START reply: plain text, explains privacy/DELETE/STOP", /DELETE/.test(sent().map((m) => m.text).join(" ")) && /STOP/.test(sent().map((m) => m.text).join(" ")));
+  check("replies went to the inbound chat id and carry event-derived idempotency keys", sent().every((m) => /chat_local_1/.test(m.chat) && m.key?.includes(start.event_id)));
+  const afterStart = sent().length;
+
+  // 3. duplicate delivery of the same event
+  const dup = await post(start);
+  await sleep(1500);
+  check("duplicate delivery of the same event_id sends nothing more", dup.status === 200 && sent().length === afterStart, `outcome=${dup.json?.outcome}`);
+
+  // 4. photo -> gift
+  const base0 = { azure: mock.azure, media: mock.media, sent: sent().length };
+  const photo = event(media());
+  const t0 = Date.now();
+  const rp = await post(photo);
+  check("signed photo -> 200 queued", rp.status === 200 && rp.json?.outcome === "queued", `${rp.ms}ms`);
+  check("photo: replies arrive", await waitFor(() => sent().length >= base0.sent + 2));
+  const photoMs = Date.now() - t0;
+  const photoText = sent().slice(base0.sent).map((m) => m.text).join("\n");
+  check("photo: typing indicator, one media fetch, exactly one vision call", mock.typing >= 1 && mock.media === base0.media + 1 && mock.azure === base0.azure + 1);
+  check("photo: reply names the gift and the evidence-backed battery need", /Robo-Pup/i.test(photoText) && /AA/.test(photoText), photoText.replace(/\n/g, " | ").slice(0, 160));
+  check("photo: inbound attachment deleted after processing", await waitFor(() => mock.deletes.includes(photo.data.parts[0].id)));
+  console.log(`      (local mock round trip receipt->replies: ${photoMs} ms; NOT a live latency)`);
+
+  // 5. LIST reflects state
+  const before = sent().length;
+  await post(event(text("LIST")));
+  check("LIST shows the gift", await waitFor(() => sent().length > before) && /Robo-Pup/i.test(sent().slice(before).map((m) => m.text).join(" ")));
+
+  // 6. redelivery of the PHOTO event after it completed: no new vision call
+  const azBefore = mock.azure, sBefore = sent().length;
+  await post(photo);
+  await sleep(1500);
+  check("late redelivery of a completed photo event: no new vision call, no new reply", mock.azure === azBefore && sent().length === sBefore);
+
+  // 7. send failure then success: same idempotency key retried, one vision call
+  mock.failNextSend = 1;
+  const az2 = mock.azure, s2 = sent().length;
+  const flaky = event(media());
+  await post(flaky);
+  check("transient send failure is retried and then delivered", await waitFor(() => sent().length >= s2 + 2, 30000));
+  const fkeys = mock.linq.filter((m) => m.key?.includes(flaky.event_id));
+  const failedKey = fkeys.find((m) => m.failed)?.key;
+  check("the failed send was retried with the SAME idempotency key", !!failedKey && fkeys.some((m) => !m.failed && m.key === failedKey));
+  check("the retry did not repeat the vision call", mock.azure === az2 + 1);
+  const goodKeys = fkeys.filter((m) => !m.failed).map((m) => m.key);
+  check("no reply key was delivered twice", new Set(goodKeys).size === goodKeys.length);
+
+  // 8. unsafe media host
+  const az3 = mock.azure, s3 = sent().length;
+  await post(event(media("localhost:" + MOCK_PORT))); // not on the allowlist (127.0.0.1:PORT only)
+  check("media from a non-allowlisted host: never fetched, user asked to resend", await waitFor(() => sent().length > s3) && mock.azure === az3);
+
+  // 9. Azure outage -> honest message, nothing added
+  mock.azureStatus = 500;
+  const s4 = sent().length;
+  await post(event(media()));
+  check("vision provider down: honest 'can't read photos' reply", await waitFor(() => sent().length > s4, 30000) && /can't read|couldn't read|try again|resend|send it again/i.test(sent().slice(s4).map((m) => m.text).join(" ")));
+  mock.azureStatus = 200;
+
+  // 10. metrics (admin, token-gated)
+  const m = await (await fetch(`${base}/admin/metrics`, { headers: { authorization: `Bearer ${ADMIN}` } })).json();
+  check("receipt-to-reply latency recorded in the aggregate store (photo + vision)", m?.photo?.n >= 1 || JSON.stringify(m).includes("photo"), JSON.stringify(m).slice(0, 200));
+
+  // 11. STOP then silence
+  const s5 = sent().length;
+  await post(event(text("STOP")));
+  check("STOP acknowledged with override_optout", await waitFor(() => sent().length > s5) && sent().slice(s5).every((x) => x.override));
+  const s6 = sent().length;
+  await post(event(text("LIST")));
+  await sleep(1500);
+  check("after STOP: no further replies", sent().length === s6);
+} catch (e) {
+  check("e2e ran to completion", false, String(e).slice(0, 200));
+} finally {
+  child.kill("SIGTERM");
+  await Promise.race([exited, sleep(5000)]);
+  if (child.exitCode === null) child.kill("SIGKILL");
+  server.close();
+}
+console.log(`\n${total - failed}/${total} checks passed`);
+process.exit(failed ? 1 : 0);

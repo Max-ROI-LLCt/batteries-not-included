@@ -1,6 +1,6 @@
 {
   "name": "batteries-not-included",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "description": "Text a gift-box photo. Know what you need before Christmas morning. (Kingan Logic, Merry Shipmas 2026)",
   "type": "module",
@@ -11,11 +11,16 @@
     "check": "npm run typecheck && npm run test",
     "dev": "wrangler dev",
     "smoke:local": "node scripts/smoke-local.mjs",
-    "cf-typegen": "wrangler types"
+    "cf-typegen": "wrangler types",
+    "e2e:local": "node scripts/e2e-local.mjs"
   },
   "devDependencies": {
     "typescript": "5.9.3",
     "vitest": "4.1.12",
     "wrangler": "4.173.1"
+  },
+  "dependencies": {
+    "@linqapp/sdk": "0.90.2",
+    "standardwebhooks": "1.4.2"
   }
 }

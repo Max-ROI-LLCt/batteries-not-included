@@ -13,10 +13,23 @@
   "workers_dev": true,
   "observability": { "enabled": true },
   "durable_objects": {
-    "bindings": [{ "name": "AGGREGATE", "class_name": "AggregateStore" }]
+    "bindings": [
+      { "name": "AGGREGATE", "class_name": "AggregateStore" },
+      { "name": "CHAT", "class_name": "ChatStore" }
+    ]
   },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["AggregateStore"] }]
-  // Public (non-secret) config such as LINQ_PHONE_NUMBER, MS_PROJECT_SLUG goes in
-  // "vars" only once real values exist. Secrets are NEVER put here: see
-  // .dev.vars.example for the names; owner enters values via `wrangler secret put`.
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["AggregateStore"] },
+    { "tag": "v2", "new_sqlite_classes": ["ChatStore"] }
+  ],
+  // PUBLIC (non-secret) config only. Secrets are NEVER put here: LINQ_API_KEY, LINQ_WEBHOOK_SECRET,
+  // AZURE_OPENAI_API_KEY, ID_SALT, OWNER_PHONE, ADMIN_TOKEN live in Worker secrets (see .dev.vars.example).
+  // PUBLIC_LAUNCH is deliberately absent: until it is "1" the landing page does not show the number or the
+  // START button, even though the line exists. Go-live flips that one var after the first verified exchange.
+  "vars": {
+    "LINQ_PHONE_NUMBER": "+14152946420",
+    "AZURE_OPENAI_BASE_URL": "https://npl-q1-oai-0dc85b24.openai.azure.com/openai/v1",
+    "AZURE_OPENAI_DEPLOYMENT": "npl-q1-gpt54mini-20260317",
+    "VISION_DAILY_CAP": "300"
+  }
 }

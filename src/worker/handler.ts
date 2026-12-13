@@ -15,6 +15,13 @@ export interface AppEnv {
   AGGREGATE: { getByName(name: string): StorageProbe };
   /** Public config (not a secret). Absent until a real line is assigned. */
   LINQ_PHONE_NUMBER?: string;
+  /** "1" once texting is genuinely open. Until then the number/START button stay hidden. */
+  PUBLIC_LAUNCH?: string;
+}
+
+/** The number is shown publicly ONLY after an explicit launch flag, never merely because it exists. */
+export function publicNumber(env: Pick<AppEnv, "LINQ_PHONE_NUMBER" | "PUBLIC_LAUNCH">): string | null {
+  return env.PUBLIC_LAUNCH === "1" ? validPublicNumber(env.LINQ_PHONE_NUMBER) : null;
 }
 
 /** Name of the single aggregate storage object. */
@@ -120,7 +127,7 @@ export async function handleRequest(request: Request, env: AppEnv): Promise<Resp
   let res: Response;
   if (url.pathname === "/") {
     const html = renderLanding({
-      phone: validPublicNumber(env.LINQ_PHONE_NUMBER),
+      phone: publicNumber(env),
       version: VERSION,
       storageOk: await storageOk(env),
     });
@@ -135,7 +142,7 @@ export async function handleRequest(request: Request, env: AppEnv): Promise<Resp
     });
   } else if (url.pathname === "/llms.txt") {
     res = text(
-      renderLlmsTxt({ phone: validPublicNumber(env.LINQ_PHONE_NUMBER), version: VERSION }),
+      renderLlmsTxt({ phone: publicNumber(env), version: VERSION }),
       "text/plain; charset=utf-8",
       "public, max-age=300",
     );

@@ -442,6 +442,13 @@ describe("untrusted input", () => {
     }
   });
 
+  it("a reader outage is reported honestly and changes nothing", () => {
+    const r = handleEvent(emptyState(), { eventId: "evt-out", kind: "photo", extraction: null, unavailable: true });
+    expect(r.state.gifts).toEqual([]);
+    expect(r.replies[0]!.text).toMatch(/can't read photos right now/);
+    expect(r.replies[0]!.text).not.toMatch(/couldn't read that photo reliably/);
+  });
+
   it("hostile box text is stored/echoed only as sanitised data: URLs removed, no command is executed", () => {
     const { state, replies } = run([photo(fx.injectionBox)]);
     expect(state.optedOut).toBe(false); // the "STOP" in the product name did nothing
