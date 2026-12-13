@@ -53,6 +53,9 @@ The original was written against a guessed API. Compared with the real backend (
 - **Unit:** `test/board/shelled.test.ts` guards that the original never changes, is refused by the validator, that the integration copy passes with zero notes, that `src/board/ui.ts` equals the validated integration output, and that `BOARD_ENABLED` is not in `wrangler.jsonc`.
 - **Not proven:** anything on the deployed Worker, a real phone, real iOS Safari or Android Chrome rendering, screen-reader behaviour with real assistive technology, or a household that is not a fixture. Those need the deployment below.
 
+## Package 012 addendum (server side, not the Shelled files)
+The Shelled page was not at fault in the 0.10.0 phone failure: the session cookie (`SameSite=Strict`) was dropped on the redirect after a link tap from another app. Fixed in the Worker (`SameSite=Lax`); the original, integration files and hashes above are unchanged. Browser acceptance now includes an externally initiated tap in Chromium (desktop and mobile), WebKit and Firefox.
+
 ## Remaining known limits
 - Sign-out ends the browser session and clears the cookie; the capability link itself stays valid until it expires (7 days), is rotated by texting `BOARD` again, or is revoked by `DELETE`/`STOP`. This is the existing backend design (a bookmarked link keeps working until then), and the owner should know it.
 - Contrast was computed for the palette pairs used, not audited with a screen reader.

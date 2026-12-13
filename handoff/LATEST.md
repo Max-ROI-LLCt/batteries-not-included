@@ -1,26 +1,18 @@
-# Handoff — Execution Package 011: Christmas Eve Board released (Worker 0.10.0), phone acceptance pending
+# Handoff — Execution Package 012: board link repaired (Worker 0.10.1), fresh phone acceptance pending
 
-Date: 2026-12-13 · Commit: the one that adds this file (`git log -1 --format=%H -- handoff/LATEST.md`) · **Live: Worker 0.10.0, version `687347d2-44f5-4bde-b5ae-578e94b46a05`, `BOARD_ENABLED=1`.** Rollback target: `c912586e-865c-4352-a1ce-1cfcbd4a91f6` (0.9.0). Code commit deployed: `58001b86ab5b06d7789591bcaa2baef21a9ed7ff`.
+Date: 2026-12-13 · Commit: the one that adds this file (`git log -1 --format=%H -- handoff/LATEST.md`) · **Live: Worker 0.10.1, version `731101a7-f48d-49d8-ae45-76b3d23b2e32`, `BOARD_ENABLED=1`.** Rollback target: `687347d2-44f5-4bde-b5ae-578e94b46a05` (0.10.0; board links cannot be opened on phones in that version) and before it `c912586e-865c-4352-a1ce-1cfcbd4a91f6` (0.9.0, no board). Code commit deployed: `4cf1e10ee5fd8f4bed2418f15ae52fb2b82dc5bd`.
 
 ## Status
-- Deployed and verified from outside (details in SHIP-LOG): health/landing/privacy 200 with the BOARD text; every unauthenticated board path rejected (401/404/405); private headers and strict CSP; served `board.js` is byte-identical to the repaired Shelled integration source; messaging service, webhook (unsigned 401), contact card and CHECK configuration unchanged and healthy; executor probes 7/7 (after one transient first-run blip).
-- **Not yet verified: anything that needs a real session, the owner's phone.** Production acceptance stays "pending" until the sequence below is done.
-- Shelled provenance, hashes, diff, sponsor reference unchanged: `handoff/shelled/`, `handoff/SHELLED-SPONSOR-PROOF.md`.
+- **Failure (owner phone, 12:31 pm Central):** tapping the BOARD link showed "This link doesn't work". **Cause, reproduced in Chromium (desktop and Pixel 7), WebKit (iPhone 14) and Firefox, and in real workerd:** `SameSite=Strict` session cookie + 303 redirect; a link opened from another app starts a cross-site redirect chain, so the cookie is not sent on `/board`. My earlier tests only navigated directly, so they could not see it.
+- **Repair (0.10.1):** `SameSite=Lax` (Strict + interstitial also worked, Lax is smaller), writes additionally require `Sec-Fetch-Site: same-origin` when sent, clearer no-session page, content-free `/ops/board` diagnostics, **all earlier links retired** (including the one in your screenshot).
+- **Tests:** `npm run check` 462/462; browser acceptance 120/120 in four engines incl. external tap, rotation, expiry, forged cookie, signout, cross-site attacks; workerd e2e 54/54, 52/52, 61/61 (browser); smoke 26/26. Production (read-only): health 0.10.1, unauthenticated paths rejected, served `board.js` hash unchanged. **Not yet verified: your phone.**
+- Shelled original, integration, diff, hashes unchanged (`handoff/shelled/`). Merry Shipmas version 3 not recorded. No final submission.
 
-## Phone acceptance sequence (owner's phone, your own chat with the service)
-1. Text **HELP**. Expect two or three short messages; one starts "Want it on a bigger screen? Text BOARD…" and says the link works 7 days.
-2. Text **BOARD**. Expect a "Your Christmas Eve board…" message with a `batteries.kinganlogic.com/b/…` link, then one saying it works 7 days and to keep it private. **Do not paste the link to me or anyone.**
-3. Tap the link. You land on a clean `/board` address (no long code in the address bar). Check Gifts: your real gifts, each with a status word (Ready / Needs action / Still to check / Nothing found yet), where each requirement came from, and any question it is waiting on. The "N of M ready" line should equal what **LIST** says.
-4. Shopping List: change "You have" for AA (for example to 4, then 12). It says Saved; then text **SHOP**: same numbers. Clear the box and leave it: nothing should be deleted. Tap a tool "I have this" and back.
-5. Tonight: tick a job (if any); text **TONIGHT**: reflects it. Untick.
-6. Text **I have 3 AA**, return to the page tab: it should refresh itself (or reload) and show 3.
-7. Tap **Sign out**: the page empties at once. Reload the page address: "This link doesn't work" page.
-8. Tap the original text link again: it should open the board again (the link stays valid for 7 days; sign-out only ends this browser session).
-9. Text **BOARD** again: new link. Open the OLD link: it must now say "This link doesn't work". The new one works.
-10. Look at the page with your thumb only: targets easy to hit, no sideways scrolling, text readable.
-11. Optional (after 6:00 pm Central, when today's CHECK allowance resets): text **CHECK 1** to see CHECK still works end to end.
-12. Optional, only if you are happy to lose the chat's data: text **STOP** (or DELETE): the board link must stop working. I would skip this on your own chat; it is covered by tests.
-Tell me per step: worked / did not, and the exact words of anything odd. I will check server-side (content-free ops views) and then record the result, then Merry Shipmas version 3.
+## Fresh phone acceptance (one action first)
+**Before anything else:** the link you tapped earlier no longer works (retired on purpose; it was in a screenshot). Delete that screenshot/message if you can. **Text BOARD now** (a new link, issued after the repair), **tap it**, and tell me what you see. Do not paste the link anywhere.
+- Expected: the page opens at a clean `/board` address with your gifts. If you see a page that says "Your browser didn't keep the sign-in", tell me those exact words and which app opened the link (Messages, Chrome, in-app browser); I read `/ops/board` (content-free) to see which step failed.
+- If it opens, continue with the earlier sequence: 3 compare "N of M ready" with **LIST**; 4 change AA to 4 then 12 and compare with **SHOP**; 5 tick a Tonight job and compare with **TONIGHT**; 6 text **I have 3 AA** and return to the page; 7 **Sign out** then reload ("doesn't work" page); 8 tap the same text link again (reopens); 9 text **BOARD** again and check the OLD link now says "This link doesn't work"; 10 judge it by thumb (targets, no sideways scroll). Optional after 6:00 pm Central: **CHECK 1**.
+Tell me per step worked / did not.
 
 ## Draft Merry Shipmas version 3 (NOT recorded; waits for the phone test)
 Release description: "Christmas Eve Board is live. Text BOARD and get a private link (7 days, replaced when you text BOARD again, switched off by DELETE or STOP) to a page with your gifts and where each requirement came from, your combined shopping list with what you already own, and tonight's jobs. Tick things off or say what you own and text LIST or SHOP shows the same. The page design was built with Shelled; Claude Code corrected it against the real list data and tested it in a real browser on a phone-sized screen (attribution and diff in the repo). CHECK, caps, privacy and everything else are unchanged." Test: text BOARD to +1 415 294 6420 (or tap Start on https://batteries.kinganlogic.com/). Sponsor technical notes go only in the private sponsor field, never here.
