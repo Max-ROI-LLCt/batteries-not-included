@@ -4,7 +4,7 @@
 //   * the readiness core applies each event's mutation exactly once, and replays only UNSENT replies
 //     with the SAME idempotency keys, so a retry can never double-apply a gift or double-send a reply;
 //   * failures are bounded (MAX_ATTEMPTS, backoff); an opt-out (Linq 2024) is honoured and never retried.
-import { emptyState, handleEvent, markSent, type HouseholdState, type InboundEvent, type LookupFinding, type Outbound } from "../core";
+import { emptyState, handleEvent, markSent, parseCommand, type HouseholdState, type InboundEvent, type LookupFinding, type Outbound } from "../core";
 import type { VisionResult } from "../azure/vision";
 import type { MediaResult } from "../linq/media";
 import type { LookupOutcome } from "../lookup/lookup";
@@ -34,6 +34,12 @@ export interface ProcessorDeps {
     budget(): Promise<boolean>;
     run(name: string, identifier: string | null): Promise<LookupOutcome>;
   };
+  /** Off unless the owner approves and configures a contact card: share it at most once per UTC day per chat, after our first reply. */
+  shareContactCard?: boolean;
+  /** Mention the provider's automatic sandbox notice in the welcome (remove when the line is no longer a test line). */
+  providerNotice?: boolean;
+  /** Christmas Eve Board capability links. Absent = the board is not open. `issue` rotates: the previous link stops working. */
+  board?: { issue?: () => Promise<string>; revoke(): void };
   privacyUrl: string | null;
   /** Public activity feed: generic allowlisted keys only (see ./activity.ts). Failure never blocks a reply. */
   mirror?(kind: string, ms?: number | null): Promise<void>;
@@ -51,7 +57,7 @@ export class ChatProcessor {
     const { storage: s } = this.d;
     const now = this.d.now();
     return s.transaction(() => {
-      s.putMeta({ linqChatId: msg.linqChatId });
+      s.putMeta({ ...(s.getMeta() ?? {}), linqChatId: msg.linqChatId }); // keep cardDay
       const job: Job = {
         eventId: msg.eventId,
         kind: msg.media ? "photo" : "text",
@@ -122,7 +128,13 @@ export class ChatProcessor {
             extraction: job.vision?.state === "done" ? job.vision.extraction : null,
             unavailable: job.vision?.state === "failed" && job.vision.reason === "unavailable",
           };
-    const opts = { privacyUrl: this.d.privacyUrl, lookup: this.d.lookup !== undefined };
+    const opts: { privacyUrl: string | null; lookup: boolean; providerNotice: boolean; boardLink?: string } = { privacyUrl: this.d.privacyUrl, lookup: this.d.lookup !== undefined, providerNotice: this.d.providerNotice === true };
+    const cmd = job.kind === "text" ? parseCommand(job.text ?? "").type : null;
+    if (cmd === "board" && this.d.board?.issue && s.getState()?.optedOut !== true) {
+      // Checkpointed: an at-least-once retry reuses the same link instead of rotating it again.
+      if (!job.board) { job.board = { url: await this.d.board.issue() }; s.putJob(job); }
+      opts.boardLink = job.board.url;
+    }
     const apply = (ev: InboundEvent) => {
       const before = s.getState();
       const r = s.transaction(() => {
@@ -137,6 +149,8 @@ export class ChatProcessor {
       return r;
     };
     const result = apply(event);
+    // DELETE and STOP end any private board link, also on a redelivery (idempotent).
+    if (cmd === "delete" || cmd === "stop") this.d.board?.revoke();
 
     // 4. Send each unsent reply with its stable idempotency key.
     let status = await this.sendAll(job, job.eventId, result.replies);
@@ -156,10 +170,24 @@ export class ChatProcessor {
       }
     }
 
+    // 4c. Optional branded contact card (default off). Only after at least one reply was accepted; once per day per chat.
+    if (this.d.shareContactCard && job.firstReplyAt !== undefined && !s.getState()?.optedOut) await this.offerContactCard();
+
     // 5. Finished: delete the inbound attachment (best effort) and every temporary reference.
     if (job.media?.id) await sender.deleteAttachment(job.media.id);
     s.deleteJob(job.eventId);
     return "done";
+  }
+
+  private async offerContactCard(): Promise<void> {
+    const { storage: s, sender } = this.d;
+    const meta = s.getMeta();
+    if (!meta) return;
+    const day = new Date(this.d.now()).toISOString().slice(0, 10);
+    if (meta.cardDay === day) return;
+    s.putMeta({ ...meta, cardDay: day }); // mark first: a failure must never turn into a retry storm
+    const r = await sender.shareContactCard(meta.linqChatId);
+    this.d.log("contact_card", { result: r });
   }
 
   /** Send unsent replies in order. "dropped" = opt-out/permanent failure/gave up: the rest are discarded, not retried. */

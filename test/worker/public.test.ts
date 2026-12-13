@@ -134,3 +134,14 @@ describe("POST /api/brain", () => {
     expect(t).not.toMatch(/api[-_]?key|salt/i);
   });
 });
+
+describe("brand image for the optional contact card", () => {
+  it("serves a real PNG publicly, cached, with nosniff", async () => {
+    const res = await get("/brand/contact-card.png", {} as AppEnv);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toBe("image/png");
+    const b = new Uint8Array(await res.arrayBuffer());
+    expect([...b.subarray(0, 8)]).toEqual([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    expect(b.length).toBeGreaterThan(1000);
+  });
+});

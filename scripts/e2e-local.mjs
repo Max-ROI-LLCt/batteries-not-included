@@ -102,7 +102,7 @@ const media = (host = `127.0.0.1:${MOCK_PORT}`) => [{ type: "media", id: "att_" 
 const vars = {
   LOCAL_TEST_MODE: "1", LOCAL_LINQ_BASE_URL: `http://127.0.0.1:${MOCK_PORT}`, LOCAL_MEDIA_HOSTS: `127.0.0.1:${MOCK_PORT}`,
   AZURE_OPENAI_BASE_URL: `http://127.0.0.1:${MOCK_PORT}`, AZURE_OPENAI_DEPLOYMENT: "local-mock", AZURE_OPENAI_API_KEY: "fake-azure",
-  LINQ_API_KEY: "fake-linq", LINQ_WEBHOOK_SECRET: WH_SECRET, ID_SALT: "local-e2e-salt", LINQ_PHONE_NUMBER: LINE, ADMIN_TOKEN: ADMIN,
+  LINQ_API_KEY: "fake-linq", LINQ_WEBHOOK_SECRET: WH_SECRET, ID_SALT: "local-e2e-salt", LINQ_PHONE_NUMBER: LINE, ADMIN_TOKEN: ADMIN, BOARD_ENABLED: "1",
 };
 const args = ["dev", "--local", "--ip", "127.0.0.1", "--port", String(DEV_PORT), "--persist-to", `/tmp/bni-e2e-${process.pid}`, ...Object.entries(vars).flatMap(([k, v]) => ["--var", `${k}:${v}`])];
 const child = spawn(path.join(root, "node_modules/.bin/wrangler"), args, { cwd: root, env: { ...process.env, WRANGLER_SEND_METRICS: "false", NO_COLOR: "1", CI: "1" }, stdio: ["ignore", "pipe", "pipe"] });
@@ -228,6 +228,28 @@ try {
   await waitFor(() => false, 2500);
   const t2 = JSON.stringify((await (await fetch(`${base}/api/turns`)).json()).turns);
   check("after MIRROR OFF nothing new appears in the public feed", t1 === t2, `before=${nBefore}`);
+
+  // 10b. Christmas Eve Board backend (no UI yet): link by text, cookie exchange, state, write, revocation
+  const b0 = sent().length;
+  await post(event(text("BOARD")));
+  check("BOARD: a private link is sent", await waitFor(() => sent().length > b0 && sent().slice(b0).some((m) => /\/b\/[0-9a-f]{32}\.[A-Za-z0-9_-]{43}/.test(m.text))));
+  const link = sent().slice(b0).map((m) => m.text.match(/\/b\/[0-9a-f]{32}\.[A-Za-z0-9_-]{43}/)?.[0]).find(Boolean);
+  const ex = await fetch(`${base}${link}`, { redirect: "manual" });
+  const ck = (ex.headers.get("set-cookie") ?? "").split(";")[0];
+  check("board link exchanges for a private cookie and a clean redirect", ex.status === 303 && ex.headers.get("location") === "/board" && /^__Host-bni_board=/.test(ck) && !JSON.stringify([...ex.headers]).includes(link.split(".")[1]));
+  const bv = await (await fetch(`${base}/api/board`, { headers: { cookie: ck } })).json();
+  check("board shows the same gifts as LIST (real workerd Durable Object state)", Array.isArray(bv.view?.gifts) && bv.view.gifts.length >= 1 && /Robo-Pup/.test(JSON.stringify(bv.view.gifts)), JSON.stringify(bv).slice(0, 120));
+  const wr = await fetch(`${base}/api/board/action`, { method: "POST", headers: { cookie: ck, origin: base, "content-type": "application/json" }, body: JSON.stringify({ type: "owned", item: "AA", qty: 7 }) });
+  const wj = await wr.json();
+  check("board write persists to the same chat state", wr.status === 200 && wj.view?.inventory?.AA === 7);
+  const b1 = sent().length;
+  await post(event(text("SHOP")));
+  check("text SHOP reflects the board change", await waitFor(() => sent().length > b1) && /you have 7/.test(sent().slice(b1).map((m) => m.text).join(" ")));
+  await post(event(text("BOARD")));
+  await waitFor(() => sent().slice(b1).filter((m) => /\/b\//.test(m.text)).length >= 1);
+  const old = await fetch(`${base}/api/board`, { headers: { cookie: ck } });
+  check("texting BOARD again rotates: the earlier session stops working", old.status === 401);
+  check("an invalid link gives the same 404 as an expired one", (await fetch(`${base}/b/${"0".repeat(32)}.${"A".repeat(43)}`)).status === 404);
 
   // 11. STOP then silence
   const s5 = sent().length;

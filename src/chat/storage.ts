@@ -49,6 +49,9 @@ export class SqlChatStorage implements ChatStorage {
   }
   getState() { const v = this.kvGet("state"); return v ? (JSON.parse(v) as HouseholdState) : null; }
   putState(s: HouseholdState) { this.kvPut("state", JSON.stringify(s)); }
+  getBoard() { const v = this.kvGet("board"); return v ? (JSON.parse(v) as { hash: string; expiresAt: number }) : null; }
+  putBoard(b: { hash: string; expiresAt: number }) { this.kvPut("board", JSON.stringify(b)); }
+  clearBoard() { this.sql.exec("DELETE FROM kv WHERE key = 'board'"); }
   getMeta() { const v = this.kvGet("meta"); return v ? (JSON.parse(v) as ChatMeta) : null; }
   putMeta(m: ChatMeta) { this.kvPut("meta", JSON.stringify(m)); }
   insertJob(job: Job) {

@@ -27,9 +27,9 @@ export function chunk(lines: string[], maxMessages = MAX_MESSAGES): string[] {
   return kept;
 }
 
-export function welcome(privacyUrl: string | null): string[] {
+export function welcome(privacyUrl: string | null, providerNotice = false): string[] {
   return [
-    "Hi! I'm Batteries Not Included. Text me a photo of a gift's box and I'll tell you the batteries, tools and setup it needs before Christmas morning. For adults only; please don't send photos of children.",
+    (providerNotice ? "Hi! If you got a note from Linq (our text-message provider) first, that is their automatic notice, not me. " : "Hi! ") + "I'm Batteries Not Included. Text me a photo of a gift's box and I'll tell you the batteries, tools and setup it needs before Christmas morning. For adults only; please don't send photos of children.",
     "Every gift joins one shopping list and one plan for tonight. Try: LIST, SHOP, TONIGHT, I have 12 AA, DONE <item>, REMOVE <gift>. Send the first box photo whenever you're ready.",
     "Privacy: I keep your gift list so I can build the plan, and I don't keep your photos after reading them. Your messaging provider may keep messages under its own policy. A public feed shows only generic lines like \"Photo received\"; text MIRROR OFF to hide yours. Text DELETE to erase your data or STOP to end." +
       (privacyUrl ? ` Details: ${privacyUrl}` : ""),

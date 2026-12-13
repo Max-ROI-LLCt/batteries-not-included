@@ -18,9 +18,15 @@ export interface Job {
   /** Checkpoint of the online lookup so a retry never repeats a (paid) search. */
   lookup?: { giftId: string; finding: import("../core").LookupFinding | null };
   firstReplyAt?: number;
+  /** The board link issued for this BOARD message (a capability: deleted with the job, never logged). */
+  board?: { url: string };
 }
 
-export interface ChatMeta { linqChatId: string }
+export interface ChatMeta {
+  linqChatId: string;
+  /** UTC day (YYYY-MM-DD) on which we last offered the contact card in this chat (at most once a day). */
+  cardDay?: string;
+}
 
 /** Everything the processor needs from persistence. Backed by Durable Object SQLite in production. */
 export interface ChatStorage {

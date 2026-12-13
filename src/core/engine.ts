@@ -30,6 +30,10 @@ const MAX_EVENT_ID = 256;
 export interface EngineOptions {
   /** Public privacy page URL for the START message. Omitted until one exists. */
   privacyUrl?: string | null;
+  /** Test-line only: mention that the text-message provider may have sent its own automatic notice first. */
+  providerNotice?: boolean;
+  /** Private Christmas Eve Board link for THIS message, already issued by the host (the core never makes secrets). Absent = board not open. */
+  boardLink?: string | null;
   /** True when the worker can run an automatic online lookup after a photo. Off = ask the user instead. */
   lookup?: boolean;
 }
@@ -99,7 +103,7 @@ function onText(s: HouseholdState, _eventId: string, text: unknown, opts: Engine
   }
   if (cmd.type === "start") {
     s.optedOut = false;
-    return welcome(opts.privacyUrl ?? null);
+    return welcome(opts.privacyUrl ?? null, opts.providerNotice === true);
   }
   if (cmd.type === "delete") {
     wipe(s);
@@ -122,7 +126,9 @@ function onText(s: HouseholdState, _eventId: string, text: unknown, opts: Engine
         ? "Your activity can appear in the public feed again, as generic lines like \"Photo received\". It never shows your messages, gifts or number. Text MIRROR OFF to hide it."
         : "Done. Your activity is hidden from the public feed from now on."];
     case "board":
-      return ["The Christmas Eve Board isn't available yet. LIST, SHOP and TONIGHT work now."];
+      return opts.boardLink
+        ? [`Your Christmas Eve board, a private page for your gifts, shopping list and tonight's jobs:\n${opts.boardLink}`, "The link works for 7 days and anyone who has it can see your list, so keep it to yourself. Text BOARD again for a new link; that turns this one off."]
+        : ["The Christmas Eve Board isn't open yet. LIST, SHOP and TONIGHT work now."];
     case "check":
       return ["CHECK isn't available yet. Text LIST to see what I know so far."];
     case "have":

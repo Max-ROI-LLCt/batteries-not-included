@@ -9,6 +9,8 @@ export interface Sender {
   send(chatId: string, text: string, idempotencyKey: string, overrideOptout: boolean): Promise<SendOutcome>;
   typing(chatId: string): Promise<void>;
   deleteAttachment(attachmentId: string): Promise<void>;
+  /** iMessage "Name and Photo Sharing": pushes the line's configured contact card into the chat. Best effort, never throws. */
+  shareContactCard(chatId: string): Promise<"shared" | "no_card" | "failed">;
 }
 
 export function classifyError(e: unknown): Extract<SendOutcome, { ok: false }> {
@@ -54,6 +56,10 @@ export function createSender(cfg: LinqClientConfig): Sender {
     },
     async typing(chatId) {
       try { await client.chats.typing.start(chatId, { timeout: 2000 }); } catch { /* best effort */ }
+    },
+    async shareContactCard(chatId) {
+      try { await client.chats.shareContactCard(chatId, { timeout: 4000 }); return "shared"; }
+      catch (e) { return e instanceof APIError && e.code === 2012 ? "no_card" : "failed"; }
     },
     async deleteAttachment(attachmentId) {
       try { await client.attachments.delete(attachmentId, { timeout: 4000 }); } catch { /* best effort */ }

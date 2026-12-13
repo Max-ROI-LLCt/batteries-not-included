@@ -36,6 +36,7 @@
     "MS_PROJECT_ID": "batteries-not-included",
     "MS_PROJECT_SLUG": "batteries-not-included",
     "TELEMETRY_ENABLED": "1",
-    "PUBLIC_LAUNCH": "1"
+    "PUBLIC_LAUNCH": "1",
+    "PROVIDER_NOTICE": "1"
   }
 }

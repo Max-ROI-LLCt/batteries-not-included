@@ -7,6 +7,8 @@ import { lookupGift } from "../lookup/lookup";
 import { DEFAULT_PAGE_LIMITS } from "../lookup/page";
 import { AGGREGATE_NAME } from "../worker/handler";
 import { ChatProcessor } from "./processor";
+import { applyBoardAction, boardView, emptyState, type BoardAction, type BoardView } from "../core";
+import { BOARD_TTL_MS, newSecret, sha256Hex } from "../board/session";
 import { SqlChatStorage } from "./storage";
 import type { EnqueueResult } from "./types";
 
@@ -15,6 +17,7 @@ export const DEFAULT_VISION_TIMEOUT_MS = 9000;
 export const DEFAULT_LOOKUP_CAP = 150;
 export const LOOKUP_SEARCH_TIMEOUT_MS = 9000;
 const PRIVACY_URL = "https://batteries.kinganlogic.com/privacy";
+const BOARD_ORIGIN = "https://batteries.kinganlogic.com";
 
 /** Per-chat Durable Object (SQLite). One per direct chat, named by a salted HMAC of the sender. */
 export class ChatStore extends DurableObject<Env> {
@@ -64,8 +67,50 @@ export class ChatStore extends DurableObject<Env> {
                 ),
             },
           }),
+      board: {
+        revoke: () => this.storage.clearBoard(),
+        // Off unless BOARD_ENABLED=1 (the page itself is the Shelled-built UI; see handoff/SHELLED-BRIEF.md).
+        ...(e["BOARD_ENABLED"] === "1" ? { issue: () => this.boardIssue() } : {}),
+      },
+      shareContactCard: e["CONTACT_CARD_SHARE"] === "1",
+      providerNotice: e["PROVIDER_NOTICE"] === "1",
       privacyUrl: PRIVACY_URL,
       log: (event, fields) => console.log(JSON.stringify({ event, ...fields })),
+    });
+  }
+
+  // ---- Christmas Eve Board (private, capability-based; see src/board/session.ts) ----
+
+  /** Issues a fresh link and replaces any earlier one. Returns the full URL (a secret: never logged). */
+  private async boardIssue(): Promise<string> {
+    const name = this.ctx.id.name;
+    if (!name) throw new Error("chat has no name");
+    const secret = newSecret();
+    this.storage.putBoard({ hash: await sha256Hex(secret), expiresAt: Date.now() + BOARD_TTL_MS });
+    return `${BOARD_ORIGIN}/b/${name}.${secret}`;
+  }
+
+  /** The stored link expiry if `secretHash` is the current, unexpired link; otherwise null (invalid, rotated, expired or deleted). */
+  async boardCheck(secretHash: string): Promise<number | null> {
+    const b = this.storage.getBoard();
+    if (!b || b.expiresAt <= Date.now() || b.hash !== secretHash) return null;
+    return b.expiresAt;
+  }
+
+  async boardRead(secretHash: string): Promise<BoardView | null> {
+    if ((await this.boardCheck(secretHash)) === null) return null;
+    const st = this.storage.getState();
+    return boardView(st && !st.optedOut ? st : emptyState());
+  }
+
+  async boardWrite(secretHash: string, action: BoardAction): Promise<{ ok: true; view: BoardView } | { ok: false; error: string }> {
+    if ((await this.boardCheck(secretHash)) === null) return { ok: false, error: "unauthorized" };
+    return this.storage.transaction(() => {
+      const st = this.storage.getState() ?? emptyState();
+      const r = applyBoardAction(st, action);
+      if (!r.ok) return r;
+      this.storage.putState(st);
+      return { ok: true as const, view: boardView(st) };
     });
   }
 

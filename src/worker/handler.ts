@@ -46,6 +46,7 @@ const SECURITY_HEADERS: Record<string, string> = {
  * path (as tooloffer does) so the injected CSP stays well-formed; every other script, including the
  * zone's optional analytics beacon, remains blocked.
  */
+import { contactCardPng } from "./brand";
 import { MS_ORIGIN, MS_SCRIPT_URL } from "./landing";
 function htmlCsp(origin: string): string {
   return [
@@ -167,6 +168,8 @@ export async function handleRequest(request: Request, env: AppEnv): Promise<Resp
       status: 200,
       headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=300", "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'", ...SECURITY_HEADERS },
     });
+  } else if (url.pathname === "/brand/contact-card.png") {
+    res = contactCardPng();
   } else if (url.pathname === "/app.js") {
     res = text(APP_JS, "text/javascript; charset=utf-8", "public, max-age=300");
   } else if (url.pathname === "/api/turns") {

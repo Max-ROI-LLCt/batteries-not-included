@@ -5,3 +5,4 @@ export { emptyState, handleEvent, markSent, MAX_EVENTS, type EngineOptions } fro
 export { computeReadiness, computeTonight, inventoryKey } from "./readiness";
 export { sanitizeText, normalizeBatteryType, normalizeItemName } from "./text";
 export { needsLookup } from "./gifts";
+export { boardView, applyBoardAction, parseBoardAction, type BoardView, type BoardAction } from "./board";

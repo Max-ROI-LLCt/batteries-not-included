@@ -472,8 +472,16 @@ describe("untrusted input", () => {
 describe("not-yet-built features are honest", () => {
   it("BOARD and CHECK say they are unavailable instead of pretending", () => {
     const { replies } = run([text("BOARD"), text("CHECK robo")]);
-    expect(replies[0]!.join(" ")).toMatch(/isn't available yet/);
+    expect(replies[0]!.join(" ")).toMatch(/isn't open yet/);
     expect(replies[1]!.join(" ")).toMatch(/isn't available yet/);
+  });
+  it("BOARD with an issued link sends it with the privacy rules; the core never invents a link", () => {
+    const r = handleEvent(emptyState(), { eventId: "b1", kind: "text", text: "board" }, { boardLink: "https://example.test/b/x" });
+    const all = r.replies.map((x) => x.text).join("\n");
+    expect(r.replies).toHaveLength(2);
+    expect(all).toContain("https://example.test/b/x");
+    expect(all).toMatch(/7 days/);
+    expect(all).toMatch(/Text BOARD again for a new link/);
   });
 });
 

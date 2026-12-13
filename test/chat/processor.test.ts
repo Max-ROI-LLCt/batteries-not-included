@@ -29,6 +29,7 @@ class Harness {
   sends: { chatId: string; text: string; key: string; override: boolean }[] = [];
   sendScript: SendOutcome[] = []; // consumed one per send call; empty = ok
   typings = 0;
+  cardShares = 0;
   deletedAttachments: string[] = [];
   mediaCalls = 0;
   mediaResult: MediaResult = { ok: true, bytes: JPEG, mime: "image/jpeg" };
@@ -56,6 +57,7 @@ class Harness {
       },
       typing: async () => { this.typings++; },
       deleteAttachment: async (id) => { this.deletedAttachments.push(id); },
+      shareContactCard: async () => { this.cardShares++; return "shared" as const; },
     },
     fetchMedia: async () => { this.mediaCalls++; return this.mediaResult; },
     visionBudget: async () => this.budgetLeft-- > 0,
@@ -482,5 +484,71 @@ describe("automatic lookup stage", () => {
     expect(h.visionCalls).toBe(1);
     expect(h.lookupCalls).toBe(1);
     expect(h.sends).toHaveLength(0);
+  });
+});
+
+describe("optional branded contact card", () => {
+  it("is OFF unless explicitly enabled: no share call, ever", async () => {
+    h.p.enqueue(h.text("e0", "START")); await h.drain();
+    h.t += 10; h.p.enqueue(h.text("e1", "HELP")); await h.drain();
+    expect(h.cardShares).toBe(0);
+  });
+  it("when enabled: offered after the first reply, then at most once per UTC day, never when opted out", async () => {
+    h.deps.shareContactCard = true;
+    h.p.enqueue(h.text("e0", "START")); await h.drain();
+    expect(h.cardShares).toBe(1);
+    h.t += 10; h.p.enqueue(h.text("e1", "HELP")); await h.drain();
+    expect(h.cardShares).toBe(1); // same day
+    h.t += 24 * 3600 * 1000; h.p.enqueue(h.text("e2", "HELP")); await h.drain();
+    expect(h.cardShares).toBe(2); // next day
+    h.t += 10; h.p.enqueue(h.text("e3", "STOP")); await h.drain();
+    h.t += 24 * 3600 * 1000; h.p.enqueue(h.text("e4", "LIST")); await h.drain();
+    expect(h.cardShares).toBe(2); // opted out: nothing more
+  });
+  it("a failed or missing card never affects the reply and is not retried the same day", async () => {
+    h.deps.shareContactCard = true;
+    h.deps.sender.shareContactCard = async () => { h.cardShares++; return "no_card"; };
+    h.p.enqueue(h.text("e0", "START")); await h.drain();
+    h.t += 10; h.p.enqueue(h.text("e1", "HELP")); await h.drain();
+    expect(h.cardShares).toBe(1);
+    expect(h.sends.length).toBeGreaterThan(1);
+  });
+});
+
+describe("Christmas Eve Board link", () => {
+  function withBoard() {
+    const calls = { issued: 0, revoked: 0 };
+    h.deps.board = { issue: async () => `https://example.test/b/${"c".repeat(32)}.secret${++calls.issued}`, revoke: () => { calls.revoked++; } };
+    return calls;
+  }
+  it("without an issuer the board is honestly 'not open' and no link is created", async () => {
+    h.deps.board = { revoke: () => undefined };
+    h.p.enqueue(h.text("e0", "START")); await h.drain(); h.sends.length = 0;
+    h.t += 10; h.p.enqueue(h.text("e1", "BOARD")); await h.drain();
+    expect(h.sends.map((s) => s.text).join(" ")).toMatch(/isn't open yet/);
+  });
+  it("BOARD sends the link once; a retried alarm reuses the same link instead of rotating again", async () => {
+    const calls = withBoard();
+    h.p.enqueue(h.text("e0", "START")); await h.drain(); h.sends.length = 0;
+    h.sendScript = [{ ok: false, kind: "retryable", status: 503, code: 4004 }]; // the first send fails, the alarm retries
+    h.t += 10; h.p.enqueue(h.text("e1", "BOARD")); await h.drain();
+    const linkMsgs = h.sends.filter((s) => s.text.includes("/b/"));
+    expect(linkMsgs.length).toBeGreaterThan(0);
+    expect(new Set(linkMsgs.map((s) => s.text)).size).toBe(1);
+    expect(calls.issued).toBe(1);
+    expect(h.sends.map((s) => s.text).join(" ")).toMatch(/Text BOARD again for a new link/);
+  });
+  it("each new BOARD message rotates; DELETE and STOP revoke", async () => {
+    const calls = withBoard();
+    h.p.enqueue(h.text("e0", "START")); await h.drain();
+    h.t += 10; h.p.enqueue(h.text("e1", "BOARD")); await h.drain();
+    h.t += 10; h.p.enqueue(h.text("e2", "BOARD")); await h.drain();
+    expect(calls.issued).toBe(2);
+    h.t += 10; h.p.enqueue(h.text("e3", "DELETE")); await h.drain();
+    expect(calls.revoked).toBe(1);
+    h.t += 10; h.p.enqueue(h.text("e4", "STOP")); await h.drain();
+    expect(calls.revoked).toBe(2);
+    h.t += 10; h.p.enqueue(h.text("e5", "BOARD")); await h.drain();
+    expect(calls.issued).toBe(2); // opted out: no new link
   });
 });

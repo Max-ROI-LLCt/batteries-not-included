@@ -56,7 +56,7 @@ const timed = async (url, init) => {
   return { res, body, ms: Math.round(performance.now() - t0) };
 };
 
-await withDev(8791, [], async (base) => {
+await withDev(8791, ["--var", "PUBLIC_LAUNCH:0"], async (base) => {
   const home = await timed(`${base}/`);
   check("GET / -> 200 text/html", home.res.status === 200 && /^text\/html/.test(home.res.headers.get("content-type") ?? ""), `${home.ms}ms, ${home.body.length} bytes`);
   check("landing: headline + honest pre-launch state", home.body.includes("Everything under the tree <em>works</em> on Christmas morning.") && home.body.includes("Texting hasn't opened yet"));
