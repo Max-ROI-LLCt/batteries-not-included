@@ -1,7 +1,7 @@
 # batteries-not-included
 Text a gift-box photo. Know what you need before Christmas morning. A Kingan Logic product built for Merry Shipmas 2026.
 
-**Status: pre-launch, local only.** Nothing is deployed, no phone number exists, and no message has been sent. See `SHIP-LOG.md` for the evidence-backed history and `handoff/LATEST.md` for the current receipt. Governing instructions: `CLAUDE.md`, `LAUNCH_KIT.md`.
+**Status: live** at https://batteries.kinganlogic.com/ (Worker 0.10.1; Linq line, Luxor CHECK and the Shelled-built Christmas Eve Board in production). See `SHIP-LOG.md` for the evidence-backed history, `handoff/LATEST.md` for the current receipt and `handoff/ASTRA-REENTRY.md` for operations and open obligations.
 
 ## Layout
 - `src/core/` — deterministic gift-readiness core (no Linq, no network, no clock). Validates untrusted recognition output, merges follow-up photos, does inventory arithmetic, handles START/STOP/DELETE/LIST/SHOP/TONIGHT/DONE/REMOVE and event dedup plus a duplicate-reply guard.
