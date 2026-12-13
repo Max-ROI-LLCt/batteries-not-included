@@ -9,6 +9,7 @@ export type Command =
   | { type: "shop" }
   | { type: "tonight" }
   | { type: "board" }
+  | { type: "mirror"; on: boolean }
   | { type: "check"; arg: string }
   | { type: "done"; ref: string }
   | { type: "remove"; ref: string }
@@ -50,6 +51,8 @@ export function parseCommand(text: string): Command {
   if (["tonight", "tonight's list", "tonights list", "what to do tonight", "to do tonight", "what do i do tonight", "tonight's tasks"].includes(t)) {
     return { type: "tonight" };
   }
+  if (t === "mirror off" || t === "mirror out" || t === "hide my activity") return { type: "mirror", on: false };
+  if (t === "mirror on" || t === "mirror in" || t === "show my activity") return { type: "mirror", on: true };
   if (t === "board" || t === "christmas eve board" || t === "my board") return { type: "board" };
   if (t === "check" || t.startsWith("check ")) return { type: "check", arg: t.slice(5).trim() };
 

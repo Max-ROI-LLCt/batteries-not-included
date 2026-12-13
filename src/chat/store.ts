@@ -14,7 +14,7 @@ export const DEFAULT_VISION_CAP = 300;
 export const DEFAULT_VISION_TIMEOUT_MS = 9000;
 export const DEFAULT_LOOKUP_CAP = 150;
 export const LOOKUP_SEARCH_TIMEOUT_MS = 9000;
-const PRIVACY_URL = "https://batteries.kinganlogic.com/#privacy";
+const PRIVACY_URL = "https://batteries.kinganlogic.com/privacy";
 
 /** Per-chat Durable Object (SQLite). One per direct chat, named by a salted HMAC of the sender. */
 export class ChatStore extends DurableObject<Env> {
@@ -47,6 +47,7 @@ export class ChatStore extends DurableObject<Env> {
           mime,
         ),
       recordMetric: (kind, ms, ok) => agg.recordLatency(kind, ms, ok),
+      mirror: (kind, ms) => agg.recordMirror(kind, ms ?? null),
       ...(e["LOOKUP_ENABLED"] === "0"
         ? {}
         : {

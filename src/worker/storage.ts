@@ -1,4 +1,5 @@
 import { DurableObject } from "cloudflare:workers";
+import { isMirrorKind, MIRROR_KINDS, type MirrorKind, type PublicTurn } from "./mirror";
 
 export const SCHEMA_VERSION = 1;
 const LATENCY_KEEP = 1000;
@@ -21,6 +22,8 @@ export class AggregateStore extends DurableObject<Env> {
       sql.exec("INSERT OR IGNORE INTO meta (key, value) VALUES ('schema_version', ?)", String(SCHEMA_VERSION));
       sql.exec("CREATE TABLE IF NOT EXISTS budget (day TEXT PRIMARY KEY, vision INTEGER NOT NULL)");
       sql.exec("CREATE TABLE IF NOT EXISTS budget_kind (day TEXT NOT NULL, kind TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (day, kind))");
+      sql.exec("CREATE TABLE IF NOT EXISTS mirror (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, kind TEXT NOT NULL, ms INTEGER)");
+      sql.exec("CREATE TABLE IF NOT EXISTS reported (hash TEXT PRIMARY KEY, ts INTEGER NOT NULL)");
       sql.exec("CREATE TABLE IF NOT EXISTS latency (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, kind TEXT NOT NULL, ms INTEGER NOT NULL, ok INTEGER NOT NULL)");
     });
   }
@@ -57,6 +60,46 @@ export class AggregateStore extends DurableObject<Env> {
       sql.exec("DELETE FROM budget_kind WHERE day < date(?, '-3 days')", day);
       return true;
     });
+  }
+
+  /** Append one allowlisted, content-free activity line to the public feed (bounded to the newest 50). */
+  async recordMirror(kind: string, ms: number | null = null): Promise<void> {
+    if (!isMirrorKind(kind)) return; // unknown kinds are dropped, never stored
+    const sql = this.ctx.storage.sql;
+    sql.exec("INSERT INTO mirror (ts, kind, ms) VALUES (?, ?, ?)", Date.now(), kind, ms === null ? null : Math.max(0, Math.round(ms)));
+    sql.exec("DELETE FROM mirror WHERE id <= (SELECT MAX(id) FROM mirror) - 50");
+  }
+
+  /** The newest `n` public lines, oldest first. Timestamps are rounded to the minute. */
+  async recentTurns(n = 5): Promise<PublicTurn[]> {
+    const rows = [...this.ctx.storage.sql.exec<{ ts: number; kind: string; ms: number | null }>("SELECT ts, kind, ms FROM mirror ORDER BY id DESC LIMIT ?", Math.min(20, Math.max(1, n)))];
+    return rows.reverse().filter((r) => isMirrorKind(r.kind)).map((r) => {
+      const def = MIRROR_KINDS[r.kind as MirrorKind];
+      const text = r.kind === "reply_sent" && r.ms !== null ? `Replied in ${(r.ms / 1000).toFixed(1)} s` : def.text;
+      return { at: new Date(Math.floor(r.ts / 60_000) * 60_000).toISOString(), side: def.side, text };
+    });
+  }
+
+  /** Aggregate-only public numbers: how many replies, and receipt-to-first-reply latency. No per-user data. */
+  async publicStats(): Promise<{ replies: number; medianReplyMs: number | null; p95ReplyMs: number | null }> {
+    const rows = [...this.ctx.storage.sql.exec<{ ms: number }>("SELECT ms FROM latency WHERE kind IN ('photo','text') AND ok = 1 ORDER BY id DESC LIMIT 200")];
+    const ms = rows.map((r) => r.ms).sort((a, b) => a - b);
+    const q = (p: number) => (ms.length ? ms[Math.min(ms.length - 1, Math.floor(p * ms.length))]! : null);
+    return { replies: ms.length, medianReplyMs: q(0.5), p95ReplyMs: q(0.95) };
+  }
+
+  /** true if `hash` was newly recorded (first time this person is reported); false if already reported. */
+  async markReported(hash: string): Promise<boolean> {
+    if (!/^u_[0-9a-f]{24}$/.test(hash)) return false;
+    const sql = this.ctx.storage.sql;
+    return this.ctx.storage.transactionSync(() => {
+      if ([...sql.exec("SELECT 1 FROM reported WHERE hash = ?", hash)].length) return false;
+      sql.exec("INSERT INTO reported (hash, ts) VALUES (?, ?)", hash, Date.now());
+      return true;
+    });
+  }
+  async unmarkReported(hash: string): Promise<void> {
+    this.ctx.storage.sql.exec("DELETE FROM reported WHERE hash = ?", hash);
   }
 
   async recordLatency(kind: string, ms: number, ok: boolean): Promise<void> {

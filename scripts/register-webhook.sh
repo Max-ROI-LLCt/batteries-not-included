@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# HISTORICAL (used once on 2026-12-13, subscription a84cd656-...). It calls /admin/linq/* routes that were REMOVED from the
+# Worker before public launch (see git history before the "Package 004" admin trim). To re-register, restore those routes
+# in a throwaway build or use the Linq API directly; do not re-add them to the public Worker.
 # Registers the Linq webhook subscription and stores its signing secret as the Worker secret
 # LINQ_WEBHOOK_SECRET WITHOUT ever displaying it. RUN ONLY AFTER EXPLICIT OWNER APPROVAL (CLAUDE.md:
 # webhook changes are protected operations). Uses the token-gated /admin routes of the deployed Worker, because

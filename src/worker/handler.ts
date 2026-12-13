@@ -1,13 +1,17 @@
 // Request handling, kept free of `cloudflare:workers` imports so it can be unit-tested in Node
 // with a fake storage binding and exercised for real under `wrangler dev` (scripts/smoke-local.mjs).
 import pkg from "../../package.json";
-import { renderLanding, renderLlmsTxt, validPublicNumber } from "./landing";
+import { renderLanding, renderLlmsTxt, renderPrivacy, validPublicNumber } from "./landing";
+import { APP_JS } from "./assets";
+import type { PublicTurn } from "./mirror";
 
 export const SERVICE = "batteries-not-included";
 export const VERSION: string = pkg.version;
 
 export interface StorageProbe {
   health(): Promise<{ schemaVersion: number }>;
+  recentTurns?(n?: number): Promise<PublicTurn[]>;
+  publicStats?(): Promise<{ replies: number; medianReplyMs: number | null; p95ReplyMs: number | null }>;
 }
 
 /** The slice of the Worker environment this handler needs. */
@@ -17,6 +21,7 @@ export interface AppEnv {
   LINQ_PHONE_NUMBER?: string;
   /** "1" once texting is genuinely open. Until then the number/START button stay hidden. */
   PUBLIC_LAUNCH?: string;
+  TELEMETRY_ENABLED?: string;
 }
 
 /** The number is shown publicly ONLY after an explicit launch flag, never merely because it exists. */
@@ -44,10 +49,10 @@ const SECURITY_HEADERS: Record<string, string> = {
 function htmlCsp(origin: string): string {
   return [
     "default-src 'none'",
-    `script-src ${origin}/.webmcp/bridge.js`,
+    `script-src 'self' ${origin}/.webmcp/bridge.js`,
     "connect-src 'self'",
     "style-src 'unsafe-inline'",
-    "img-src data:",
+    "img-src data: blob:",
     "base-uri 'none'",
     "form-action 'none'",
     "frame-ancestors 'none'",
@@ -106,6 +111,19 @@ export async function storageOk(env: AppEnv): Promise<boolean> {
   }
 }
 
+/** The public feed and aggregate stats. null if storage can't answer (the page then renders without it). */
+export async function publicFeed(env: AppEnv): Promise<{ turns: PublicTurn[]; stats: { replies: number; medianReplyMs: number | null; p95ReplyMs: number | null } } | null> {
+  try {
+    const agg = env.AGGREGATE.getByName(AGGREGATE_NAME);
+    if (!agg.recentTurns || !agg.publicStats) return null;
+    const [turns, stats] = await withTimeout(Promise.all([agg.recentTurns(5), agg.publicStats()]), HEALTH_TIMEOUT_MS);
+    return { turns, stats };
+  } catch {
+    console.error("feed: storage read failed");
+    return null;
+  }
+}
+
 /** 200 only if the Worker is up AND the storage object answers a real read; otherwise 503. No details leak. */
 export async function health(env: AppEnv): Promise<Response> {
   if (await storageOk(env)) {
@@ -126,10 +144,13 @@ export async function handleRequest(request: Request, env: AppEnv): Promise<Resp
 
   let res: Response;
   if (url.pathname === "/") {
+    const feed = await publicFeed(env);
     const html = renderLanding({
       phone: publicNumber(env),
       version: VERSION,
       storageOk: await storageOk(env),
+      turns: feed?.turns ?? [],
+      stats: feed?.stats ?? null,
     });
     res = new Response(html, {
       status: 200,
@@ -140,6 +161,25 @@ export async function handleRequest(request: Request, env: AppEnv): Promise<Resp
         ...SECURITY_HEADERS,
       },
     });
+  } else if (url.pathname === "/privacy") {
+    res = new Response(renderPrivacy({ telemetryOn: env.TELEMETRY_ENABLED === "1", version: VERSION }), {
+      status: 200,
+      headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=300", "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'", ...SECURITY_HEADERS },
+    });
+  } else if (url.pathname === "/app.js") {
+    res = text(APP_JS, "text/javascript; charset=utf-8", "public, max-age=300");
+  } else if (url.pathname === "/api/turns") {
+    const feed = await publicFeed(env);
+    res = feed
+      ? new Response(JSON.stringify({
+          turns: feed.turns,
+          limit: 5,
+          live: feed.turns.length > 0,
+          stats: { replies: feed.stats.replies, median_reply_ms: feed.stats.medianReplyMs, p95_reply_ms: feed.stats.p95ReplyMs },
+          note: feed.turns.length ? "Genuine, generic activity lines. Never message text, gift names, photos or numbers." : "No live conversations yet. This only ever shows real activity.",
+          privacy: "/privacy",
+        }), { status: 200, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "public, max-age=5", "content-security-policy": "default-src 'none'; frame-ancestors 'none'", ...SECURITY_HEADERS } })
+      : json({ error: "unavailable" }, 503, { "retry-after": "10" });
   } else if (url.pathname === "/llms.txt") {
     res = text(
       renderLlmsTxt({ phone: publicNumber(env), version: VERSION }),

@@ -214,6 +214,21 @@ try {
   const m = await (await fetch(`${base}/admin/metrics`, { headers: { authorization: `Bearer ${ADMIN}` } })).json();
   check("receipt-to-reply latency recorded in the aggregate store (photo + vision)", m?.photo?.n >= 1 || JSON.stringify(m).includes("photo"), JSON.stringify(m).slice(0, 200));
 
+  // 10b. public feed: genuine, generic, leaks nothing
+  const feed = await (await fetch(`${base}/api/turns`)).json();
+  const ftext = JSON.stringify(feed);
+  check("public feed has real, generic lines for the activity above", feed.live === true && feed.turns.length > 0 && feed.turns.length <= 5, `${feed.turns.length} turns`);
+  check("public feed never contains product names, message text, evidence, ids or the sender", !/Robo-Pup|Zeta|Widget|AA|LIST|START|evt_local|7700|chat_local|127\.0\.0\.1/.test(ftext), ftext.slice(0, 200));
+  check("public feed shows genuine reply latency from real replies", /Replied in \d+\.\d s/.test(ftext) && feed.stats.replies > 0);
+  const nBefore = (await (await fetch(`${base}/api/turns`)).json()).turns.length;
+  await post(event(text("MIRROR OFF")));
+  check("MIRROR OFF acknowledged", await waitFor(() => /hidden from the public feed/.test(sent().at(-1)?.text ?? "")));
+  const t1 = JSON.stringify((await (await fetch(`${base}/api/turns`)).json()).turns);
+  await post(event(text("LIST"))); await post(event(media()));
+  await waitFor(() => false, 2500);
+  const t2 = JSON.stringify((await (await fetch(`${base}/api/turns`)).json()).turns);
+  check("after MIRROR OFF nothing new appears in the public feed", t1 === t2, `before=${nBefore}`);
+
   // 11. STOP then silence
   const s5 = sent().length;
   await post(event(text("STOP")));

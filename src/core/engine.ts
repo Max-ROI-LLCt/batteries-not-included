@@ -116,6 +116,11 @@ function onText(s: HouseholdState, _eventId: string, text: unknown, opts: Engine
       return shopText(s);
     case "tonight":
       return tonightText(s);
+    case "mirror":
+      s.mirrorOptOut = !cmd.on;
+      return [cmd.on
+        ? "Your activity can appear in the public feed again, as generic lines like \"Photo received\". It never shows your messages, gifts or number. Text MIRROR OFF to hide it."
+        : "Done. Your activity is hidden from the public feed from now on."];
     case "board":
       return ["The Christmas Eve Board isn't available yet. LIST, SHOP and TONIGHT work now."];
     case "check":

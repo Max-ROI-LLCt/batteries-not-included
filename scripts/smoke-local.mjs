@@ -59,8 +59,8 @@ const timed = async (url, init) => {
 await withDev(8791, [], async (base) => {
   const home = await timed(`${base}/`);
   check("GET / -> 200 text/html", home.res.status === 200 && /^text\/html/.test(home.res.headers.get("content-type") ?? ""), `${home.ms}ms, ${home.body.length} bytes`);
-  check("landing: headline + honest pre-launch state", home.body.includes("Everything under the tree <em>works</em> on Christmas morning.") && home.body.includes("Not launched yet"));
-  check("landing: the configured line number is NOT shown before PUBLIC_LAUNCH=1 (no sms: link, no number, no <script>)", !/href="sms:/.test(home.body) && !home.body.includes("4152946420") && !/<script/i.test(home.body));
+  check("landing: headline + honest pre-launch state", home.body.includes("Everything under the tree <em>works</em> on Christmas morning.") && home.body.includes("Texting hasn't opened yet"));
+  check("landing: the configured line number is NOT shown before PUBLIC_LAUNCH=1 (no sms: link, no number); only our own script", !/href="sms:/.test(home.body) && !home.body.includes("4152946420") && JSON.stringify([...home.body.matchAll(/<script[^>]*>/gi)].map((m) => m[0])) === '["<script src=\\"/app.js\\" defer>"]');
   check("landing: CSP + nosniff headers present", /default-src 'none'/.test(home.res.headers.get("content-security-policy") ?? "") && home.res.headers.get("x-content-type-options") === "nosniff");
 
   const h1 = await timed(`${base}/api/health`);
@@ -83,16 +83,33 @@ await withDev(8791, [], async (base) => {
   check("POST /linq/webhook unsigned/unconfigured -> 503 or 401, never 200", whPost.status === 503 || whPost.status === 401, String(whPost.status));
   const adm = await fetch(`${base}/admin/status`, { headers: { authorization: "Bearer " + "x".repeat(48) } });
   check("GET /admin/status without a valid token -> 404 (invisible)", adm.status === 404);
-  for (const p of ["/api/turns", "/api/brain", "/u.js", "/mcp"]) {
+  for (const p of ["/u.js", "/mcp"]) {
     const r = await fetch(`${base}${p}`);
-    check(`GET ${p} -> 404 (not built yet, not faked)`, r.status === 404);
+    check(`GET ${p} -> 404 (not built, not faked)`, r.status === 404);
   }
+  const turns = await timed(`${base}/api/turns`);
+  const tj = JSON.parse(turns.body);
+  check("GET /api/turns -> 200, EMPTY until real traffic (never seeded)", turns.res.status === 200 && Array.isArray(tj.turns) && tj.turns.length === 0 && tj.live === false, turns.body.slice(0, 120));
+  const priv = await timed(`${base}/privacy`);
+  check("GET /privacy -> 200 HTML with MIRROR OFF + DELETE/STOP", priv.res.status === 200 && /MIRROR OFF/.test(priv.body) && /DELETE/.test(priv.body));
+  const js = await timed(`${base}/app.js`);
+  check("GET /app.js -> 200 javascript, no innerHTML", js.res.status === 200 && /javascript/.test(js.res.headers.get("content-type") ?? "") && !/innerHTML/.test(js.body));
+  const bget = await fetch(`${base}/api/brain`);
+  check("GET /api/brain -> 405 (POST only)", bget.status === 405);
+  const brain = await timed(`${base}/api/brain`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: "LIST" }) });
+  const bj = JSON.parse(brain.body);
+  check("POST /api/brain {text:LIST} -> 200 from the REAL core, state returned, no persistence", brain.res.status === 200 && /No gifts yet/.test(JSON.stringify(bj.replies)) && bj.state?.version === 1, `${brain.ms}ms`);
+  const bphoto = await fetch(`${base}/api/brain`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ image: { mime: "image/jpeg", b64: "/9j/4AA=" } }) });
+  check("POST /api/brain photo with no AI configured -> 503 (honest), never a fake answer", bphoto.status === 503);
+  const bfx = await fetch(`${base}/api/brain`, { method: "POST", headers: { "content-type": "application/json", origin: "https://evil.example" }, body: JSON.stringify({ text: "LIST" }) });
+  check("POST /api/brain from a foreign origin -> 403", bfx.status === 403);
 });
+
 
 // Second run: a clearly fictional 555 number injected as a LOCAL var only, to prove the CTA path.
 await withDev(8792, ["--var", "LINQ_PHONE_NUMBER:+15555550123", "--var", "PUBLIC_LAUNCH:1"], async (base) => {
   const home = await timed(`${base}/`);
-  check("with a configured number: sms:...?&body=START CTA + visible number", home.body.includes('href="sms:+15555550123?&amp;body=START"') && home.body.includes("+1 (555) 555-0123") && !home.body.includes("Not launched yet"));
+  check("with a configured number: sms:...?&body=START CTA + visible number", home.body.includes('href="sms:+15555550123?&amp;body=START"') && home.body.includes("+1 (555) 555-0123") && !home.body.includes("Texting hasn't opened yet"));
 });
 
 console.log(`\n${results.length - failed}/${results.length} checks passed`);

@@ -31,14 +31,14 @@ export function welcome(privacyUrl: string | null): string[] {
   return [
     "Hi! I'm Batteries Not Included. Text me a photo of a gift's box and I'll tell you the batteries, tools and setup it needs before Christmas morning. For adults only; please don't send photos of children.",
     "Every gift joins one shopping list and one plan for tonight. Try: LIST, SHOP, TONIGHT, I have 12 AA, DONE <item>, REMOVE <gift>. Send the first box photo whenever you're ready.",
-    "Privacy: I keep your gift list so I can build the plan, and I don't keep your photos after reading them. Your messaging provider may keep messages under its own policy. Text DELETE to erase your data or STOP to end." +
+    "Privacy: I keep your gift list so I can build the plan, and I don't keep your photos after reading them. Your messaging provider may keep messages under its own policy. A public feed shows only generic lines like \"Photo received\"; text MIRROR OFF to hide yours. Text DELETE to erase your data or STOP to end." +
       (privacyUrl ? ` Details: ${privacyUrl}` : ""),
   ];
 }
 
 export function helpText(): string[] {
   return [
-    "Send a photo of a gift's box to add it. Then: LIST (gifts and status), SHOP (what to buy), TONIGHT (what to do), I have 12 AA (what you own), DONE <item>, REMOVE <gift number>, DELETE (erase my data), STOP.",
+    "Send a photo of a gift's box to add it. Then: LIST (gifts and status), SHOP (what to buy), TONIGHT (what to do), I have 12 AA (what you own), DONE <item>, REMOVE <gift number>, MIRROR OFF (hide from the public feed), DELETE (erase my data), STOP.",
   ];
 }
 
@@ -168,5 +168,5 @@ export function lookupResult(g: Gift, host: string, source: "manufacturer" | "li
 }
 
 export function lookupNothing(g: Gift): string[] {
-  return [`I couldn't find reliable battery details online for gift ${g.number}. ${g.question ?? "Send the back or side of the box and I'll read it. I haven't assumed anything."}`];
+  return [`I couldn't find battery or setup details online for gift ${g.number}. ${g.question ?? "If it runs on batteries, send the back or side of the box and I'll read it. I haven't assumed anything."}`];
 }

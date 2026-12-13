@@ -30,3 +30,5 @@ marked bare "Batteries required" as `included: no`. Both were prompt faults, fix
 `npl-q1-gpt54mini-20260317` (gpt-5.4-mini): equal synthetic accuracy and the lowest latency (p95 1.8 s against a 9 s
 vision timeout and a 15 s reply target). It is the general `npl-q1` deployment; the `drvde-…-600k` deployment looks
 purpose-specific and was left alone to avoid competing for its quota. Re-benchmark on real photos before trusting accuracy.
+
+_Note: `run.mjs` calls `/admin/azure/bench`, which was removed from the Worker before public launch (it remains in git history). Re-running the benchmark needs that route restored in a throwaway build._

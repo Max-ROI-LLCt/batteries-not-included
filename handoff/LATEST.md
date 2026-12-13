@@ -1,36 +1,31 @@
-# Handoff — Execution Package 003 (live Linq integration: built, deployed dark)
+# Handoff — Execution Package 004 (first real exchange, sourced lookup, public surface)
 
-Date: 2026-12-13 · Base: `2715f43` · Package commit: the commit that adds this file (`git log -1 -- handoff/LATEST.md`).
-Evidence and commands: `SHIP-LOG.md` ("Execution Package 003"). Benchmark: `scripts/bench/RESULTS.md`. Route: `handoff/LINQ-ROUTE.md`.
+Date: 2026-12-13 · Package commit: the commit that adds this file (`git log -1 -- handoff/LATEST.md`). Evidence: `SHIP-LOG.md` ("Execution Package 004"). Worker version 0.4.0.
 
-## Status: code complete and deployed but NOT live
-The Worker is deployed (version `12a0d59b-b954-4c41-902a-7be939cd4f6b`, package 0.3.0) and fails closed: `POST /linq/webhook` returns 503 until a signing secret exists; the page shows no number or START button until `PUBLIC_LAUNCH=1`. No Linq subscription, no outbound message, no live photo exchange has happened. **Everything below "local" is fixture/mocked, not live proof.**
+## Status
+- **Real exchange done once** (owner, Android RCS, real ZURU product): webhook accepted, photo read, 3 replies delivered. Receipt-to-first-reply **2,152 ms** (photo), 91 ms (START), vision 1,827 ms. Server-side measure, excludes carrier delivery.
+- That exchange exposed 7 product problems (an invented "UNKNOWN" battery, UNKNOWN wording, long questions, unconfirmed prep shown as tasks, 3 messages for incomplete info, name misread, and **asking for a photo instead of looking it up**). All fixed and deployed; **the new flow has not yet been run on a real phone**.
+- **Automatic sourced lookup** built: web search finds the product page, the Worker opens it itself, only page-verified quotes become facts (labeled maker's site / retailer listing), unverifiable claims are labeled estimates, nothing is invented. Live probe on the real product found the maker's page: **3 x AA, included**, and corrected the name.
+- **Public surface live**: `/api/turns` (empty until real use), web test `/api/brain` + page UI, `/privacy`, MIRROR OFF, updated `/llms.txt`. Admin mutation/benchmark routes removed.
+- **Not launched**: `PUBLIC_LAUNCH` unset (page shows no number/START), telemetry disabled.
 
-| Check | Result |
+## Acceptance gate for public launch
+| Check | State |
 |---|---|
-| `npm run check` | tsc clean, 202/202 vitest |
-| `npm run smoke:local` | 21/21 (workerd) |
-| `npm run e2e:local` | 25/25 (workerd + SQLite DO + alarms, LOCAL mocks of Linq/CDN/Azure) |
-| Live: `/api/health` | 200 v0.3.0 storage ok |
-| Live: unsigned `POST /linq/webhook` | 503 (not yet configured) |
-| Live: `/admin/*` without token | 404 |
-| Live: landing page | no number, no `sms:` link |
+| Webhook verified live (401 bad sig; real signed events accepted) | done |
+| Real owner photo exchange, latency measured | done (old flow) |
+| New flow (lookup, short replies) on a real phone | **needs owner (below)** |
+| Public mirror, web test, privacy page live and verified | done |
+| Admin mutation/benchmark routes removed | done; delete `ADMIN_TOKEN` at launch |
+| Telemetry contract confirmed from the dashboard | **needs owner (below)** |
+| Spend caps approved (lookup 150/day, web test 150 photos/day, 6/visitor) | **needs owner (below)** |
 
-## Decisions needing the controller/owner
-1. **PHONE NUMBER MISMATCH (blocker for launch).** Linq's API says the account's only line is **+14152946420** (ACTIVE, iMessage, HEALTHY). The owner's message said +14152946120. I used the API value everywhere. Owner: confirm 420 is the number you were assigned.
-2. **Vision deployment:** `npl-q1-gpt54mini-20260317` chosen (synthetic benchmark: 27/27 for all six candidates; p50 1.3 s, p95 1.8 s, the fastest). Synthetic renders only; real-photo accuracy unmeasured. The twin `npl-q1-drvde-gpt54mini-600k` was left alone (looks purpose-specific). Say if you prefer another.
-3. **Merry Shipmas project does not exist** (`ms_next_step`: "You have no project yet"). I did not create it. Owner creates it in the dashboard (or approves `ms_update_project {create:true}`), then provides `MS_PROJECT_ID`, `MS_PROJECT_SLUG`, and enters `MS_INGEST_KEY` directly. Telemetry is not built until then.
-4. **Spend caps:** `VISION_DAILY_CAP`=300 vision calls/day (~1.7k input + 120 output tokens each), 60 inbound messages/hour/chat. Approve or change.
+## Needs the owner (one reply)
+1. **Retest on your phone** (about a minute): text `DELETE`, then `START`, then send the same ZURU box photo (front only). Expect: reply 1 "Gift 1: ... checking online", reply 2 from the maker's site "3 AA batteries: included", name corrected to "Robo Alive Brain Rot Brian". Tell me what you see. I am capturing the sanitized logs.
+2. **Telemetry snippet**: open `/ms/build` -> "Connect your app" and paste the snippet **with the key removed** (I need `project_id` and the line that builds `hashed_person_id`). I will not send any ping until it matches the intended contract (`HMAC-SHA256(MS_INGEST_KEY, "<project_id>:linq:<sender>")` truncated to 24 hex), then I set `MS_PROJECT_ID` + `TELEMETRY_ENABLED=1`. `MS_INGEST_KEY` is already uploaded.
+3. **Approve the caps**: online lookup 150/day (the Azure search tool bills per call, about 9k input tokens each), web test 150 photos/day and 6 per visitor, vision 300/day.
+4. Confirm in the dashboard that +14152946420 is your assigned number.
+Then I set `PUBLIC_LAUNCH=1`, delete `ADMIN_TOKEN`, enable telemetry, re-verify, and the family can start.
 
-## Consolidated go-live approvals (one reply covers all)
-- (a) Confirm the line number above.
-- (b) Approve registering the Linq webhook: `scripts/register-webhook.sh` (subscribes `message.received` only, on the one line, version 2026-02-03, target `https://batteries.kinganlogic.com/linq/webhook`; stores the signing secret straight into `LINQ_WEBHOOK_SECRET` without displaying it; refuses duplicates; rolls back the subscription if storing fails). Linq's own sandbox subscription is left untouched.
-- (c) Approve the first real exchange: you text START from your own phone to the line (sandbox rule: the user must message first), then send one real gift-box photo. The Worker replies only to you. I will record sanitized logs and the real receipt-to-reply latency.
-- (d) Approve flipping `PUBLIC_LAUNCH=1` (shows the number and START button) only after (c) works.
-- (e) Spend cap (item 4). Optionally a real photo set from you/family to re-benchmark.
-
-## Not done (honest list)
-Real-photo accuracy; real latency; Linq media URL lifetime; whether STOP's `override_optout` acknowledgement is accepted by Linq; `/api/turns` mirror, `/api/brain`, telemetry, BOARD (Shelled), CHECK (Luxor); text answers to clarifications ("it takes 4 AA") are not parsed (only follow-up photos correct a gift); privacy copy must be finalised when the mirror exists; `ADMIN_TOKEN` should be deleted after launch (`wrangler secret delete ADMIN_TOKEN` disables every `/admin/*` route; regenerate by `wrangler secret put`).
-
-## Next executable action
-On approval (a)-(c): `bash scripts/register-webhook.sh`, then owner texts START and a photo; I then read `wrangler tail` (sanitized event logs only) and `/admin/metrics`, record the real latency in SHIP-LOG, and fix whatever the first real exchange reveals.
+## Honest limits
+Lookup accuracy is verified on one real product plus synthetic boxes, not a photo set. The web test and lookup have never been exercised by a stranger. Azure search availability/cost beyond the credits is unknown. Shelled board, Luxor CHECK, feedback gate, versions: not started (CHECK still a stub).

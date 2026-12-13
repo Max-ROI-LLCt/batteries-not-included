@@ -67,7 +67,7 @@ describe("automatic lookup in the core", () => {
     const a = step(emptyState(), photo("p1"));
     const b = step(a.state, { eventId: "p1:lookup", kind: "lookup", giftId: "gift-1", finding: null });
     expect(texts(b)).toHaveLength(1);
-    expect(texts(b)[0]).toMatch(/couldn't find reliable battery details online/i);
+    expect(texts(b)[0]).toMatch(/couldn't find battery or setup details online/i);
     expect(texts(b)[0]).toMatch(/haven't assumed anything/i);
     expect(b.state.gifts[0]!.requirements.some((r) => r.kind === "battery")).toBe(false);
     expect(b.state.pending).not.toBeNull();
@@ -76,7 +76,7 @@ describe("automatic lookup in the core", () => {
   it("a finding with no usable content is treated as nothing found", () => {
     const a = step(emptyState(), photo("p1"));
     const b = step(a.state, { eventId: "p1:lookup", kind: "lookup", giftId: "gift-1", finding: finding({}, { batteries: [] }) });
-    expect(texts(b)[0]).toMatch(/couldn't find reliable/i);
+    expect(texts(b)[0]).toMatch(/couldn't find battery or setup/i);
   });
 
   it("is applied once: a duplicate lookup event re-sends only unsent replies and does not change state", () => {

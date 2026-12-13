@@ -420,7 +420,7 @@ describe("automatic lookup stage", () => {
     h.lookupScript = [{ ok: true, finding: null, ms: 900, why: "no_exact_match" }];
     h.p.enqueue(h.photo("e1"));
     await h.drain();
-    expect(h.sends.map((x) => x.text).join("\n")).toMatch(/couldn't find reliable battery details online/i);
+    expect(h.sends.map((x) => x.text).join("\n")).toMatch(/couldn't find battery or setup details online/i);
     expect(h.storage.getState()?.gifts[0]!.requirements.some((r) => r.kind === "battery")).toBe(false);
   });
 
@@ -435,7 +435,7 @@ describe("automatic lookup stage", () => {
     h.t += 10; h.p.enqueue(h.photo("e2"));
     await h.drain();
     expect(h.lookupCalls).toBe(3);
-    expect(h.sends.map((x) => x.text).join("\n")).toMatch(/couldn't find reliable/i);
+    expect(h.sends.map((x) => x.text).join("\n")).toMatch(/couldn't find battery or setup/i);
   });
 
   it("lookup budget exhausted: no search, falls back to asking the user", async () => {
@@ -445,7 +445,7 @@ describe("automatic lookup stage", () => {
     h.p.enqueue(h.photo("e1"));
     await h.drain();
     expect(h.lookupCalls).toBe(0);
-    expect(h.sends.map((x) => x.text).join("\n")).toMatch(/couldn't find reliable/i);
+    expect(h.sends.map((x) => x.text).join("\n")).toMatch(/couldn't find battery or setup/i);
     expect(h.logs).toContain("lookup_budget_exhausted");
   });
 

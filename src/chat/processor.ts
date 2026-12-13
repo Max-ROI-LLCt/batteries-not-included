@@ -11,6 +11,7 @@ import type { LookupOutcome } from "../lookup/lookup";
 import type { InboundMessage } from "../linq/events";
 import type { Sender } from "../linq/sender";
 import type { ChatStorage, EnqueueResult, Job } from "./types";
+import { activityFor } from "./activity";
 
 export const MAX_ATTEMPTS = 6;
 export const JOB_TTL_MS = 60 * 60 * 1000;
@@ -34,12 +35,16 @@ export interface ProcessorDeps {
     run(name: string, identifier: string | null): Promise<LookupOutcome>;
   };
   privacyUrl: string | null;
+  /** Public activity feed: generic allowlisted keys only (see ./activity.ts). Failure never blocks a reply. */
+  mirror?(kind: string, ms?: number | null): Promise<void>;
   /** Sanitised, identifier-free structured logging only. */
   log(event: string, fields?: Record<string, string | number | boolean>): void;
 }
 
 export class ChatProcessor {
   constructor(private readonly d: ProcessorDeps) {}
+  /** Best-effort side effects (public feed) settled at the end of each step; a failure never affects a reply. */
+  private bg: Promise<unknown>[] = [];
 
   /** Persist the minimum needed to reply later. Safe to call repeatedly for the same event. */
   enqueue(msg: InboundMessage): EnqueueResult {
@@ -75,6 +80,7 @@ export class ChatProcessor {
       if (!job) return null;
       if (job.nextAt > this.d.now()) return job.nextAt;
       const outcome = await this.step(job);
+      await Promise.allSettled(this.bg.splice(0));
       if (outcome === "retry") return s.headJob()?.nextAt ?? null;
     }
     return this.d.now() + 1_000; // yield; more work remains
@@ -117,12 +123,19 @@ export class ChatProcessor {
             unavailable: job.vision?.state === "failed" && job.vision.reason === "unavailable",
           };
     const opts = { privacyUrl: this.d.privacyUrl, lookup: this.d.lookup !== undefined };
-    const apply = (ev: InboundEvent) =>
-      s.transaction(() => {
-        const r = handleEvent(s.getState() ?? emptyState(), ev, opts);
-        s.putState(r.state);
-        return r;
+    const apply = (ev: InboundEvent) => {
+      const before = s.getState();
+      const r = s.transaction(() => {
+        const x = handleEvent(s.getState() ?? emptyState(), ev, opts);
+        s.putState(x.state);
+        return x;
       });
+      // Public feed: once per genuinely new event (never for a redelivery), generic keys only, best effort.
+      if (!r.duplicate && this.d.mirror) {
+        for (const k of activityFor(before, r.state, ev)) this.bg.push(this.d.mirror(k));
+      }
+      return r;
+    };
     const result = apply(event);
 
     // 4. Send each unsent reply with its stable idempotency key.
@@ -162,6 +175,8 @@ export class ChatProcessor {
           job.firstReplyAt = this.d.now();
           s.putJob(job);
           await this.d.recordMetric(job.kind, job.firstReplyAt - job.receivedAt, true);
+          const st = s.getState();
+          if (this.d.mirror && st && !st.mirrorOptOut && !st.optedOut) this.bg.push(this.d.mirror("reply_sent", job.firstReplyAt - job.receivedAt));
         }
         continue;
       }

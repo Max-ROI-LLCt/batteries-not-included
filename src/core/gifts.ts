@@ -131,7 +131,11 @@ export function deriveQuestion(g: Pick<Gift, "identified" | "name" | "requiremen
   for (const r of g.requirements) {
     if (r.kind !== "battery" && r.kind !== "supply") continue;
     if (r.included === "unknown") return `Does the box say if ${lbl(r)} are included?`;
-    if (r.included === "no" && r.count === null) return `How many ${r.kind === "battery" && r.name !== "UNKNOWN" ? r.name : r.name === "UNKNOWN" ? "batteries" : r.name} does it need? The compartment or label shows it.`;
+    if (r.included === "no" && r.count === null) {
+      return r.kind === "battery"
+        ? `How many ${r.name === "UNKNOWN" ? "batteries" : r.name} does it need? The compartment or label shows it.`
+        : `Does the box say how many ${r.name} it needs?`;
+    }
   }
   // A qualified guess is still a question: nothing printed backs it up yet.
   for (const r of g.requirements) {
@@ -141,7 +145,7 @@ export function deriveQuestion(g: Pick<Gift, "identified" | "name" | "requiremen
   }
   // Nothing about power was found at all: say what to send, in one line, and assume nothing.
   if (!g.requirements.some((r) => r.kind === "battery" || r.kind === "supply")) {
-    return "Send the back or side of the box and I'll read it. I haven't assumed anything.";
+    return "If it needs batteries, send the back or side of the box. I haven't assumed anything.";
   }
   return null;
 }

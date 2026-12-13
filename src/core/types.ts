@@ -113,6 +113,8 @@ export interface HouseholdState {
   ownedTools: string[];
   pending: { giftId: string; question: string } | null;
   optedOut: boolean;
+  /** true = the user excluded their activity from the public activity feed (MIRROR OFF). Survives DELETE. */
+  mirrorOptOut?: boolean;
   /** Bounded FIFO of processed events (dedup + reply guard). Array, not a map: ids are external input. */
   events: EventRecord[];
 }

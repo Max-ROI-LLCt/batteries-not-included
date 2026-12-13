@@ -4,8 +4,9 @@
 import { parseInbound, type InboundMessage } from "./events";
 import { verifyWebhook } from "./verify";
 import type { EnqueueResult } from "../chat/types";
+import { reportIfEligible, type TelemetryEnv } from "../telemetry/ms";
 
-export interface WebhookEnv {
+export interface WebhookEnv extends TelemetryEnv {
   LINQ_WEBHOOK_SECRET?: string;
   ID_SALT?: string;
   LINQ_PHONE_NUMBER?: string;
@@ -27,7 +28,7 @@ export async function chatId(salt: string, sender: string): Promise<string> {
   return [...sig.subarray(0, 16)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-export async function handleWebhook(request: Request, env: WebhookEnv): Promise<Response> {
+export async function handleWebhook(request: Request, env: WebhookEnv, ctx?: { waitUntil(p: Promise<unknown>): void }, fetchImpl: typeof fetch = fetch): Promise<Response> {
   if (request.method !== "POST") return reply(405, { error: "method_not_allowed" }, { allow: "POST" });
 
   // Fail closed until fully configured: Linq will retry 5xx for up to an hour.
@@ -60,6 +61,8 @@ export async function handleWebhook(request: Request, env: WebhookEnv): Promise<
     const id = await chatId(env.ID_SALT, parsed.message.sender);
     const outcome = await env.CHAT.getByName(id).enqueue(parsed.message);
     console.log(JSON.stringify({ event: "webhook_accepted", outcome, kind: parsed.message.media ? "photo" : "text" }));
+    // Real-user ping (off until the contract is confirmed). Only for a newly queued human message; never blocks the reply.
+    if (outcome === "queued" && ctx) ctx.waitUntil(reportIfEligible(env, parsed.message.sender, parsed.message.text, fetchImpl));
     return reply(200, { ok: true, outcome });
   } catch {
     console.error("webhook: persistence failed"); // no error text: it could contain internals

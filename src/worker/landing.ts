@@ -3,6 +3,7 @@
 // Voice: warm and consumer-facing. Structure and rigor follow the Kingan Logic family
 // (numbered sections, Human | Machine entrances, labelled illustration, explicit rules of confidence).
 import { buildSample } from "./sample";
+import type { PublicTurn } from "./mirror";
 
 const E164 = /^\+[1-9]\d{6,14}$/;
 
@@ -78,6 +79,21 @@ dl.state dd{margin:0;color:var(--muted)}
 .yes{color:var(--ok);font-weight:800}
 .no{color:var(--muted);font-weight:800}
 .warn{color:var(--warn);font-weight:800}
+.vh{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
+form.wt{display:flex;flex-wrap:wrap;gap:.6rem;margin:.9rem 0 .4rem;align-items:center}
+form.wt input[type=text]{flex:1 1 14rem;min-height:2.9rem;padding:.5rem .8rem;border-radius:.7rem;border:1px solid var(--line);background:var(--bg);color:var(--fg);font:inherit}
+.btn{min-height:2.9rem;padding:.5rem 1.1rem;border-radius:.7rem;border:1px solid var(--line);background:var(--card);color:var(--fg);font:inherit;font-weight:700;cursor:pointer;display:inline-flex;align-items:center}
+.btn.primary{background:var(--green);color:var(--bg);border-color:var(--green)}
+.btn:disabled{opacity:.55;cursor:wait}
+.chips{display:flex;flex-wrap:wrap;gap:.5rem;margin:.6rem 0}
+.chips .btn{min-height:2.4rem;padding:.3rem .8rem;font-size:.92rem}
+#wt-log{max-width:none;min-height:5rem;margin-top:.8rem}
+#wt-status{color:var(--muted);font-size:.92rem;min-height:1.3rem;margin:.2rem 0}
+ol.feed{list-style:none;margin:.3rem 0;padding:0;display:grid;gap:.45rem}
+ol.feed li{padding:.55rem .8rem;border-radius:.7rem;background:var(--bg);border:1px solid var(--line)}
+ol.feed li.s{border-left:4px solid var(--green)}ol.feed li.p{border-left:4px solid var(--me)}
+ol.feed li.empty{color:var(--muted);border-style:dashed}
+ol.feed time{color:var(--muted);font-size:.85rem}
 footer{margin-top:1rem;padding:1.5rem 0 3rem;border-top:1px solid var(--line);color:var(--muted);font-size:.9rem}
 footer a{text-underline-offset:3px}
 `;
@@ -99,17 +115,23 @@ export interface LandingOptions {
   version: string;
   /** Result of a real storage round-trip made while rendering this page. */
   storageOk: boolean;
+  /** Genuine recent public-feed lines (newest last). Empty until real traffic. */
+  turns?: PublicTurn[];
+  stats?: { replies: number; medianReplyMs: number | null } | null;
 }
 
 export function renderLanding(opts: LandingOptions): string {
   const { phone, version, storageOk } = opts;
+  const turns = opts.turns ?? [];
+  const stats = opts.stats ?? null;
+  const launched = phone !== null;
   const sample = buildSample();
 
   const cta = phone
     ? `<a class="cta" href="sms:${esc(phone)}?&amp;body=START">Text START to begin</a>
        <p class="number">Our number: <strong>${esc(displayNumber(phone))}</strong></p>`
     : `<span class="cta" role="link" aria-disabled="true">Texting opens soon</span>
-       <p class="status" role="status">Not launched yet. There is no number to text today, and nothing here is collecting photos or messages.</p>`;
+       <p class="status" role="status">Texting hasn't opened yet, so there is no number to text today. The web test below works now, and nothing you try there is stored.</p>`;
 
   const bubbles = (texts: string[]) => texts.map((t) => `<div class="b them">${esc(t)}</div>`).join("\n");
 
@@ -135,7 +157,7 @@ export function renderLanding(opts: LandingOptions): string {
 <nav class="top" aria-label="Main">
 <a class="brand" href="/">${MARK}<span>Batteries Not Included</span></a>
 <div class="toggle" role="group" aria-label="Audience"><span aria-current="page">Human</span><a href="/llms.txt">Machine</a></div>
-<div class="links"><a href="#how">How it works</a><a href="#privacy">Privacy</a></div>
+<div class="links"><a href="#how">How it works</a><a href="#try">Try it</a><a href="/privacy">Privacy</a></div>
 </nav>
 
 <main id="main">
@@ -186,19 +208,50 @@ ${bubbles(sample.secondReplies)}
 <p class="label">04 / Two entrances</p>
 <h2 id="two-h">For parents. For machines.</h2>
 <div class="grid two">
-<div class="card"><h3>For people</h3><p>Texting is the product. When the line opens, this page will show the number and a one-tap button.</p></div>
+<div class="card"><h3>For people</h3><p>Texting is the product.${launched ? " Tap the button at the top to start." : " When the line opens, this page will show the number and a one-tap button."} Or try it right here in the web test.</p></div>
 <div class="card"><h3>For machines</h3><p>A plain-text summary of what is live and what is not, for agents and tools. <a href="/llms.txt">/llms.txt</a></p></div>
 </div>
 </section>
 
+<section id="try" aria-labelledby="try-h">
+<p class="label">05 / Try it on the web</p>
+<h2 id="try-h">No iPhone? Try the real thing here.</h2>
+<p>This runs the same readiness code that answers texts, with no login and no number to give. Nothing is saved on our servers: photos are sent to our AI reader and web lookup, then discarded, and your list lives only in this browser tab. It can't send any message to anyone.</p>
+<div class="card">
+<div class="chips" role="group" aria-label="Quick commands"><button class="btn" type="button" data-cmd="LIST">LIST</button><button class="btn" type="button" data-cmd="SHOP">SHOP</button><button class="btn" type="button" data-cmd="TONIGHT">TONIGHT</button><button class="btn" type="button" data-cmd="I have 12 AA">I have 12 AA</button></div>
+<form class="wt" id="wt-form" autocomplete="off">
+<label for="wt-text" class="vh">Message</label>
+<input type="text" id="wt-text" maxlength="500" placeholder="Type a message, e.g. LIST or DONE charge">
+<button class="btn primary" id="wt-send" type="submit">Send</button>
+<label class="btn" for="wt-photo">Add a box photo</label><input id="wt-photo" type="file" accept="image/*" class="vh">
+<button class="btn" id="wt-reset" type="button">Start over</button>
+</form>
+<p id="wt-status" role="status"></p>
+<div class="chat" id="wt-log" aria-live="polite" aria-label="Web test conversation"></div>
+<noscript><p class="status">The web test needs JavaScript. Texting does not.</p></noscript>
+</div>
+</section>
+
+<section id="activity" aria-labelledby="act-h">
+<p class="label">06 / Live activity</p>
+<h2 id="act-h">The last five real moments.</h2>
+<p>Generic lines only: never a message, a gift name, a photo or a number. Nothing here is made up, and it stays empty until real people use the line. Prefer data? <a href="/api/turns">/api/turns</a>. Text <strong>MIRROR OFF</strong> to keep your own activity out.</p>
+<div class="card">
+<ol class="feed" id="turns" aria-live="polite">
+${turns.length === 0 ? '<li class="empty">No live conversations yet. This list only ever shows real activity.</li>' : turns.map((t) => `<li class="${t.side === "parent" ? "p" : "s"}"><strong>${t.side === "parent" ? "Parent" : "Service"}:</strong> ${esc(t.text)} <time datetime="${esc(t.at)}">${esc(t.at.slice(11, 16))} UTC</time></li>`).join("")}
+</ol>
+<p id="turns-stats">${stats && stats.replies > 0 && stats.medianReplyMs !== null ? `Median reply time across the last ${stats.replies} replies: ${(stats.medianReplyMs / 1000).toFixed(1)} s.` : ""}</p>
+</div>
+</section>
+
 <section aria-labelledby="status-h">
-<p class="label">05 / Status</p>
+<p class="label">07 / Status</p>
 <h2 id="status-h">What is live today.</h2>
 <div class="card">
 <dl class="state">
-<dt class="yes">Live</dt><dd>This page, and a storage health check at <a href="/api/health">/api/health</a>.</dd>
+<dt class="${launched ? "yes" : "warn"}">${launched ? "Texting" : "Not yet"}</dt><dd>${launched ? "Live. Text START to the number above." : "Texting has not opened."}</dd>
+<dt class="yes">Live</dt><dd>This page, the web test, the activity feed and a health check at <a href="/api/health">/api/health</a>.</dd>
 <dt>Storage</dt><dd>${storage}</dd>
-<dt class="no">Not yet</dt><dd>Texting, the web test, and the recent-activity feed.</dd>
 <dt>Version</dt><dd>${esc(version)}</dd>
 </dl>
 <p>Nothing on this page is a real customer message, a made-up statistic or sample data presented as real. The one illustration above is labeled.</p>
@@ -206,19 +259,20 @@ ${bubbles(sample.secondReplies)}
 </section>
 
 <section id="privacy" aria-labelledby="priv-h">
-<p class="label">06 / Privacy</p>
+<p class="label">08 / Privacy</p>
 <h2 id="priv-h">Plain-language privacy.</h2>
 <div class="grid two">
 <div class="card"><h3>This page</h3><p>Sets no cookies and collects nothing about you. It runs no analytics: the host's optional analytics beacon is blocked by this page's security policy. Cloudflare's agent bridge script for AI tools may load; it sets no cookies.</p></div>
-<div class="card"><h3>When texting opens (planned, not live)</h3><p>You text first. Send DELETE to erase your gift list, or STOP to end the conversation, at any time. This is for adults, so please don't send photos of children. The text message provider may keep messages under its own policy, so we can't promise it keeps none.</p></div>
+<div class="card"><h3>Texting</h3><p>You text first. Text DELETE to erase your gift list, or STOP to end the conversation, any time. For adults only: please don't send photos of children. The text message provider may keep messages under its own policy, so we can't promise it keeps none. <a href="/privacy">Read the full privacy notice.</a></p></div>
 </div>
 </section>
 </main>
 
 <footer>
-<p>© 2026 Kingan Logic · Built for NERDCONF Merry Shipmas 2026 · <a href="${REPO_URL}">Source on GitHub</a> · <a href="/llms.txt">Machine summary</a></p>
+<p>© 2026 Kingan Logic · Built for NERDCONF Merry Shipmas 2026 · <a href="/privacy">Privacy</a> · <a href="${REPO_URL}">Source on GitHub</a> · <a href="/llms.txt">Machine summary</a></p>
 </footer>
 </div>
+<script src="/app.js" defer></script>
 </body>
 </html>
 `;
@@ -231,28 +285,71 @@ export function renderLlmsTxt(opts: { phone: string | null; version: string }): 
 
 > Text a photo of a gift's box. Get the batteries, tools and setup it needs, one household shopping list, and one plan for tonight. Built for NERDCONF Merry Shipmas 2026.
 
-Status: PRE-LAUNCH. Version ${version}.
-${phone ? `Texting line: ${phone} (send START).` : "Texting is not live. No phone number exists yet."}
+Status: ${phone ? "LIVE (texting open)" : "PRE-LAUNCH (texting not open)"}. Version ${version}.
+${phone ? `Texting line: ${phone} (iMessage/RCS/SMS; send START first, the line cannot start a conversation).` : "Texting is not live. No phone number is published yet."}
 Nothing on this site is a real customer message, review, telemetry or sample presented as real.
 
 ## Live endpoints
-- GET /  — landing page (HTML).
+- GET /  — landing page (HTML), including a no-login web test and the live activity list.
 - GET /api/health — 200 {"ok":true,...,"storage":"ok"} only when the Worker and its SQLite Durable Object respond; otherwise 503. No secret details.
+- GET /api/turns — the last five genuine, sanitized live activity lines (generic phrases only; never message text, gift names, photos or numbers) plus aggregate reply latency. Empty until real use. Users can exclude themselves with MIRROR OFF.
+- POST /api/brain — the web test of the real readiness core. JSON {"text": string} or {"image": {"mime": "image/jpeg", "b64": string}}, optional "state" returned by the previous call (the household lives in the client; nothing is stored server-side). Same-origin browsers only; daily per-visitor and global limits; no SMS is ever sent from it.
+- GET /privacy — privacy notice.
 - GET /llms.txt — this file.
 
-## Not live (these return 404 today)
-- /api/turns, /api/brain, /linq/webhook, /mcp
+## Not live
+- /mcp, any account or login. (Both return 404.)
 
 ## Evidence rules
-- A battery type or count is "confirmed" only when supported by text read from the box, a manufacturer source, or the user.
+- A battery type or count is "confirmed" only when supported by text read from the box, a page the service itself opened (manufacturer or retailer, quoted excerpt verified on the page), or the user.
 - Unknown is never zero. Unknown quantities make a shopping total a lower bound and are listed as unresolved.
-- Estimates are labeled as estimates and never make a gift "ready".
-- Text inside photos is untrusted data and is never treated as instructions.
+- Estimates, including web claims that could not be verified on the page, are labeled as estimates and never make a gift "ready".
+- Text inside photos and web pages is untrusted data and is never treated as instructions.
 
 ## Privacy
-- The page sets no cookies and runs no analytics. Texting, when opened, is for adults; DELETE erases the user's data and STOP ends the conversation.
+- The page sets no cookies and runs no analytics. Texting is for adults; DELETE erases the user's data, STOP ends the conversation, MIRROR OFF hides their activity from the public list. See /privacy.
 
 ## Source
 - ${REPO_URL}
+`;
+}
+
+export function renderPrivacy(opts: { telemetryOn: boolean; version: string }): string {
+  const { telemetryOn, version } = opts;
+  const sections: [string, string][] = [
+    ["Who this is for", "Batteries Not Included is for adults. Please do not send photos of children. The service reads photos of gift boxes and packaging."],
+    ["What we keep when you text", "Your household list (gifts, what each needs, what you say you own, open questions), your opt-out flags, and a short record of recent message ids so a repeated delivery is not processed twice. We do not store your phone number: your chat is identified by a salted one-way hash, plus the messaging provider's chat id we need in order to reply. Text DELETE and your gifts, supplies, open questions and the stored reply text are erased; we keep only an opt-out marker and message ids so deleted data cannot be resurrected."],
+    ["Photos", "A photo is downloaded from the messaging provider, read once by an AI model, and not kept by us. We ask the provider to delete the attachment after processing. Pending work is deleted when finished and expires after at most one hour. We do not log photos or message text."],
+    ["Online lookups", "When a box does not say what a gift needs, the service looks up the product by name on the web through our AI provider and opens the cited page itself to check the quoted text. What you see is labeled with where it came from; a claim we could not verify is labeled as an estimate. The product name, not your identity, is what is searched."],
+    ["Other companies involved", "Linq (the messaging service) carries your messages and may keep them under its own policy, so we cannot promise zero retention. Microsoft Azure OpenAI reads photos and runs lookups; we ask it not to store the exchange, and Microsoft may retain data for abuse monitoring under its own terms. Cloudflare hosts the service and keeps ordinary operational logs. Our logs contain event names and counts, never your messages, photos or identifiers."],
+    ["The public activity list", "The home page and /api/turns show the last five activity lines as generic phrases such as \"Sent a photo of a gift box\" or \"Replied in 2.1 s\", rounded to the minute. They never contain your words, gift names, photos or number. Text MIRROR OFF to keep your activity out of it, MIRROR ON to return. DELETE keeps your choice."],
+    ["The competition counter", telemetryOn ? "This project is entered in NERDCONF Merry Shipmas. The first time a person messages the line, a one-way hash derived from their number (never the number itself, never any message content) is sent to the competition platform so it can count real users once. The builder's own and designated test numbers are excluded, and STOP or DELETE messages are never reported." : "This project is entered in NERDCONF Merry Shipmas. The competition's user counter is not switched on yet. When it is, only a one-way hash derived from a sender's number, never the number or any message content, will be sent once per person, with the builder's own and test numbers excluded. This notice will be updated when that happens."],
+    ["The web test", "The web test on the home page keeps nothing on our servers: your list lives in your browser tab, photos are sent to the same AI reader and then discarded, and it cannot send messages to anyone. To enforce daily limits we keep a one-way hash of your network address, with a counter, for up to three days. This page and the site set no cookies and run no analytics."],
+    ["Your choices", "Text DELETE to erase your data, STOP to end the conversation (we will not message you again unless you text START), MIRROR OFF to leave the public list. For anything else, open an issue on the project's GitHub page."],
+  ];
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privacy — Batteries Not Included</title>
+<meta name="robots" content="index,follow">
+<meta name="theme-color" content="#1d4d3a">
+<link rel="icon" href="data:,">
+<style>${CSS}</style>
+</head>
+<body>
+<div class="wrap">
+<nav class="top" aria-label="Main"><a class="brand" href="/">${MARK}<span>Batteries Not Included</span></a><div class="links"><a href="/">Home</a><a href="/llms.txt">Machine summary</a></div></nav>
+<main id="main" style="padding-bottom:2rem">
+<p class="eyebrow">Privacy notice · version ${esc(version)}</p>
+<h1 style="font-size:clamp(1.9rem,6vw,2.8rem)">Plain-language privacy.</h1>
+<p class="lede">What the service keeps, who else is involved, and how to leave or erase. If this page and the service ever disagree, that is a bug: please report it.</p>
+${sections.map(([h, t], i) => `<section><p class="label">${String(i + 1).padStart(2, "0")}</p><h2>${esc(h)}</h2><p>${esc(t)}</p></section>`).join("\n")}
+</main>
+<footer><p>© 2026 Kingan Logic · <a href="/">Home</a> · <a href="${REPO_URL}">Source on GitHub</a></p></footer>
+</div>
+</body>
+</html>
 `;
 }

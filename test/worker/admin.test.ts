@@ -8,8 +8,8 @@ const env = (extra: Partial<AdminEnv> = {}): AdminEnv => ({
   AGGREGATE: { getByName: () => ({ metrics: async () => ({ visionToday: 1, lookupToday: 0, day: "2026-12-13", stats: [] }) }) },
   ...extra,
 });
-const call = (path: string, init: RequestInit = {}, e: AdminEnv = env(), f?: typeof fetch) =>
-  handleAdmin(new Request(`https://x.test${path}`, init), e, f);
+const call = (path: string, init: RequestInit = {}, e: AdminEnv = env()) =>
+  handleAdmin(new Request(`https://x.test${path}`, init), e);
 const auth = { authorization: `Bearer ${TOKEN}` };
 
 describe("admin gate (fail closed, invisible)", () => {
@@ -48,26 +48,19 @@ describe("admin never reveals credentials", () => {
     expect(j.vars.AZURE_HOST).toBe("res.openai.azure.com");
   });
 
-  it("azure model listing sends the key upstream but never returns it, even if the upstream echoes it", async () => {
-    const seen: string[] = [];
-    const f = (async (u: string, init: RequestInit) => {
-      seen.push(`${u}|${(init.headers as Record<string, string>)["api-key"]}`);
-      return new Response(JSON.stringify({ data: [{ id: "dep-a", status: "succeeded", capabilities: { vision: true } }], echoed: SECRETS.AZURE_OPENAI_API_KEY }), { status: 200 });
-    }) as unknown as typeof fetch;
-    const r = await call("/admin/azure/models", { headers: auth }, env(), f);
-    const text = await r.text();
-    expect(seen.every((s) => s.endsWith(`|${SECRETS.AZURE_OPENAI_API_KEY}`))).toBe(true);
-    expect(text).toContain("dep-a");
-    expect(text).not.toContain(SECRETS.AZURE_OPENAI_API_KEY);
+  it("the temporary build-time routes no longer exist: even with a valid token they are plain 404s", async () => {
+    for (const [path, method] of [
+      ["/admin/azure/models", "GET"], ["/admin/azure/bench", "POST"], ["/admin/azure/probe-search", "POST"], ["/admin/lookup", "POST"],
+      ["/admin/linq/line", "GET"], ["/admin/linq/register", "POST"], ["/admin/linq/unregister", "POST"], ["/admin/chat/owner", "GET"],
+    ] as const) {
+      const r = await call(path, { method, headers: auth, body: method === "POST" ? "{}" : undefined });
+      expect(r.status, path).toBe(404);
+    }
   });
 
-  it("bench validates input, and reports core validation of the model's output", async () => {
-    expect((await call("/admin/azure/bench", { method: "POST", headers: auth, body: "{}" })).status).toBe(400);
-    expect((await call("/admin/azure/bench", { method: "POST", headers: auth, body: JSON.stringify({ deployment: "d", mime: "image/svg+xml", b64: "AA==" }) })).status).toBe(400);
-    const good = { product_name: "Toy", model_or_identifier_if_visible: null, identified: true, batteries: [], tools: [], other_items: [], charge_needed: "no", account_or_app_setup: "no", assembly: "no", estimated_prep_minutes: null, question_for_user: null };
-    const f = (async () => new Response(JSON.stringify({ output: [{ type: "message", content: [{ type: "output_text", text: JSON.stringify(good) }] }], usage: { input_tokens: 10, output_tokens: 5 } }), { status: 200 })) as unknown as typeof fetch;
-    const r = await call("/admin/azure/bench", { method: "POST", headers: auth, body: JSON.stringify({ deployment: "d", mime: "image/jpeg", b64: btoa("\xff\xd8\xff") }) }, env(), f);
-    const j = (await r.json()) as { ok: boolean; coreValid: boolean; inputTokens: number };
-    expect(j).toMatchObject({ ok: true, coreValid: true, inputTokens: 10 });
+  it("metrics are aggregate-only", async () => {
+    const r = await call("/admin/metrics", { headers: auth });
+    expect(r.status).toBe(200);
+    expect(Object.keys((await r.json()) as object).sort()).toEqual(["day", "lookupToday", "stats", "visionToday"]);
   });
 });
