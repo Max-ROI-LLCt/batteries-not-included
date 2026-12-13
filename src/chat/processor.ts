@@ -143,7 +143,7 @@ export class ChatProcessor {
             unavailable: job.vision?.state === "failed" && job.vision.reason === "unavailable",
           };
     const checkOn = this.d.check !== undefined && (this.d.check.mode === "on" || job.owner === true);
-    const opts: { privacyUrl: string | null; lookup: boolean; providerNotice: boolean; boardLink?: string; check: boolean; testLoopbackPages?: boolean } = { privacyUrl: this.d.privacyUrl, lookup: this.d.lookup !== undefined, providerNotice: this.d.providerNotice === true, check: checkOn, ...(this.d.testLoopbackPages ? { testLoopbackPages: true } : {}) };
+    const opts: { privacyUrl: string | null; lookup: boolean; providerNotice: boolean; boardLink?: string; check: boolean; boardOpen?: boolean; testLoopbackPages?: boolean } = { privacyUrl: this.d.privacyUrl, lookup: this.d.lookup !== undefined, providerNotice: this.d.providerNotice === true, check: checkOn, ...(this.d.board?.issue ? { boardOpen: true } : {}), ...(this.d.testLoopbackPages ? { testLoopbackPages: true } : {}) };
     const cmd = job.kind === "text" ? parseCommand(job.text ?? "").type : null;
     if (cmd === "board" && this.d.board?.issue && s.getState()?.optedOut !== true) {
       // Checkpointed: an at-least-once retry reuses the same link instead of rotating it again.

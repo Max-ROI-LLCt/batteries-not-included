@@ -42,6 +42,8 @@ export interface EngineOptions {
   lookup?: boolean;
   /** True when the worker can run a sandbox CHECK for this sender. Off = CHECK says it isn't open. */
   check?: boolean;
+  /** True when the Christmas Eve Board is open (the host can issue links). Adds BOARD to HELP. */
+  boardOpen?: boolean;
   /** Local test harness only: accept an http://127.0.0.1 maker page. Never set in production. */
   testLoopbackPages?: boolean;
 }
@@ -123,7 +125,7 @@ function onText(s: HouseholdState, _eventId: string, text: unknown, opts: Engine
 
   switch (cmd.type) {
     case "help":
-      return helpText(opts.check === true);
+      return helpText(opts.check === true, opts.boardOpen === true);
     case "list":
       return listText(s);
     case "shop":

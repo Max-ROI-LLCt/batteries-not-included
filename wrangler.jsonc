@@ -47,6 +47,9 @@
     // uses ONLY the executor (secrets CHECK_EXEC_SECRET, CHECK_AWS_KEY_ID, CHECK_AWS_SECRET) and holds no Luxor key.
     "CHECK_EXECUTOR_URL": "https://c27mzk6rpe3g5saoggn3kywpla0pxujt.lambda-url.us-east-1.on.aws/",
     "CHECK_DAILY_CAP": "20",
-    "CHECK_PER_CHAT_DAILY": "3"
+    "CHECK_PER_CHAT_DAILY": "3",
+    // Christmas Eve Board (Shelled-built page, see handoff/shelled/INTEGRATION.md). Switched on 2026-12-13 after owner approval (Package 011).
+    // Removing this var and redeploying turns every board route back into a 404 and text BOARD back to "not open yet".
+    "BOARD_ENABLED": "1"
   }
 }

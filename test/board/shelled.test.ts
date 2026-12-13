@@ -61,7 +61,8 @@ describe("integration copy", () => {
 });
 
 describe("release gate", () => {
-  it("BOARD_ENABLED is not set in wrangler.jsonc (enabling it is a separate owner-approved deployment step)", () => {
-    expect(rd("wrangler.jsonc")).not.toMatch(/BOARD_ENABLED/);
+  it("BOARD_ENABLED is switched on in wrangler.jsonc only after the owner's Package 011 approval (and nowhere else)", () => {
+    expect(rd("wrangler.jsonc")).toMatch(/"BOARD_ENABLED": "1"/);
+    expect(rd("wrangler.jsonc")).toMatch(/Package 011/);
   });
 });

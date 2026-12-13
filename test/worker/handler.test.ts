@@ -240,3 +240,26 @@ describe("CHECK on the public pages", () => {
     expect(checkIsPublic({ ...base, CHECK_MODE: "on", CHECK_AWS_SECRET: "" })).toBe(false);
   });
 });
+
+describe("BOARD on the public pages and in HELP", () => {
+  it("home page and privacy notice describe BOARD only when it is switched on", () => {
+    const off = renderLanding({ phone: "+14152946420", version: "x", storageOk: true });
+    expect(off).not.toMatch(/Text BOARD|id="board"/);
+    const on = renderLanding({ phone: "+14152946420", version: "x", storageOk: true, boardPublic: true });
+    expect(on).toMatch(/Text BOARD for your Christmas Eve board/);
+    expect(on).toMatch(/works for 7 days/);
+    expect(on).toMatch(/Anyone who has the link can see your list/);
+    expect(renderPrivacy({ telemetryOn: true, version: "x" })).not.toMatch(/Christmas Eve Board \(BOARD\)/);
+    const p = renderPrivacy({ telemetryOn: true, version: "x", boardOn: true });
+    expect(p).toMatch(/Christmas Eve Board \(BOARD\)/);
+    expect(p).toMatch(/no analytics|uses no analytics/);
+  });
+  it("the Worker serves the BOARD sections only when BOARD_ENABLED=1", async () => {
+    const off = okEnv({ LINQ_PHONE_NUMBER: "+14152946420", PUBLIC_LAUNCH: "1" });
+    const on = okEnv({ LINQ_PHONE_NUMBER: "+14152946420", PUBLIC_LAUNCH: "1", BOARD_ENABLED: "1" });
+    expect(await (await get("/", off)).text()).not.toMatch(/id="board"/);
+    expect(await (await get("/", on)).text()).toMatch(/id="board"/);
+    expect(await (await get("/privacy", off)).text()).not.toMatch(/Christmas Eve Board \(BOARD\)/);
+    expect(await (await get("/privacy", on)).text()).toMatch(/Christmas Eve Board \(BOARD\)/);
+  });
+});

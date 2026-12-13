@@ -24,6 +24,7 @@ export interface AppEnv {
   PUBLIC_LAUNCH?: string;
   TELEMETRY_ENABLED?: string;
   CHECK_MODE?: string;
+  BOARD_ENABLED?: string;
   CHECK_EXECUTOR_URL?: string;
   CHECK_EXEC_SECRET?: string;
   CHECK_AWS_KEY_ID?: string;
@@ -161,6 +162,7 @@ export async function handleRequest(request: Request, env: AppEnv): Promise<Resp
       turns: feed?.turns ?? [],
       stats: feed?.stats ?? null,
       checkPublic: checkIsPublic(env as unknown as Record<string, string | undefined>),
+      boardPublic: env.BOARD_ENABLED === "1",
     });
     res = new Response(html, {
       status: 200,
@@ -172,7 +174,7 @@ export async function handleRequest(request: Request, env: AppEnv): Promise<Resp
       },
     });
   } else if (url.pathname === "/privacy") {
-    res = new Response(renderPrivacy({ telemetryOn: env.TELEMETRY_ENABLED === "1", version: VERSION, checkOn: checkIsPublic(env as unknown as Record<string, string | undefined>) }), {
+    res = new Response(renderPrivacy({ telemetryOn: env.TELEMETRY_ENABLED === "1", version: VERSION, checkOn: checkIsPublic(env as unknown as Record<string, string | undefined>), boardOn: env.BOARD_ENABLED === "1" }), {
       status: 200,
       headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=300", "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'", ...SECURITY_HEADERS },
     });

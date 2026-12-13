@@ -120,6 +120,8 @@ export interface LandingOptions {
   stats?: { replies: number; medianReplyMs: number | null } | null;
   /** True only when CHECK is open to everyone (CHECK_MODE=on and the sandbox route is configured). */
   checkPublic?: boolean;
+  /** True only when the Christmas Eve Board is switched on (BOARD_ENABLED=1). */
+  boardPublic?: boolean;
 }
 
 /** Official Merry Shipmas visit counter (the dashboard's "Connect your app" web snippet): <script src=".../u.js" data-project="<slug>">. */
@@ -189,7 +191,17 @@ ${cta}
 <p>It never buys anything for you.</p>
 </section>
 
-${opts.checkPublic === true ? `<section id="check" aria-labelledby="check-h">
+${opts.boardPublic === true ? `<section id="board" aria-labelledby="board-h">
+<p class="label">On a bigger screen</p>
+<h2 id="board-h">Text BOARD for your Christmas Eve board.</h2>
+<div class="grid three">
+<div class="card"><span class="n">01</span><h3>Your list, on a page</h3><p>Gifts with where each requirement came from, the combined shopping list, and tonight's jobs, in one page that opens on your phone.</p></div>
+<div class="card"><span class="n">02</span><h3>Tick things off</h3><p>Say what you already own, mark a tool or a job done. It is the same list you get by text, so LIST and SHOP match what the page shows.</p></div>
+<div class="card"><span class="n">03</span><h3>Private by link</h3><p>The link is only for you and works for 7 days. Text BOARD again for a new one, which turns the old one off. DELETE or STOP turns it off too. Anyone who has the link can see your list, so keep it to yourself.</p></div>
+</div>
+<p>It is not shown in the public activity list, and it never buys anything.</p>
+</section>
+` : ""}${opts.checkPublic === true ? `<section id="check" aria-labelledby="check-h">
 <p class="label">Double-check</p>
 <h2 id="check-h">Not sure? Text CHECK.</h2>
 <div class="grid three">
@@ -269,6 +281,7 @@ ${turns.length === 0 ? '<li class="empty">No live conversations yet. This list o
 <dl class="state">
 <dt class="${launched ? "yes" : "warn"}">${launched ? "Texting" : "Not yet"}</dt><dd>${launched ? "Live. Text START to the number above." : "Texting has not opened."}</dd>
 <dt class="yes">Live</dt><dd>This page, the web test, the activity feed and a health check at <a href="/api/health">/api/health</a>.</dd>
+${opts.boardPublic === true ? '<dt class="yes">Live</dt><dd>BOARD: a private page for your gifts, shopping list and tonight\'s jobs.</dd>' : ""}
 ${opts.checkPublic === true ? '<dt class="yes">Live</dt><dd>CHECK: confirm a gift\'s batteries against the maker\'s page in an isolated sandbox.</dd>' : ""}
 <dt>Storage</dt><dd>${storage}</dd>
 <dt>Version</dt><dd>${esc(version)}</dd>
@@ -334,7 +347,7 @@ Nothing on this site is a real customer message, review, telemetry or sample pre
 `;
 }
 
-export function renderPrivacy(opts: { telemetryOn: boolean; version: string; checkOn?: boolean }): string {
+export function renderPrivacy(opts: { telemetryOn: boolean; version: string; checkOn?: boolean; boardOn?: boolean }): string {
   const { telemetryOn, version } = opts;
   const sections: [string, string][] = [
     ["Who this is for", "Batteries Not Included is for adults. Please do not send photos of children. The service reads photos of gift boxes and packaging."],
@@ -342,6 +355,7 @@ export function renderPrivacy(opts: { telemetryOn: boolean; version: string; che
     ["Photos", "A photo is downloaded from the messaging provider, read once by an AI model, and not kept by us. We ask the provider to delete the attachment after processing. Pending work is deleted when finished and expires after at most one hour. We do not log photos or message text."],
     ["Online lookups", "When a box does not say what a gift needs, the service looks up the product by name on the web through our AI provider and opens the cited page itself to check the quoted text. What you see is labeled with where it came from; a claim we could not verify is labeled as an estimate. The product name, not your identity, is what is searched."],
     ...(opts.checkOn === true ? [["Sandbox checks (CHECK)", "When you text CHECK, the service downloads the maker's public product page itself and sends a copy of that page, never your photos, messages, name or number, to a small service on Amazon Web Services (AWS Lambda), which hands it to a short-lived isolated computer from Luxor. The computer reads the page, reports what it found, and is shut down; the service reads the session back to confirm it was. The result is accepted only if the exact sentence is also found on the page by our own code. AWS and Luxor keep technical records (session id, timings, billing) under their own terms. Our own record of a check holds only the outcome, timings, the session id, the maker's website name and a short fingerprint of the page. Each chat is limited to 3 checks a day, and everyone shares 20 a day."]] as [string, string][] : []),
+    ...(opts.boardOn === true ? [["Christmas Eve Board (BOARD)", "When you text BOARD you get a private link to a page showing your own gifts, shopping list and tonight's jobs, where you can also say what you own and tick things off. Anyone who has the link can see and change your list, so keep it to yourself. The link works for 7 days; texting BOARD again replaces it, and DELETE or STOP turns it off. Opening the link sets one cookie in your browser (necessary, kept only until the link expires, never readable by scripts) so the page stays open; the page uses no analytics, ads, browser storage or other websites. What you do on the page is not shown in the public activity list."]] as [string, string][] : []),
     ["Other companies involved", "Linq (the messaging service) carries your messages and may keep them under its own policy, so we cannot promise zero retention. Microsoft Azure OpenAI reads photos and runs lookups; we ask it not to store the exchange, and Microsoft may retain data for abuse monitoring under its own terms. Cloudflare hosts the service and keeps ordinary operational logs. Our logs contain event names and counts, never your messages, photos or identifiers."],
     ["The public activity list", "The home page and /api/turns show the last five activity lines as generic phrases such as \"Sent a photo of a gift box\" or \"Replied in 2.1 s\", rounded to the minute. They never contain your words, gift names, photos or number. Text MIRROR OFF to keep your activity out of it, MIRROR ON to return. DELETE keeps your choice."],
     ["The competition counter", telemetryOn ? "This project is entered in NERDCONF Merry Shipmas. The first time a person messages the line, a one-way hash derived from their number (never the number itself, never any message content) is sent to the competition platform so it can count real users once. The builder's own and designated test numbers are excluded, and STOP or DELETE messages are never reported." : "This project is entered in NERDCONF Merry Shipmas. The competition's user counter is not switched on yet. When it is, only a one-way hash derived from a sender's number, never the number or any message content, will be sent once per person, with the builder's own and test numbers excluded. This notice will be updated when that happens."],

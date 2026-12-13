@@ -469,6 +469,15 @@ describe("untrusted input", () => {
   });
 });
 
+describe("HELP mentions BOARD only when the board is open", () => {
+  it("adds one short BOARD message with the 7-day rule", () => {
+    expect(run([text("HELP")]).replies[0]!.join(" ")).not.toMatch(/BOARD/);
+    const r = handleEvent(emptyState(), { eventId: "h1", kind: "text", text: "HELP" }, { boardOpen: true }).replies.map((x) => x.text).join(" ");
+    expect(r).toMatch(/Text BOARD/);
+    expect(r).toMatch(/7 days/);
+  });
+});
+
 describe("not-yet-built features are honest", () => {
   it("BOARD and CHECK say they are unavailable instead of pretending", () => {
     const { replies } = run([text("BOARD"), text("CHECK robo")]);
