@@ -99,3 +99,28 @@ describe("handleWebhook", () => {
     expect(calls).toHaveLength(0);
   });
 });
+
+describe("content-free arrival log (operations)", () => {
+  function logging() {
+    const rows: string[][] = [];
+    const pending: Promise<unknown>[] = [];
+    const { e } = env();
+    (e as unknown as { AGGREGATE: unknown }).AGGREGATE = { getByName: () => ({ recordWebhook: async (o: string, k: string, t: string) => { rows.push([o, k, t]); } }) };
+    return { e, rows, ctx: { waitUntil: (p: Promise<unknown>) => { pending.push(p); } }, settle: () => Promise.all(pending) };
+  }
+  it("records what reached us and what happened, for accepted, duplicate-style, ignored and rejected deliveries, without identifiers or text", async () => {
+    const l = logging();
+    await handleWebhook(post(payload()), l.e, l.ctx);
+    await handleWebhook(post(payload({ data: { direction: "inbound", chat: { id: "c", is_group: false, owner_handle: { handle: "+19990000000" } }, sender_handle: { handle: SENDER, is_me: false }, parts: [{ type: "text", value: "hi" }] } })), l.e, l.ctx);
+    await handleWebhook(post(payload(), false), l.e, l.ctx);
+    await l.settle();
+    expect(l.rows).toEqual([["queued", "text", "message.received"], ["ignored:other_line", "none", "message.received"], ["rejected_signature", "none", "none"]]);
+    expect(JSON.stringify(l.rows)).not.toMatch(/\+\d{8,}|LIST|chat_1/);
+  });
+  it("a failing log never changes the response", async () => {
+    const { e } = env();
+    (e as unknown as { AGGREGATE: unknown }).AGGREGATE = { getByName: () => ({ recordWebhook: async () => { throw new Error("storage down"); } }) };
+    const r = await handleWebhook(post(payload()), e, { waitUntil: () => undefined });
+    expect(r.status).toBe(200);
+  });
+});

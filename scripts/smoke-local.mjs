@@ -81,8 +81,8 @@ await withDev(8791, ["--var", "PUBLIC_LAUNCH:0"], async (base) => {
   check("GET /linq/webhook -> 405 (POST only)", wh.status === 405);
   const whPost = await fetch(`${base}/linq/webhook`, { method: "POST", body: "{}" });
   check("POST /linq/webhook unsigned/unconfigured -> 503 or 401, never 200", whPost.status === 503 || whPost.status === 401, String(whPost.status));
-  const adm = await fetch(`${base}/admin/status`, { headers: { authorization: "Bearer " + "x".repeat(48) } });
-  check("GET /admin/status without a valid token -> 404 (invisible)", adm.status === 404);
+  const adm = await fetch(`${base}/ops/status`, { headers: { authorization: "Bearer " + "x".repeat(48) } });
+  check("GET /ops/status without a valid token -> 404 (invisible)", adm.status === 404);
   for (const p of ["/u.js", "/mcp"]) {
     const r = await fetch(`${base}${p}`);
     check(`GET ${p} -> 404 (not built, not faked)`, r.status === 404);

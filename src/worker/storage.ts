@@ -24,6 +24,7 @@ export class AggregateStore extends DurableObject<Env> {
       sql.exec("CREATE TABLE IF NOT EXISTS budget_kind (day TEXT NOT NULL, kind TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (day, kind))");
       sql.exec("CREATE TABLE IF NOT EXISTS mirror (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, kind TEXT NOT NULL, ms INTEGER)");
       sql.exec("CREATE TABLE IF NOT EXISTS reported (hash TEXT PRIMARY KEY, ts INTEGER NOT NULL)");
+      sql.exec("CREATE TABLE IF NOT EXISTS webhook_log (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, outcome TEXT NOT NULL, kind TEXT NOT NULL, etype TEXT NOT NULL, n INTEGER NOT NULL DEFAULT 1)");
       sql.exec("CREATE TABLE IF NOT EXISTS latency (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, kind TEXT NOT NULL, ms INTEGER NOT NULL, ok INTEGER NOT NULL)");
     });
   }
@@ -100,6 +101,33 @@ export class AggregateStore extends DurableObject<Env> {
   }
   async unmarkReported(hash: string): Promise<void> {
     this.ctx.storage.sql.exec("DELETE FROM reported WHERE hash = ?", hash);
+  }
+
+  /**
+   * Content-free record of every webhook delivery that reached us: when, what happened, message kind, event type.
+   * No identifiers. Invalid-signature noise is coalesced to one row per minute so it cannot push real deliveries out.
+   */
+  async recordWebhook(outcome: string, kind: string, etype: string): Promise<void> {
+    const sql = this.ctx.storage.sql;
+    const clean = (s: string, n: number) => s.replace(/[^a-z0-9_.:-]/gi, "").slice(0, n) || "none";
+    const o = clean(outcome, 40), k = clean(kind, 10), e = clean(etype, 40), now = Date.now();
+    if (o.startsWith("rejected")) {
+      const last = [...sql.exec<{ id: number; ts: number }>("SELECT id, ts FROM webhook_log WHERE outcome = ? ORDER BY id DESC LIMIT 1", o)][0];
+      if (last && now - last.ts < 60_000) { sql.exec("UPDATE webhook_log SET n = n + 1 WHERE id = ?", last.id); return; }
+    }
+    sql.exec("INSERT INTO webhook_log (ts, outcome, kind, etype) VALUES (?, ?, ?, ?)", now, o, k, e);
+    sql.exec("DELETE FROM webhook_log WHERE id <= (SELECT MAX(id) FROM webhook_log) - 500");
+  }
+
+  async recentWebhooks(n = 60): Promise<Array<{ at: string; outcome: string; kind: string; etype: string; count: number }>> {
+    const rows = [...this.ctx.storage.sql.exec<{ ts: number; outcome: string; kind: string; etype: string; n: number }>("SELECT ts, outcome, kind, etype, n FROM webhook_log ORDER BY id DESC LIMIT ?", Math.min(200, Math.max(1, n)))];
+    return rows.reverse().map((r) => ({ at: new Date(Math.floor(r.ts / 1000) * 1000).toISOString(), outcome: r.outcome, kind: r.kind, etype: r.etype, count: r.n }));
+  }
+
+  /** How many distinct people we have pinged the competition about, and when (minute resolution, never the hashes). */
+  async reportedSummary(): Promise<{ count: number; at: string[] }> {
+    const rows = [...this.ctx.storage.sql.exec<{ ts: number }>("SELECT ts FROM reported ORDER BY ts ASC LIMIT 200")];
+    return { count: rows.length, at: rows.map((r) => new Date(Math.floor(r.ts / 60_000) * 60_000).toISOString()) };
   }
 
   async recordLatency(kind: string, ms: number, ok: boolean): Promise<void> {

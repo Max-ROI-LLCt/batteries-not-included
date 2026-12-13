@@ -102,7 +102,7 @@ const media = (host = `127.0.0.1:${MOCK_PORT}`) => [{ type: "media", id: "att_" 
 const vars = {
   LOCAL_TEST_MODE: "1", LOCAL_LINQ_BASE_URL: `http://127.0.0.1:${MOCK_PORT}`, LOCAL_MEDIA_HOSTS: `127.0.0.1:${MOCK_PORT}`,
   AZURE_OPENAI_BASE_URL: `http://127.0.0.1:${MOCK_PORT}`, AZURE_OPENAI_DEPLOYMENT: "local-mock", AZURE_OPENAI_API_KEY: "fake-azure",
-  LINQ_API_KEY: "fake-linq", LINQ_WEBHOOK_SECRET: WH_SECRET, ID_SALT: "local-e2e-salt", LINQ_PHONE_NUMBER: LINE, ADMIN_TOKEN: ADMIN, BOARD_ENABLED: "1",
+  LINQ_API_KEY: "fake-linq", LINQ_WEBHOOK_SECRET: WH_SECRET, ID_SALT: "local-e2e-salt", LINQ_PHONE_NUMBER: LINE, OPS_TOKEN: ADMIN, BOARD_ENABLED: "1",
 };
 const args = ["dev", "--local", "--ip", "127.0.0.1", "--port", String(DEV_PORT), "--persist-to", `/tmp/bni-e2e-${process.pid}`, ...Object.entries(vars).flatMap(([k, v]) => ["--var", `${k}:${v}`])];
 const child = spawn(path.join(root, "node_modules/.bin/wrangler"), args, { cwd: root, env: { ...process.env, WRANGLER_SEND_METRICS: "false", NO_COLOR: "1", CI: "1" }, stdio: ["ignore", "pipe", "pipe"] });
@@ -210,8 +210,8 @@ try {
   check("vision provider down: honest 'can't read photos' reply", await waitFor(() => sent().length > s4, 30000) && /can't read|couldn't read|try again|resend|send it again/i.test(sent().slice(s4).map((m) => m.text).join(" ")));
   mock.azureStatus = 200;
 
-  // 10. metrics (admin, token-gated)
-  const m = await (await fetch(`${base}/admin/metrics`, { headers: { authorization: `Bearer ${ADMIN}` } })).json();
+  // 10. metrics (read-only ops, token-gated)
+  const m = await (await fetch(`${base}/ops/metrics`, { headers: { authorization: `Bearer ${ADMIN}` } })).json();
   check("receipt-to-reply latency recorded in the aggregate store (photo + vision)", m?.photo?.n >= 1 || JSON.stringify(m).includes("photo"), JSON.stringify(m).slice(0, 200));
 
   // 10b. public feed: genuine, generic, leaks nothing

@@ -6,6 +6,9 @@ import { verifyWebhook } from "./verify";
 import type { EnqueueResult } from "../chat/types";
 import { reportIfEligible, type TelemetryEnv } from "../telemetry/ms";
 
+interface WebhookLog { recordWebhook(outcome: string, kind: string, etype: string): Promise<void> }
+const etypeOf = (j: unknown): string => (typeof j === "object" && j !== null && typeof (j as Record<string, unknown>)["event_type"] === "string" ? String((j as Record<string, unknown>)["event_type"]) : "none");
+
 export interface WebhookEnv extends TelemetryEnv {
   LINQ_WEBHOOK_SECRET?: string;
   ID_SALT?: string;
@@ -37,6 +40,14 @@ export async function handleWebhook(request: Request, env: WebhookEnv, ctx?: { w
     return reply(503, { error: "unavailable" }, { "retry-after": "60" });
   }
 
+  // Content-free arrival log for operations (best effort, never blocks or changes the response).
+  const logArrival = (outcome: string, kind: string, etype: string) => {
+    try {
+      const agg = (env as unknown as { AGGREGATE?: { getByName(n: string): WebhookLog } }).AGGREGATE;
+      if (agg && ctx) ctx.waitUntil(agg.getByName("aggregate").recordWebhook(outcome, kind, etype).catch(() => undefined));
+    } catch { /* never affects the delivery */ }
+  };
+
   const declared = Number(request.headers.get("content-length") ?? "0");
   if (declared > MAX_BODY_BYTES) return reply(413, { error: "too_large" });
   const raw = await request.text();
@@ -45,15 +56,17 @@ export async function handleWebhook(request: Request, env: WebhookEnv, ctx?: { w
   // Signature over the exact raw body, with the library's 5-minute replay window.
   if (!verifyWebhook(raw, request.headers, env.LINQ_WEBHOOK_SECRET)) {
     console.log(JSON.stringify({ event: "webhook_rejected", reason: "signature" }));
+    logArrival("rejected_signature", "none", "none");
     return reply(401, { error: "invalid_signature" });
   }
 
   let json: unknown;
-  try { json = JSON.parse(raw); } catch { return reply(400, { error: "invalid_json" }); }
+  try { json = JSON.parse(raw); } catch { logArrival("rejected_json", "none", "none"); return reply(400, { error: "invalid_json" }); }
 
   const parsed = parseInbound(json, env.LINQ_PHONE_NUMBER);
   if (!parsed.ok) {
     console.log(JSON.stringify({ event: "webhook_ignored", reason: parsed.ignore }));
+    logArrival(`ignored:${parsed.ignore}`, "none", etypeOf(json));
     return reply(200, { ok: true, ignored: parsed.ignore });
   }
 
@@ -61,6 +74,7 @@ export async function handleWebhook(request: Request, env: WebhookEnv, ctx?: { w
     const id = await chatId(env.ID_SALT, parsed.message.sender);
     const outcome = await env.CHAT.getByName(id).enqueue(parsed.message);
     console.log(JSON.stringify({ event: "webhook_accepted", outcome, kind: parsed.message.media ? "photo" : "text" }));
+    logArrival(outcome, parsed.message.media ? "photo" : "text", etypeOf(json));
     // Real-user ping (off until the contract is confirmed). Only for a newly queued human message; never blocks the reply.
     if (outcome === "queued" && ctx) ctx.waitUntil(reportIfEligible(env, parsed.message.sender, parsed.message.text, fetchImpl));
     return reply(200, { ok: true, outcome });

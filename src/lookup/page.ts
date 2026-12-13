@@ -87,3 +87,58 @@ export async function fetchPage(rawUrl: string, limits: PageLimits = DEFAULT_PAG
     clearTimeout(timer);
   }
 }
+
+export type DocResult =
+  | { ok: true; bytes: Uint8Array; contentType: string; finalUrl: string; sha256: string }
+  | { ok: false; reason: "url" | "status" | "type" | "too_large" | "timeout" | "network" | "redirect" };
+
+/**
+ * Fetch a manufacturer document (HTML, plain text or PDF) as raw bytes with the SAME URL rules, manual redirect
+ * re-validation, size and time bounds as fetchPage. The bytes are hashed so a later copy (inside the sandbox) can be proven to be
+ * the same document. Nothing here parses or executes the content.
+ */
+export async function fetchDocument(rawUrl: string, limits: PageLimits & { maxBytes: number } = { ...DEFAULT_PAGE_LIMITS, maxBytes: 6_000_000 }, fetchImpl: typeof fetch = fetch): Promise<DocResult> {
+  const first = checkPageUrl(rawUrl, limits);
+  if (!first) return { ok: false, reason: "url" };
+  let url: URL = first;
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), limits.timeoutMs);
+  try {
+    for (let hop = 0; hop <= limits.maxRedirects; hop++) {
+      const res: Response = await fetchImpl(url.toString(), { method: "GET", redirect: "manual", signal: ctl.signal, headers: { accept: "application/pdf,text/html,application/xhtml+xml,text/plain;q=0.8", "user-agent": "BatteriesNotIncludedBot/1.0 (+https://batteries.kinganlogic.com/)" } });
+      if (res.status >= 300 && res.status < 400) {
+        void res.body?.cancel();
+        const loc: string | null = res.headers.get("location");
+        const next: URL | null = loc ? checkPageUrl(new URL(loc, url).toString(), limits) : null;
+        if (!next) return { ok: false, reason: "redirect" };
+        url = next;
+        continue;
+      }
+      if (!res.ok) { void res.body?.cancel(); return { ok: false, reason: "status" }; }
+      const contentType = (res.headers.get("content-type") ?? "").toLowerCase().split(";")[0]!.trim();
+      if (!/^(text\/html|application\/xhtml\+xml|text\/plain|application\/pdf)$/.test(contentType)) { void res.body?.cancel(); return { ok: false, reason: "type" }; }
+      if (Number(res.headers.get("content-length") ?? "0") > limits.maxBytes) { void res.body?.cancel(); return { ok: false, reason: "too_large" }; }
+      if (!res.body) return { ok: false, reason: "network" };
+      const reader = res.body.getReader();
+      const chunks: Uint8Array[] = [];
+      let total = 0;
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        total += value.byteLength;
+        if (total > limits.maxBytes) { void reader.cancel(); return { ok: false, reason: "too_large" }; }
+        chunks.push(value);
+      }
+      const bytes = new Uint8Array(total);
+      let off = 0;
+      for (const c of chunks) { bytes.set(c, off); off += c.byteLength; }
+      const sha = [...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))].map((b) => b.toString(16).padStart(2, "0")).join("");
+      return { ok: true, bytes, contentType, finalUrl: url.toString(), sha256: sha };
+    }
+    return { ok: false, reason: "redirect" };
+  } catch (e) {
+    return { ok: false, reason: (e as { name?: string })?.name === "AbortError" ? "timeout" : "network" };
+  } finally {
+    clearTimeout(timer);
+  }
+}

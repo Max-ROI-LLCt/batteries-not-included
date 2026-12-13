@@ -35,3 +35,13 @@ Mobile first. Gifts with requirement source/status (`source`: user, manufacturer
 "Build a mobile-first single-page 'Christmas Eve Board' for a parent. It reads JSON from GET /api/board (shape above) and writes with POST /api/board/action (shape above). Sections: Gifts (name, requirement rows with a status chip ready / needs action / to check and a small source label), Shopping list (item, need, you have [editable number], to buy), Tonight (checkbox per job; ticking posts a prep action; strike-through when done). States: loading skeleton, empty ('No gifts yet. Text a box photo'), all-done celebration, error with Retry that keeps the input. Plain HTML/CSS/JS, no external requests, accessible (labels, focus, 44 px targets). Brand: cream #faf5e9, red #b3261e, green #1d4d3a, gold #f1c35a; gift-box mark."
 
 Private three-field feedback from Shelled stays out of this public repo.
+
+## Import tooling (added in Package 006, no UI generated)
+When you have the Shelled output (an export folder with `index.html` plus local css/js, or a single HTML file):
+```
+node scripts/board-import.mjs <folder|file.html> --source "<Shelled share link or commit>"          # validate only
+node scripts/board-import.mjs <folder|file.html> --source "<...>" --write                              # regenerate src/board/ui.ts
+```
+It **refuses** (with the reason) anything that would break the board's privacy rules: external scripts, fonts, images, links or `@import`/`url()`; inline `onclick=` handlers (the CSP blocks them); iframes, `<base>`, form actions, meta refresh; `eval`/`Function`/`document.write`/dynamic import; WebSocket/EventSource/XHR/`sendBeacon`; localStorage/sessionStorage/IndexedDB and `document.cookie`; analytics libraries; module scripts; a page that never references `/api/board`; size over 200 KB HTML / 300 KB JS. It inlines local CSS, merges all scripts into one `/board.js`, and reports any `fetch` target it cannot verify statically. It does not design or edit the UI. After `--write`: `npm run check`, then (with your approval) `BOARD_ENABLED=1` in `wrangler.jsonc` and a deploy. Keep the three-field private feedback outside this repo.
+
+Fixture used by the tests (`test/board/fixtures/sample`) is a stub labeled TEST FIXTURE, not the product UI.
