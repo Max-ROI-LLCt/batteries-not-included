@@ -351,15 +351,20 @@ try {
     const br = await chromium.launch({ args: ["--no-sandbox"] });
     const ctx = await br.newContext({ viewport: { width: 390, height: 800 } });
     const seen = [], bad = [];
-    await ctx.route(/^https?:\/\/(?!localhost:)/, (r) => { bad.push(r.request().url()); r.abort(); });
+    await ctx.route(/^https?:\/\/(?!localhost:|127\.0\.0\.1:)/, (r) => { bad.push(r.request().url()); r.abort(); });
     const page = await ctx.newPage();
     page.on("console", (m) => { if (["error", "warning"].includes(m.type())) seen.push(m.text()); });
     page.on("pageerror", (e) => seen.push(String(e)));
     await page.addInitScript(() => document.addEventListener("securitypolicyviolation", (e) => (window.__csp = (window.__csp || []).concat(e.violatedDirective))));
     const bbase = base.replace("127.0.0.1", "localhost");
-    await page.goto(`${bbase}${link}`);
+    // The link is tapped from ANOTHER site (stands in for the messaging app): this is how a parent opens it, and it is what broke with SameSite=Strict.
+    const extSrv = createServer((rq, rs) => { rs.writeHead(200, { "content-type": "text/html" }); rs.end(`<!doctype html><a id="go" href="${bbase}${link}">Open your board</a>`); });
+    await new Promise((ok) => extSrv.listen(8797, "127.0.0.1", ok));
+    await page.goto("http://127.0.0.1:8797/");
+    await page.click("#go");
     await page.waitForSelector("#panel-gifts .gift-card", { timeout: 10000 });
-    check("BROWSER: board page renders the real household's gift (workerd + Durable Object)", /Robo-Pup/.test(await page.locator("#panel-gifts").innerText()) && new URL(page.url()).pathname === "/board");
+    extSrv.close();
+    check("BROWSER: tapping the link from another site opens the board (cookie survives the redirect), real household's gift shown (workerd + Durable Object)", /Robo-Pup/.test(await page.locator("#panel-gifts").innerText()) && new URL(page.url()).pathname === "/board");
     await page.click("#tab-shopping");
     check("BROWSER: owned AA shows the value saved earlier through the API (7)", (await page.locator('input[data-key="owned:AA"]').inputValue()) === "7");
     const inp = page.locator('input[data-key="owned:AA"]');
@@ -371,6 +376,9 @@ try {
     await page.click("#tab-tonight");
     check("BROWSER: Tonight shows an honest empty state (no prep jobs for this gift), not a celebration", /No preparation jobs|Nothing to prepare/.test(await page.locator("#panel-tonight").innerText()) && (await page.locator(".celebration").count()) === 0);
     check("BROWSER: no console errors, CSP violations or external requests", seen.length === 0 && ((await page.evaluate(() => window.__csp || [])).length === 0) && bad.length === 0, JSON.stringify([seen, bad]));
+    const ob = await (await fetch(`${base}/ops/board`, { headers: { authorization: `Bearer ${ADMIN}` } })).json();
+    const obs = JSON.stringify(ob);
+    check("BROWSER: /ops/board shows the tap reached the page from outside the browser (link accepted, page ok, sec_fetch_site cross-site), content-free", ob.board?.some((r) => r.outcome === "board_link_accepted") && ob.board?.some((r) => r.outcome === "board_page_ok") && !obs.includes(link.split(".")[1]) && !obs.includes(link.split("/b/")[1].split(".")[0]), obs.slice(0, 300));
     await page.click("#signout");
     check("BROWSER: sign out clears the page of gift data", !/Robo-Pup|AA batteries/.test(await page.locator("body").innerText()));
     await ctx.close(); await br.close();

@@ -112,7 +112,7 @@ export class AggregateStore extends DurableObject<Env> {
     const sql = this.ctx.storage.sql;
     const clean = (s: string, n: number) => s.replace(/[^a-z0-9_.:-]/gi, "").slice(0, n) || "none";
     const o = clean(outcome, 40), k = clean(kind, 10), e = clean(etype, 40), now = Date.now();
-    if (o.startsWith("rejected")) {
+    if (o.startsWith("rejected") || o.startsWith("board_")) {
       const last = [...sql.exec<{ id: number; ts: number }>("SELECT id, ts FROM webhook_log WHERE outcome = ? ORDER BY id DESC LIMIT 1", o)][0];
       if (last && now - last.ts < 60_000) { sql.exec("UPDATE webhook_log SET n = n + 1 WHERE id = ?", last.id); return; }
     }

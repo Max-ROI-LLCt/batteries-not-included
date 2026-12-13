@@ -10,16 +10,22 @@
 //
 // Usage: node scripts/board-acceptance.mjs [--screens <dir>]
 import { build } from "esbuild";
-import { chromium } from "playwright-core";
-import { createServer } from "node:http";
+import { chromium, webkit, firefox, devices } from "playwright-core";
+import { createServer } from "node:https";
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { mkdtempSync, mkdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve, dirname } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
+process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0"; // test only: Node fetch to our own self-signed localhost server (section 11)
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const screensDir = process.argv.includes("--screens") ? resolve(process.argv[process.argv.indexOf("--screens") + 1]) : null;
 const work = mkdtempSync(join(tmpdir(), "bni-board-acc-"));
+// The page is served over HTTPS (self-signed, test-only) because production is HTTPS and the session cookie is Secure + __Host-.
+execFileSync("openssl", ["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", join(work, "k.pem"), "-out", join(work, "c.pem"), "-days", "1", "-subj", "/CN=localhost", "-addext", "subjectAltName=DNS:localhost,IP:127.0.0.1"], { stdio: "ignore" });
+const TLS = { key: readFileSync(join(work, "k.pem")), cert: readFileSync(join(work, "c.pem")) };
 
 await build({
   stdin: {
@@ -39,7 +45,7 @@ if (B.BOARD_HTML === null || B.BOARD_JS === null) { console.error("src/board/ui.
 // ---------------------------------------------------------------- fixture household + fake chat storage
 const SALT = "acceptance-test-salt";
 const chats = new Map();
-const faults = { failActions: 0, actionDelay: 0, getDelay: 0, maxActive: 0, active: 0, actions: [], gets: 0 };
+const faults = { statuses: [], failActions: 0, actionDelay: 0, getDelay: 0, maxActive: 0, active: 0, actions: [], gets: 0 };
 
 function fixtureState({ empty = false } = {}) {
   let s = B.emptyState();
@@ -72,11 +78,11 @@ const env = {
   } },
 };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const server = createServer(async (req, res) => {
+const server = createServer(TLS, async (req, res) => {
   try {
     const chunks = []; for await (const c of req) chunks.push(c);
     const body = Buffer.concat(chunks);
-    const url = `http://localhost:${port}${req.url}`;
+    const url = `https://localhost:${port}${req.url}`;
     const isAction = req.url === "/api/board/action" && req.method === "POST";
     if (isAction) {
       faults.active++; faults.maxActive = Math.max(faults.maxActive, faults.active);
@@ -90,12 +96,13 @@ const server = createServer(async (req, res) => {
     const r = await B.handleBoard(new Request(url, { method: req.method, headers: req.headers, body: ["GET", "HEAD"].includes(req.method) ? undefined : body }), env);
     const h = {}; r.headers.forEach((v, k) => { if (k !== "set-cookie") h[k] = v; });
     const sc = r.headers.getSetCookie(); if (sc.length) h["set-cookie"] = sc;
+    if (isAction) faults.statuses.push(r.status);
     res.writeHead(r.status, h); res.end(Buffer.from(await r.arrayBuffer()));
   } catch (e) { res.writeHead(500); res.end(String(e)); }
 });
 await new Promise((ok) => server.listen(0, "127.0.0.1", ok));
 const port = server.address().port;
-const base = `http://localhost:${port}`;
+const base = `https://localhost:${port}`;
 
 // ---------------------------------------------------------------- tiny test harness
 let pass = 0, fail = 0; const failures = [];
@@ -105,9 +112,9 @@ const browser = await chromium.launch({ args: ["--no-sandbox"] });
 console.log(`Chromium ${browser.version()} · ${base} · fixture households only (not production evidence)`);
 
 async function session(chat, { width = 1024, height = 900, hasTouch = false } = {}) {
-  const ctx = await browser.newContext({ viewport: { width, height }, hasTouch });
+  const ctx = await browser.newContext({ viewport: { width, height }, hasTouch, ignoreHTTPSErrors: true });
   const noise = { console: [], errors: [], csp: [], origins: new Set(), blocked: [] };
-  await ctx.route(/^https?:\/\/(?!localhost:)/, (r) => { noise.blocked.push(r.request().url()); r.abort(); }); // never reach merryshipmas /u.js or anything external
+  await ctx.route(/^https?:\/\/(?!localhost:|127\.0\.0\.1:)/, (r) => { noise.blocked.push(r.request().url()); r.abort(); }); // never reach merryshipmas /u.js or anything external
   const page = await ctx.newPage();
   page.on("console", (m) => { if (m.type() === "error" || m.type() === "warning") noise.console.push(m.text()); });
   page.on("pageerror", (e) => noise.errors.push(String(e)));
@@ -442,6 +449,76 @@ section("11. Response privacy headers (served by the real Worker route)");
   check("page has no external URL, inline script or inline handler", !/https?:\/\//.test(html) && !/<script(?![^>]*src=)/.test(html) && !/\son[a-z]+=/i.test(html));
   const js = await (await fetch(`${base}/board.js`)).text();
   check("script has no storage, beacon, eval or external URL", !/localStorage|sessionStorage|indexedDB|sendBeacon|eval\(|new Function|https?:\/\//.test(js.replace(/https:'/g, "")));
+}
+
+// ---------------------------------------------------------------- 12. the link is opened from ANOTHER app/site (a text message), in every engine
+section("12. Link opened from another site or app (externally initiated navigation), fresh browser contexts");
+{
+  const ext = createServer(TLS, (req, res) => {
+    const to = new URL(req.url, "https://x").searchParams.get("to") ?? "";
+    res.writeHead(200, { "content-type": "text/html" });
+    // stands in for the messaging app: a different site that links to the board and (for the attack tests) tries cross-site requests
+    res.end(`<!doctype html><title>messages</title><a id="go" href="${to.replace(/"/g, "&quot;")}">Open your Christmas Eve board</a>`);
+  });
+  await new Promise((ok) => ext.listen(0, "127.0.0.1", ok));
+  const extUrl = `https://127.0.0.1:${ext.address().port}`;
+  const engines = [["Chromium desktop", chromium, {}], ["Chromium mobile (Pixel 7)", chromium, devices["Pixel 7"]], ["WebKit mobile (iPhone 14)", webkit, devices["iPhone 14"]], ["Firefox desktop", firefox, {}]];
+  const linkOf = (c) => `${base}/b/${c.id}.${c.secret}`;
+  const tapFrom = async (page, link) => { await page.goto(`${extUrl}/?to=${encodeURIComponent(link)}`); await page.click("#go"); await page.waitForLoadState("load"); await sleep(400); await page.waitForLoadState("load"); }; // the pause lets a page-initiated follow-up navigation (meta refresh) finish
+  const boardUp = (page) => page.waitForSelector("#panel-gifts .gift-card", { timeout: 4000 }).then(() => true, () => false);
+  const invalid = async (page) => { await page.waitForLoadState("load"); return /doesn.t work|not valid|no longer/i.test(await page.locator("body").innerText()); };
+  for (const [label, type, dev] of engines) {
+    let b; try { b = await type.launch({ args: type === chromium ? ["--no-sandbox"] : [] }); } catch (e) { check(`${label}: engine available`, false, String(e).split("\n")[0]); continue; }
+    const mk = async () => { const c = await b.newContext({ ...dev, ignoreHTTPSErrors: true }); await c.route(/^https?:\/\/(?!localhost:|127\.0\.0\.1:)/, (r) => r.abort()); return [c, await c.newPage()]; };
+    const chat = await newChat();
+    let [c1, p1] = await mk();
+    await tapFrom(p1, linkOf(chat));
+    const up = await boardUp(p1);
+    check(`${label}: tapping the link from another site opens the board (fresh context)`, up, up ? "" : `landed on ${new URL(p1.url()).pathname}: ${(await p1.locator("body").innerText()).slice(0, 60).replace(/\s+/g, " ")}`);
+    check(`${label}: address bar is the clean /board (no token)`, !up || (new URL(p1.url()).pathname === "/board" && !p1.url().includes(chat.secret)));
+    if (up) {
+      await p1.click("#signout"); await sleep(200);
+      check(`${label}: after sign-out the session is closed`, (await p1.evaluate(async () => (await fetch("/api/board")).status)) === 401);
+      await tapFrom(p1, linkOf(chat));
+      check(`${label}: the same link works again after sign-out (valid until it expires)`, await boardUp(p1));
+      // cross-site attacks while signed in: nothing may be read or changed
+      const before = JSON.stringify(chat.state.inventory); const st0 = faults.statuses.length;
+      await p1.goto(`${extUrl}/?to=${encodeURIComponent(base)}`);
+      const attack = await p1.evaluate(async (b) => {
+        const out = {};
+        try { const r = await fetch(`${b}/api/board`, { credentials: "include" }); out.readStatus = r.status; out.read = await r.text(); } catch { out.read = "blocked"; }
+        try { await fetch(`${b}/api/board/action`, { method: "POST", credentials: "include", headers: { "content-type": "application/json" }, body: JSON.stringify({ type: "owned", item: "AA", qty: 99 }) }); out.json = "sent"; } catch { out.json = "blocked"; }
+        try { await fetch(`${b}/api/board/action`, { method: "POST", mode: "no-cors", credentials: "include", headers: { "content-type": "text/plain" }, body: JSON.stringify({ type: "owned", item: "AA", qty: 99 }) }); out.plain = "sent"; } catch { out.plain = "blocked"; }
+        return out;
+      }, base);
+      const f = await p1.evaluate((b) => { const fm = document.createElement("form"); fm.method = "POST"; fm.action = `${b}/api/board/action`; fm.enctype = "text/plain"; const i = document.createElement("input"); i.name = '{"type":"owned","item":"AA","qty":98,"x":"'; i.value = '"}'; fm.appendChild(i); document.body.appendChild(fm); setTimeout(() => fm.submit(), 0); return "submitted"; }, base);
+      await sleep(400);
+      check(`${label}: another site cannot read the board data (CORS blocks it)`, attack.read === "blocked" && !/Robo-Pup/.test(JSON.stringify(attack)));
+      check(`${label}: another site cannot change the household (JSON fetch, text/plain fetch, form POST)`, JSON.stringify(chat.state.inventory) === before && !faults.statuses.slice(st0).includes(200), `${f} ${JSON.stringify(faults.statuses.slice(st0))}`);
+    }
+    await c1.close();
+    // rotation: texting BOARD again replaces the link
+    const chat2 = await newChat(); const old = linkOf(chat2);
+    const newSecretValue = B.newSecret(); chat2.hash = await B.sha256Hex(newSecretValue);
+    [c1, p1] = await mk(); await tapFrom(p1, old);
+    check(`${label}: a rotated (replaced) link shows the link-not-valid page`, !(await boardUp(p1)) && await invalid(p1));
+    await tapFrom(p1, `${base}/b/${chat2.id}.${newSecretValue}`);
+    check(`${label}: the new link works`, await boardUp(p1));
+    await c1.close();
+    // expired link
+    const chat3 = await newChat(); chat3.expiresAt = Date.now() - 1000;
+    [c1, p1] = await mk(); await tapFrom(p1, linkOf(chat3));
+    check(`${label}: an expired link shows the link-not-valid page`, !(await boardUp(p1)) && await invalid(p1));
+    await c1.close();
+    // forged cookie
+    const chat4 = await newChat();
+    [c1, p1] = await mk();
+    await c1.addCookies([{ name: "__Host-bni_board", value: `${chat4.id}.${"a".repeat(64)}.9999999999999.${"b".repeat(64)}`, url: base, secure: true, httpOnly: true }]);
+    await p1.goto(`${base}/board`);
+    check(`${label}: a forged session cookie is rejected`, !(await boardUp(p1)) && (await p1.evaluate(async () => (await fetch("/api/board")).status)) === 401);
+    await c1.close(); await b.close();
+  }
+  ext.close();
 }
 
 await browser.close();

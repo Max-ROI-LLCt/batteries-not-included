@@ -2,10 +2,28 @@
 //
 // A link is `https://<host>/b/<chatId>.<secret>`: chatId is the chat's own pseudonymous Durable Object name (HMAC-derived, not
 // a phone number), secret is 256 random bits. Only SHA-256(secret) is stored, in that chat's own storage, with an expiry.
-// Opening the link exchanges it for an HttpOnly, Secure, SameSite=Strict cookie and redirects to a clean URL, so the secret does
-// not stay in history, referrers or screenshots. Every request re-checks the stored hash, so rotating (texting BOARD again),
+// Opening the link exchanges it for an HttpOnly, Secure, SameSite=Lax cookie and redirects to a clean URL, so the secret does
+// not stay in history, referrers or screenshots.
+//
+// WHY Lax, not Strict (Package 012, 2026-12-13): the link is always opened from ANOTHER app (a text message). With SameSite=Strict the
+// cookie set on /b/<token> is not sent on the 303 redirect to /board, because the whole redirect chain was started cross-site, so every
+// real tap landed on "This link doesn't work" while direct navigation worked. Reproduced in Chromium (desktop and Pixel 7 emulation),
+// WebKit (iPhone 14 emulation) and Firefox in scripts/board-acceptance.mjs section 12. Lax is sent on top-level GET navigations and
+// never on cross-site POST/fetch/iframe/img requests; every state change here is a POST that also needs a same-origin Origin header,
+// Content-Type: application/json and (when the browser sends it) Sec-Fetch-Site: same-origin, and the page cannot be framed. Every request re-checks the stored hash, so rotating (texting BOARD again),
 // DELETE and STOP revoke immediately.
 export const BOARD_TTL_MS = 7 * 24 * 3600 * 1000;
+/**
+ * Links issued before this instant are not honoured. Package 012: every link issued before the SameSite repair could not be opened
+ * on a phone anyway, and one of them was exposed in a screenshot, so all of them are retired together (texting BOARD issues a new one).
+ * A link's issue time is its stored expiry minus BOARD_TTL_MS.
+ */
+export const BOARD_LINKS_VALID_FROM = Date.UTC(2026, 11, 13, 18, 45, 0);
+
+/** Is this stored link record the current, unexpired, post-repair link for `secretHash`? */
+export function boardLinkLive(b: { hash: string; expiresAt: number } | null, secretHash: string, now: number): b is { hash: string; expiresAt: number } {
+  return b !== null && b.expiresAt > now && b.hash === secretHash && b.expiresAt - BOARD_TTL_MS >= BOARD_LINKS_VALID_FROM;
+}
 export const COOKIE_NAME = "__Host-bni_board";
 
 const TOKEN_RE = /^([0-9a-f]{32})\.([A-Za-z0-9_-]{43})$/;
@@ -63,6 +81,6 @@ export function readCookie(header: string | null, name: string): string | null {
 
 export function sessionCookie(value: string, expiresAt: number, now: number): string {
   const maxAge = Math.max(0, Math.floor((expiresAt - now) / 1000));
-  return `${COOKIE_NAME}=${value}; Path=/; Max-Age=${maxAge}; HttpOnly; Secure; SameSite=Strict`;
+  return `${COOKIE_NAME}=${value}; Path=/; Max-Age=${maxAge}; HttpOnly; Secure; SameSite=Lax`;
 }
-export const clearCookie = `${COOKIE_NAME}=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Strict`;
+export const clearCookie = `${COOKIE_NAME}=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax`;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { emptyState, handleEvent, boardView, applyBoardAction, parseBoardAction, computeReadiness, type HouseholdState } from "../../src/core";
-import { newSecret, parseToken, readCookie, sessionCookie, sha256Hex, signSession, verifySession } from "../../src/board/session";
+import { BOARD_LINKS_VALID_FROM, BOARD_TTL_MS, boardLinkLive, clearCookie, newSecret, parseToken, readCookie, sessionCookie, sha256Hex, signSession, verifySession } from "../../src/board/session";
 import { handleBoard, isBoardPath, type BoardEnv } from "../../src/worker/board";
 import { BOARD_HTML } from "../../src/board/ui";
 
@@ -88,9 +88,9 @@ describe("board link and session primitives", () => {
     expect(await verifySession("salt", c.replace(/^b/, "d"), 1)).toBeNull();
     expect(await verifySession("salt", c.slice(0, -1) + (c.endsWith("0") ? "1" : "0"), 1)).toBeNull();
   });
-  it("cookie is HttpOnly, Secure, SameSite=Strict, host-prefixed", () => {
+  it("cookie is HttpOnly, Secure, SameSite=Lax (so it survives a tap from a text message), host-prefixed", () => {
     const c = sessionCookie("v", 10_000, 0);
-    expect(c).toMatch(/^__Host-bni_board=v; Path=\/; Max-Age=10; HttpOnly; Secure; SameSite=Strict$/);
+    expect(c).toMatch(/^__Host-bni_board=v; Path=\/; Max-Age=10; HttpOnly; Secure; SameSite=Lax$/);
     expect(readCookie("a=1; __Host-bni_board=xyz; b=2", "__Host-bni_board")).toBe("xyz");
   });
 });
@@ -142,7 +142,7 @@ describe("board HTTP routes", () => {
     expect(r.headers.get("cache-control")).toMatch(/no-store/);
     const sc = r.headers.get("set-cookie")!;
     expect(sc).toMatch(/^__Host-bni_board=/);
-    expect(sc).toMatch(/HttpOnly; Secure; SameSite=Strict/);
+    expect(sc).toMatch(/HttpOnly; Secure; SameSite=Lax/);
     expect(sc).not.toContain(SECRET);
     expect(JSON.stringify([...r.headers])).not.toContain(SECRET);
   });
@@ -189,5 +189,82 @@ describe("board HTTP routes", () => {
     expect((await handleBoard(req("/board.js"), e)).status).toBe(200);
     expect((await handleBoard(req("/board"), e)).status).toBe(401);
     expect((await handleBoard(req("/board", { headers: { cookie: cookie.slice(0, -2) + "00" } }), e)).status).toBe(401);
+  });
+});
+
+describe("Package 012: the link must survive a tap from another app", () => {
+  it("both cookies are SameSite=Lax; Strict would drop the cookie on the redirect after a cross-site tap", () => {
+    expect(sessionCookie("v", 10_000, 0)).toMatch(/SameSite=Lax$/);
+    expect(clearCookie).toMatch(/SameSite=Lax$/);
+    expect(`${sessionCookie("v", 10_000, 0)}${clearCookie}`).not.toMatch(/Strict/);
+  });
+  it("links issued before the repair are retired; newer ones live until their own expiry", () => {
+    const hash = "h".repeat(64);
+    const issued = (at: number) => ({ hash, expiresAt: at + BOARD_TTL_MS });
+    const now = BOARD_LINKS_VALID_FROM + 3600_000;
+    expect(boardLinkLive(issued(BOARD_LINKS_VALID_FROM - 1), hash, now)).toBe(false); // the exposed link
+    expect(boardLinkLive(issued(BOARD_LINKS_VALID_FROM), hash, now)).toBe(true);
+    expect(boardLinkLive(issued(BOARD_LINKS_VALID_FROM + 1000), hash, now)).toBe(true);
+    expect(boardLinkLive(issued(BOARD_LINKS_VALID_FROM + 1000), "x".repeat(64), now)).toBe(false); // rotated
+    expect(boardLinkLive(issued(BOARD_LINKS_VALID_FROM + 1000), hash, BOARD_LINKS_VALID_FROM + BOARD_TTL_MS + 5000)).toBe(false); // expired
+    expect(boardLinkLive(null, hash, now)).toBe(false);
+  });
+});
+
+describe("board access diagnostics and write locks", () => {
+  const CHAT = "f".repeat(32);
+  const SECRET = newSecret();
+  async function setup() {
+    const hash = await sha256Hex(SECRET);
+    const state = handleEvent(emptyState(), { eventId: "p9", kind: "photo", extraction: x({}) }, { lookup: false }).state;
+    const rows: string[][] = [];
+    const e = {
+      BOARD_ENABLED: "1", ID_SALT: "salt-for-tests",
+      AGGREGATE: { getByName: () => ({ recordWebhook: async (o: string, k: string, t: string) => { rows.push([o, k, t]); } }) },
+      CHAT: { getByName: () => ({
+        boardCheck: async (h: string) => (h === hash ? Date.now() + 3600_000 : null),
+        boardRead: async (h: string) => (h === hash ? boardView(state) : null),
+        boardWrite: async (h: string, a: import("../../src/core").BoardAction) => { const r = applyBoardAction(state, a); return r.ok ? { ok: true as const, view: boardView(state) } : r; },
+      }) },
+    } as unknown as BoardEnv;
+    return { e, rows, state };
+  }
+  const req = (path: string, init: RequestInit = {}) => new Request(`https://example.test${path}`, init);
+
+  it("records which step a real tap reached, without any path, token, chat id or cookie", async () => {
+    const { e, rows } = await setup();
+    const hdr = { "sec-fetch-site": "none" };
+    const ok = await handleBoard(req(`/b/${CHAT}.${SECRET}`, { headers: hdr }), e);
+    const cookie = ok.headers.get("set-cookie")!.split(";")[0]!;
+    await handleBoard(req("/board", { headers: { ...hdr, cookie } }), e);
+    await handleBoard(req("/board", { headers: hdr }), e); // cookie not kept
+    await handleBoard(req("/board", { headers: { ...hdr, cookie: `${cookie.slice(0, -2)}00` } }), e); // cookie rejected
+    await handleBoard(req(`/b/${CHAT}.${newSecret()}`, { headers: hdr }), e); // wrong secret
+    await handleBoard(req("/b/garbage", { headers: hdr }), e);
+    expect(rows.map((r) => r[0])).toEqual(["board_link_accepted", "board_page_ok", "board_page_no_cookie", "board_page_cookie_rejected", "board_link_rejected", "board_link_malformed"]);
+    expect(rows.every((r) => r[1] === "board" && r[2] === "none")).toBe(true);
+    expect(JSON.stringify(rows)).not.toContain(SECRET);
+    expect(JSON.stringify(rows)).not.toContain(CHAT);
+  });
+  it("a missing session on /board says to reopen the link; an invalid link says it does not work (and neither reveals anything)", async () => {
+    const { e } = await setup();
+    const a = await handleBoard(req("/board"), e);
+    expect(a.status).toBe(401);
+    expect(await a.text()).toMatch(/didn't keep the sign-in/);
+    const b = await handleBoard(req(`/b/${CHAT}.${newSecret()}`), e);
+    expect(b.status).toBe(404);
+    expect(await b.text()).toMatch(/This link doesn't work/);
+  });
+  it("a write is refused unless it is same-origin: wrong Origin, or Sec-Fetch-Site says cross-site/same-site", async () => {
+    const { e, rows, state } = await setup();
+    const cookie = (await handleBoard(req(`/b/${CHAT}.${SECRET}`), e)).headers.get("set-cookie")!.split(";")[0]!;
+    const post = (extra: Record<string, string>) => handleBoard(req("/api/board/action", { method: "POST", headers: { cookie, origin: "https://example.test", "content-type": "application/json", ...extra }, body: JSON.stringify({ type: "owned", item: "AA", qty: 77 }) }), e);
+    for (const sfs of ["cross-site", "same-site", "none"]) expect((await post({ "sec-fetch-site": sfs })).status, sfs).toBe(403);
+    expect((await handleBoard(req("/api/board/action", { method: "POST", headers: { cookie, origin: "https://evil.test", "content-type": "application/json" }, body: "{}" }), e)).status).toBe(403);
+    expect(state.inventory).toEqual({});
+    expect(rows.filter((r) => r[0] === "board_write_blocked")).toHaveLength(4);
+    expect((await post({ "sec-fetch-site": "same-origin" })).status).toBe(200);
+    expect((await post({})).status).toBe(200); // older browsers send no Sec-Fetch-Site; Origin still required
+    expect(state.inventory).toEqual({ AA: 77 });
   });
 });

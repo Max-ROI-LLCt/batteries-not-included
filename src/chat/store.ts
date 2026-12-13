@@ -10,7 +10,7 @@ import { DEFAULT_PAGE_LIMITS } from "../lookup/page";
 import { AGGREGATE_NAME } from "../worker/handler";
 import { ChatProcessor } from "./processor";
 import { applyBoardAction, boardView, emptyState, type BoardAction, type BoardView } from "../core";
-import { BOARD_TTL_MS, newSecret, sha256Hex } from "../board/session";
+import { BOARD_TTL_MS, boardLinkLive, newSecret, sha256Hex } from "../board/session";
 import { SqlChatStorage } from "./storage";
 import type { EnqueueResult } from "./types";
 
@@ -117,7 +117,7 @@ export class ChatStore extends DurableObject<Env> {
   /** The stored link expiry if `secretHash` is the current, unexpired link; otherwise null (invalid, rotated, expired or deleted). */
   async boardCheck(secretHash: string): Promise<number | null> {
     const b = this.storage.getBoard();
-    if (!b || b.expiresAt <= Date.now() || b.hash !== secretHash) return null;
+    if (!boardLinkLive(b, secretHash, Date.now())) return null;
     return b.expiresAt;
   }
 

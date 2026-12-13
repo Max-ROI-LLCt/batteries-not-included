@@ -153,7 +153,8 @@ export async function handleOps(request: Request, env: OpsEnv, deps: LinqReadDep
     });
   }
   if (path === "/ops/metrics") return json(await agg().metrics());
-  if (path === "/ops/webhooks") return json({ note: "Every delivery that reached the Worker since this log began, newest last. Content-free.", webhooks: await agg().recentWebhooks(100) });
+  if (path === "/ops/webhooks") return json({ note: "Every delivery that reached the Worker since this log began, newest last. Content-free.", webhooks: (await agg().recentWebhooks(500)).filter((w) => w.kind !== "board").slice(-100) });
+  if (path === "/ops/board") return json({ note: "Christmas Eve Board access outcomes (what step a real tap reached), newest last. Content-free: no path, token, chat id, cookie or user agent. `etype` is the browser's Sec-Fetch-Site (none = opened from outside the browser, e.g. a messaging app; cross-site = from another website; same-origin = from the board itself). Repeated identical outcomes within a minute are merged into `count`.", board: (await agg().recentWebhooks(500)).filter((w) => w.kind === "board").slice(-60).map(({ at, outcome, etype, count }) => ({ at, outcome, sec_fetch_site: etype, count })) });
   if (path === "/ops/telemetry") {
     const r = await agg().reportedSummary();
     return json({ enabled: env.TELEMETRY_ENABLED === "1", project_id: env.MS_PROJECT_ID ?? null, linq_pings_sent: r.count, at: r.at, note: "Counts people we pinged the competition about (one per person, owner excluded). Web visits come from the browser script and are not counted here." });
