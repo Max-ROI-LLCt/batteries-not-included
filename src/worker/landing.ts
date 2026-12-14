@@ -166,7 +166,7 @@ export function renderLanding(opts: LandingOptions): string {
 <nav class="top" aria-label="Main">
 <a class="brand" href="/">${MARK}<span>Batteries Not Included</span></a>
 <div class="toggle" role="group" aria-label="Audience"><span aria-current="page">Human</span><a href="/llms.txt">Machine</a></div>
-<div class="links"><a href="#how">How it works</a><a href="#try">Try it</a><a href="/privacy">Privacy</a></div>
+<div class="links"><a href="#how">How it works</a><a href="/try/">Try a household</a><a href="/privacy">Privacy</a></div>
 </nav>
 
 <main id="main">
@@ -214,7 +214,8 @@ ${opts.boardPublic === true ? `<section id="board" aria-labelledby="board-h">
 ` : ""}
 <section aria-labelledby="reply-h">
 <p class="label">02 / What a reply looks like</p>
-<h2 id="reply-h">Short, plain, and honest about what it knows.</h2>
+<h2 id="reply-h">What will your gifts need?</h2>
+<p><a href="/try/">Try the example household</a> to change the battery drawer, check a missing box or compare conflicting sources.</p>
 <p class="illus"><strong>Illustration</strong> A made-up toy, not a real conversation and not a real person. These replies are produced by the same readiness code that will answer real texts.</p>
 <div class="chat" role="img" aria-label="Illustrated text conversation about a made-up toy">
 <div class="b me photo">[${esc(sample.photoCaption)}]</div>

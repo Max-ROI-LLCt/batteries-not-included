@@ -3,6 +3,7 @@
 import pkg from "../../package.json";
 import { BOARD_ORIGIN, PUBLIC_ORIGIN } from "../site";
 import { renderLanding, renderLlmsTxt, renderPrivacy, validPublicNumber } from "./landing";
+import { demoAssets, demoScriptHashes } from "./household-demo-assets";
 import { APP_JS } from "./assets";
 import { checkIsPublic } from "../luxor/access";
 import type { PublicTurn } from "./mirror";
@@ -153,7 +154,7 @@ export async function handleRequest(request: Request, env: AppEnv): Promise<Resp
     return json({ error: "method_not_allowed" }, 405, { allow: "GET, HEAD" });
   }
   // Keep the public site's scripts off the host that holds the private board cookie.
-  if (url.origin === BOARD_ORIGIN && (url.pathname === "/" || url.pathname === "/privacy")) {
+  if (url.origin === BOARD_ORIGIN && (url.pathname === "/" || url.pathname === "/privacy" || url.pathname === "/try" || url.pathname.startsWith("/try/"))) {
     return new Response(null, { status: 303, headers: {
       location: PUBLIC_ORIGIN + url.pathname + "#", "cache-control": "no-store", "referrer-policy": "no-referrer",
     } });
@@ -180,6 +181,15 @@ export async function handleRequest(request: Request, env: AppEnv): Promise<Resp
         ...SECURITY_HEADERS,
       },
     });
+  } else if (url.pathname === "/try") {
+    res = new Response(null, { status: 308, headers: { location: "/try/", ...SECURITY_HEADERS } });
+  } else if (url.pathname.startsWith("/try/")) {
+    const name = url.pathname.slice(5) || "index.html";
+    if (!Object.hasOwn(demoAssets, name)) return json({ error: "not_found" }, 404);
+    const type = name === "index.html" ? "text/html" : name === "demo.css" ? "text/css" : "text/javascript";
+    res = text(demoAssets[name]!, type + "; charset=utf-8", "public, max-age=0, must-revalidate");
+    res.headers.set("content-security-policy", "default-src 'none'; script-src " + demoScriptHashes +
+      "; style-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; connect-src 'none'");
   } else if (url.pathname === "/privacy") {
     res = new Response(renderPrivacy({ telemetryOn: env.TELEMETRY_ENABLED === "1", version: VERSION, checkOn: checkIsPublic(env as unknown as Record<string, string | undefined>), boardOn: env.BOARD_ENABLED === "1" }), {
       status: 200,
