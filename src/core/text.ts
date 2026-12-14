@@ -72,7 +72,7 @@ export function batteryLabel(name: string): string {
 
 /** "3 AA batteries" / "2 AAA batteries"; "AA batteries" when the count is not known. */
 export function countedBatteries(name: string, count: number | null): string {
-  return count === null ? batteryLabel(name) : `${count} ${batteryLabel(name)}`;
+  return count === null ? batteryLabel(name) : `${count} ${count === 1 ? batteryLabel(name).replace(/batteries$/, "battery") : batteryLabel(name)}`;
 }
 
 /** A page URL we are willing to show: https, no credentials, bounded, no fragment. Anything else -> null. */

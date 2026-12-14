@@ -23,7 +23,7 @@ export interface ExecClosed { sessionId: string | null; verified: "terminated" |
 /** Content-free stage timings (ms) measured inside the executor: where the wall time goes. */
 export interface ExecTimings { stages: Array<[string, number]>; verifyMs: number; runMs: number; totalMs: number }
 export type ExecResponse =
-  | { timings?: ExecTimings; ok: true; findings: ExecFinding[]; rejected: number; provenance: { sha256: string; bytes: number; retrievedAt: string; mode: "direct" | "transfer"; parser: string; engine: string; sessionId: string; vmMs: number; finalUrl: string }; closed: ExecClosed }
+  | { timings?: ExecTimings; ok: true; signals?:Record<string,string|null>; findings: ExecFinding[]; rejected: number; provenance: { sha256: string; bytes: number; retrievedAt: string; mode: "direct" | "transfer"; parser: string; engine: string; sessionId: string; vmMs: number; finalUrl: string }; closed: ExecClosed }
   | { timings?: ExecTimings; ok: false; reason: string; stage: string | null; closed: ExecClosed };
 
 const enc = new TextEncoder();

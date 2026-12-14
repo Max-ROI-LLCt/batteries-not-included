@@ -2,9 +2,9 @@
 // It is a deterministic, rule-based extractor: no model, no network, no execution of document content. It reads one file and
 // prints one JSON line. The Worker never trusts it blindly: it re-checks every quote against its own copy of the document and
 // against the document hash (see check.ts). Kept as a string so it ships with the Worker and is hashed into the provenance.
-export const PARSER_VERSION = "bni-doc-parser/1";
+export const PARSER_VERSION = "bni-doc-parser/4";
 
-export const PARSER_PY = String.raw`# bni-doc-parser/1
+export const PARSER_PY = String.raw`# bni-doc-parser/4
 import sys, os, re, json, hashlib, html as htmllib
 from html.parser import HTMLParser
 
@@ -12,7 +12,7 @@ MAX_TEXT = 2_000_000
 NUM_WORDS = {"one":1,"two":2,"three":3,"four":4,"five":5,"six":6,"seven":7,"eight":8,"nine":9,"ten":10,"eleven":11,"twelve":12}
 TYPE = r"(AAAA|AAA|AA|C|D|9\s?V|LR\d{1,3}|CR\d{3,4}[A-Z]?|CR\d{2}\d{2})"
 NUM = r"(\d{1,2}|" + "|".join(NUM_WORDS) + r")"
-PAT = re.compile(r"(?<![A-Za-z0-9])" + NUM + r"\s*(?:x|pcs|pc|pieces)?\s*(?:size\s+)?(?:alkaline\s+|lithium\s+)?" + TYPE + r"(?![A-Za-z0-9])\s*(?:size\s+)?(?:alkaline\s+|lithium\s+)?(?:batteries|battery|cells?)?", re.I)
+PAT = re.compile(r"(?<![A-Za-z0-9])" + NUM + r"\s*(?:x|pcs|pc|pieces)?\s*(?:size\s+)?(?:1[.,]5\s*v\s*)?(?:alkaline\s+|lithium\s+)?[“\"‘']?" + TYPE + r"[”\"’']?(?![A-Za-z0-9])\s*(?:size\s+)?(?:alkaline\s+|lithium\s+)?(?:batteries|battery|cells?)?", re.I)
 PAT_REV = re.compile(r"(?<![A-Za-z0-9])" + TYPE + r"\s*(?:batteries|battery|cells?)\s*(?:x|\(|:)?\s*" + NUM + r"(?![A-Za-z0-9])", re.I)
 BATT = re.compile(r"batter(?:y|ies)|\bcells?\b", re.I)
 NOT_INCL = re.compile(r"not\s+included|sold\s+separately|not\s+supplied|not\s+provided|excluded|you\s+will\s+need|need\s+to\s+(?:buy|purchase|supply)|extra\s+batter|additional\s+batter", re.I)
@@ -69,17 +69,26 @@ def sentence_window(text, a, b):
     if e - s > 220: s, e = max(0, a - 80), min(len(text), b + 120)
     return s, e
 
-def findings(text):
+def pdf_statement(text, a, b):
+    # Manual layout columns and unrelated accessories frequently share one extracted line.
+    # Keep the component/requirement immediately preceding the count and its explicit inclusion clause.
+    before = text[max(0, a - 80):a]
+    subject = re.search(r"(?:(?:[A-Z][a-z]+(?: [A-Z][a-z]+)? )?(?:[Rr]equires?|[Uu]ses|[Nn]eeds|[Tt]akes)|[Bb]atteries|[Ii]nstall|[Ii]nsert)\s*:?\s*(?:\(\d+\)\s*)?$", before)
+    start = a - len(subject.group()) if subject else a
+    tail = re.match(r"(?:\s*\([a-z0-9./-]{2,24}\))?(?:\s+(?:batteries|battery|cells?))?(?:[, ()-]+(?:are |is )?(?:not (?:included|supplied|provided)|included|sold separately|pre-installed)\b\)?)?", text[b:b+100], re.I)
+    return text[start:b + len(tail.group())].strip()
+
+def findings(text, pdf=False):
     seen, out = set(), []
     def add(n, t, a, b):
         s, e = sentence_window(text, a, b)
-        quote = text[s:e].strip()
+        quote = pdf_statement(text, a, b) if pdf else text[s:e].strip()
         ctx = text[max(0, a - 60):min(len(text), b + 80)]
         if not BATT.search(text[max(0, s - 0):e]) and not BATT.search(ctx): return
         count = NUM_WORDS.get(n.lower()) if not n.isdigit() else int(n)
         t = re.sub(r"\s+", "", t).upper()
-        if NOT_INCL.search(ctx): inc = "no"
-        elif INCL.search(ctx): inc = "yes"
+        if NOT_INCL.search(quote): inc = "no"
+        elif INCL.search(quote): inc = "yes"
         else: inc = "unknown"
         key = (t, count, inc)
         if key in seen or count is None or count < 1 or count > 24: return
@@ -106,9 +115,9 @@ def main():
     text = norm(text)
     truncated = len(text) > MAX_TEXT
     text = text[:MAX_TEXT]
-    print(json.dumps({"v": 1, "parser": "bni-doc-parser/1", "sha256": sha, "bytes": len(raw), "kind": kind, "engine": engine, "chars": len(text), "truncated": truncated,
-        "findings": findings(text),
-        "signals": {"charge": signal(text, r"must\s+be\s+charged|charge\s+(?:the|your)\s+(?:toy|robot|device|unit|battery|batteries)\b|(?:includes?|with)\s+(?:a\s+)?usb\s+(?:charging\s+)?cable|built-in\s+rechargeable|rechargeable\s+battery\s+(?:pack\s+)?(?:is\s+)?(?:included|built)"), "assembly": signal(text, r"assembly\s+required|adult\s+assembly|some\s+assembly|requires\s+assembly"), "setup": signal(text, r"download\s+the\s+(?:free\s+)?app|app\s+required|create\s+an?\s+account")}},
+    print(json.dumps({"v": 1, "parser": "bni-doc-parser/4", "sha256": sha, "bytes": len(raw), "kind": kind, "engine": engine, "chars": len(text), "truncated": truncated,
+        "findings": findings(text, kind == "pdf"),
+        "signals": {"power": signal(text, r"(?:power (?:it|your board|the device) (?:from|via|with) USB|USB[- ]?[ABC]®? port, used to power and program|USB connector for power and)"), "data": signal(text, r"(?:USB data cable|standard data/sync cable|data.transfer cable)"), "charge": signal(text, r"must\s+be\s+charged|charge\s+(?:the|your)\s+(?:toy|robot|device|unit|battery|batteries)\b|(?:includes?|with)\s+(?:a\s+)?usb\s+(?:charging\s+)?cable|built-in\s+rechargeable|rechargeable\s+battery\s+(?:pack\s+)?(?:is\s+)?(?:included|built)"), "assembly": signal(text, r"assembly\s+required|adult\s+assembly|some\s+assembly|requires\s+assembly"), "setup": signal(text, r"download\s+the\s+(?:free\s+)?app|app\s+required|create\s+an?\s+account")}},
         ensure_ascii=True))
 
 main()

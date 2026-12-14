@@ -1,12 +1,14 @@
 import { BOARD_ORIGIN, PUBLIC_ORIGIN } from "../site";
 import { DurableObject } from "cloudflare:workers";
+import { readIntent } from "../azure/intent";
 import { readBox } from "../azure/vision";
 import { DEFAULT_ALLOWED_HOSTS, DEFAULT_MAX_BYTES, fetchMedia } from "../linq/media";
 import type { InboundMessage } from "../linq/events";
 import { createSender } from "../linq/sender";
-import { lookupGift } from "../lookup/lookup";
+import { createStagedResearch } from "../lookup/staged";
 import { performCheck } from "../luxor/service";
 import { checkAccess } from "../luxor/access";
+import { discoverSources } from "../lookup/catalog";
 import { DEFAULT_PAGE_LIMITS } from "../lookup/page";
 import { AGGREGATE_NAME } from "../worker/handler";
 import { ChatProcessor } from "./processor";
@@ -61,14 +63,14 @@ export class ChatStore extends DurableObject<Env> {
         : {
             lookup: {
               budget: () => agg.consumeBudget("lookup", Number(e["LOOKUP_DAILY_CAP"] ?? DEFAULT_LOOKUP_CAP) || DEFAULT_LOOKUP_CAP),
-              run: (name: string, identifier: string | null) =>
-                lookupGift(
+              intent: (text, gifts) => readIntent({ baseUrl: e["AZURE_OPENAI_BASE_URL"]!, apiKey: e["AZURE_OPENAI_API_KEY"]!, deployment: e["AZURE_OPENAI_DEPLOYMENT"]!, timeoutMs: 3500 }, text, gifts),
+              discover: testMode ? undefined : discoverSources,
+              run: createStagedResearch(
                   {
                     baseUrl: e["AZURE_OPENAI_BASE_URL"]!, apiKey: e["AZURE_OPENAI_API_KEY"]!, deployment: e["AZURE_OPENAI_DEPLOYMENT"]!,
                     searchTimeoutMs: LOOKUP_SEARCH_TIMEOUT_MS,
-                    page: testMode ? { ...DEFAULT_PAGE_LIMITS, testHosts: hosts } : DEFAULT_PAGE_LIMITS,
+                    page: { ...DEFAULT_PAGE_LIMITS, maxBytes: 6_000_000, ...(testMode ? { testHosts: hosts } : {}) },
                   },
-                  { name, identifier },
                 ),
             },
           }),

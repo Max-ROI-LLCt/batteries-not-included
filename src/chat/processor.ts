@@ -4,11 +4,13 @@
 //   * the readiness core applies each event's mutation exactly once, and replays only UNSENT replies
 //     with the SAME idempotency keys, so a retry can never double-apply a gift or double-send a reply;
 //   * failures are bounded (MAX_ATTEMPTS, backoff); an opt-out (Linq 2024) is honoured and never retried.
+import { conversationIntent } from "../core/conversation";
+import { hasSourcedRequirement, researchIssue, researchGift, type Search } from "../lookup/research";
+import type { ConversationIntent, Gift } from "../core";
 import { emptyState, handleEvent, markSent, parseExtraction, parseCommand, resolveCheckTarget, type HouseholdState, type InboundEvent, type LookupFinding, type Outbound } from "../core";
 import type { CheckOutcome } from "../core";
 import type { VisionResult } from "../azure/vision";
 import type { MediaResult } from "../linq/media";
-import type { LookupOutcome } from "../lookup/lookup";
 import type { InboundMessage } from "../linq/events";
 import type { Sender } from "../linq/sender";
 import type { ChatStorage, EnqueueResult, Job } from "./types";
@@ -19,7 +21,7 @@ export const JOB_TTL_MS = 60 * 60 * 1000;
 export const RATE_PER_HOUR = 60;
 const BACKOFF_MS = [2_000, 5_000, 15_000, 30_000, 60_000, 60_000];
 const MEDIA_TRANSIENT_ATTEMPTS = 3;
-const VISION_SECOND_TRY_BEFORE_MS = 6_000;
+const VISION_MAX_ATTEMPTS = 2;
 
 export interface ProcessorDeps {
   storage: ChatStorage;
@@ -34,7 +36,9 @@ export interface ProcessorDeps {
   /** Automatic online lookup (web search + page verification). Absent = disabled: the user is asked instead. */
   lookup?: {
     budget(): Promise<boolean>;
-    run(name: string, identifier: string | null): Promise<LookupOutcome>;
+    run: Search | import("../lookup/staged").StagedResearch;
+    discover?: import("../lookup/catalog").Discover;
+    intent?(text: string, gifts: Gift[]): Promise<ConversationIntent | undefined>;
   };
   /**
    * Sandbox CHECK (Luxor). Absent = off. mode "owner" = only messages from the owner's own number (staged rollout before it is
@@ -81,11 +85,13 @@ export class ChatProcessor {
         ...(msg.media ? { photoTrace: crypto.randomUUID(), media: { id: msg.media.id, url: msg.media.url, declared: msg.media.mimeType } } : { text: msg.text ?? "" }),
         ...(msg.fromOwner ? { owner: true } : {}),
       };
+      if (msg.messageId && s.seenMessage(msg.messageId, now)) return "duplicate";
       if (!s.insertJob(job)) return "duplicate"; // Linq redelivery: already queued or already handled
       if (s.bumpRate(Math.floor(now / 3_600_000)) > RATE_PER_HOUR) {
         s.deleteJob(msg.eventId);
         return "limited";
       }
+      if (msg.messageId) s.rememberMessage(msg.messageId, now);
       return "queued";
     });
   }
@@ -107,9 +113,9 @@ export class ChatProcessor {
     return this.d.now() + 1_000; // yield; more work remains
   }
 
-  private backoff(job: Job): void {
+  private backoff(job: Job, minimumMs = 0): void {
     job.attempts += 1;
-    job.nextAt = this.d.now() + (BACKOFF_MS[Math.min(job.attempts - 1, BACKOFF_MS.length - 1)] ?? 60_000);
+    job.nextAt = this.d.now() + Math.max(minimumMs, BACKOFF_MS[Math.min(job.attempts - 1, BACKOFF_MS.length - 1)] ?? 60_000);
     this.d.storage.putJob(job);
   }
 
@@ -134,13 +140,22 @@ export class ChatProcessor {
     }
 
     // 3. Apply the event to chat state exactly once (duplicate-aware) and persist state + reply plan.
+    const before = s.getState() ?? emptyState();
+    if (job.kind === "text" && !alreadyApplied && !before.optedOut && job.intent === undefined && this.d.lookup?.intent &&
+        parseCommand(job.text ?? "").type === "unknown" && !conversationIntent(before, job.text ?? "")) {
+      job.intent = null;
+      s.putJob(job);
+      if (await this.d.lookup.budget()) job.intent = await this.d.lookup.intent(job.text ?? "", before.gifts) ?? null;
+      s.putJob(job);
+    }
     const event: InboundEvent =
       job.kind === "text"
-        ? { eventId: job.eventId, kind: "text", text: job.text ?? "" }
+        ? { eventId: job.eventId, kind: "text", text: job.text ?? "", intent: job.intent ?? undefined }
         : {
             eventId: job.eventId,
             kind: "photo",
             extraction: job.vision?.state === "done" ? job.vision.extraction : null,
+            issue: job.vision?.state === "failed" ? job.vision.issue : undefined,
             unavailable: job.vision?.state === "failed" && job.vision.reason === "unavailable",
           };
     const checkOn = this.d.check !== undefined && (this.d.check.mode === "on" || job.owner === true);
@@ -165,11 +180,11 @@ export class ChatProcessor {
       }
       return r;
     };
-    const previousCount = job.kind === "photo" ? s.getState()?.gifts.length ?? 0 : 0;
     const result = apply(event);
-    if (job.kind === "photo" && !result.duplicate)
-      this.observe(job, "persist", result.state.gifts.length > previousCount ? "added" :
-        job.vision?.state === "done" && parseExtraction(job.vision.extraction).ok && !result.state.optedOut ? "processed" : "no_add");
+    if (job.kind === "photo" && !result.duplicate) {
+      this.observe(job, "persist", result.state.gifts.length > before.gifts.length ? "added" :
+        job.vision?.state === "done" && !result.state.optedOut ? "processed" : "no_add");
+    }
 
     // 4. Send each unsent reply with its stable idempotency key.
     let status = await this.sendAll(job, job.eventId, result.replies);
@@ -177,15 +192,15 @@ export class ChatProcessor {
 
     // 4b. Photo of a gift whose box did not settle its power needs: automatic online lookup (checkpointed; the result
     //     is a separate, duplicate-safe event with its own idempotency keys). Skipped if the user opted out or sends were dropped.
-    if (status === "ok" && job.kind === "photo" && this.d.lookup) {
+    if (status === "ok" && this.d.lookup && !s.getState()?.optedOut) {
       const giftId =
-        job.lookup?.giftId ?? s.getState()?.gifts.find((g) => g.lookup === "pending" && g.createdByEvent === job.eventId)?.id;
+        job.lookup?.giftId ?? s.getState()?.gifts.find((g) => g.lookup === "pending" && (g.lookupEvent ?? g.createdByEvent) === job.eventId)?.id;
       if (giftId) {
         if (!job.lookup) await this.runLookup(job, giftId);
-        const lres = apply({ eventId: `${job.eventId}:lookup`, kind: "lookup", giftId, finding: job.lookup?.finding ?? null });
+        const lres = apply({ eventId: `${job.eventId}:lookup`, kind: "lookup", giftId, finding: job.lookup?.finding ?? null, failure: job.lookup?.failure, choices: job.lookup?.choices, issue:job.lookup?.issue, publisherPage:job.lookup?.publisherPage, missedHosts:job.lookup?.missedHosts });
         status = await this.sendAll(job, `${job.eventId}:lookup`, lres.replies);
         if (status === "retry") return "retry";
-        if (status === "ok") await this.d.recordMetric("photo_done", this.d.now() - job.receivedAt, true);
+        if (status === "ok") await this.d.recordMetric(job.kind === "photo" ? "photo_done" : "research_done", this.d.now() - job.receivedAt, hasSourcedRequirement(job.lookup?.finding));
       }
     }
 
@@ -302,19 +317,27 @@ export class ChatProcessor {
     const lookup = this.d.lookup!;
     const g = s.getState()?.gifts.find((x) => x.id === giftId);
     let finding: LookupFinding | null = null;
+    let publisherPage: {name:string;url:string} | undefined;
+    let choices: string[] | undefined;
+    let missedHosts: string[] | undefined;
+    let issue: import("../core/types").ResearchIssue | undefined;
+    let failure: "budget" | "unavailable" | undefined;
     if (g) {
-      if (await lookup.budget()) {
-        const t0 = this.d.now();
-        let r = await lookup.run(g.name, g.identifier);
-        if (!r.ok && r.retryable && this.d.now() - t0 < 6_000) r = await lookup.run(g.name, g.identifier);
-        await this.d.recordMetric("lookup", r.ms, r.ok);
-        this.d.log("lookup", { ok: r.ok, why: r.why, ms: r.ms });
-        finding = r.ok ? r.finding : null;
-      } else {
-        this.d.log("lookup_budget_exhausted");
-      }
+      // Checkpoint before the first provider call. A restarted job may safely report an interrupted lookup.
+      job.lookup = { giftId, finding: null, failure: "unavailable" };
+      s.putJob(job);
+      const r = await researchGift(g.proposedIdentity?.name ?? g.name, g.proposedIdentity ? g.proposedIdentity.model : g.identifier, lookup.run, lookup.budget, this.d.now, job.kind === "text" && g.createdByEvent !== job.eventId, g.proposedIdentity ? undefined : g.listingUrl, g.proposedIdentity ? undefined : g.category, lookup.discover, g.proposedIdentity ? [] : g.missedHosts, g.proposedIdentity ? undefined : g);
+      issue = researchIssue(r);
+      if(r.identity) publisherPage={name:r.identity.name,url:r.identity.url};
+      choices = r.choices;
+      missedHosts = r.missedHosts;
+      finding = r.ok && r.finding?.source !== "estimate" ? r.finding : null;
+      if (!r.ok) failure = r.why === "budget" ? "budget" : "unavailable";
+      const sourced = hasSourcedRequirement(finding);
+      await this.d.recordMetric("lookup", r.ms, sourced);
+      this.d.log(r.why === "budget" ? "lookup_budget_exhausted" : "lookup", { ok: sourced, why: r.why, ms: r.ms, attempts: r.attempts ?? 0, stages: r.stages?.join(",") ?? "", ...(r.usage ? { ...r.usage, searchCalls: r.usage.searchCalls ?? "unreported" } : {}) });
     }
-    job.lookup = { giftId, finding };
+    job.lookup = { giftId, finding, failure, choices, missedHosts, issue, publisherPage };
     s.putJob(job);
   }
 
@@ -325,64 +348,59 @@ export class ChatProcessor {
 
   private async readPhoto(job: Job): Promise<"ok" | "retry"> {
     const { storage: s } = this.d;
-    const fail = (reason: "unreadable" | "unavailable") => {
-      job.vision = { state: "failed", reason };
+    const fail = (issue: import("../core").PhotoIssue) => {
+      job.vision = { state: "failed", reason: ["budget", "reader"].includes(issue) ? "unavailable" : "unreadable", issue };
       if (job.media) job.media.url = null;
       s.putJob(job);
       return "ok" as const;
     };
-    const url = job.media?.url ?? null;
-    if (!url) return fail("unreadable");
-
+    const url = job.media?.url;
+    if (!url) return fail("download");
     const mime = (value?: string) => /^(?:image\/(?:jpeg|png|gif|webp|heic|heif|tiff))$/.test(value ?? "") ? value!.slice(6) : "other";
     this.observe(job, "declared", mime(job.media?.declared));
     const start = this.d.now();
     const m = await this.d.fetchMedia(url);
     if (!m.ok) {
       this.observe(job, "media", m.reason, m.status, this.d.now() - start);
-      const transient = m.reason === "timeout" || m.reason === "network" || m.reason === "status";
+      const transient = m.reason === "timeout" || m.reason === "network" ||
+        m.reason === "status" && (m.status === undefined || m.status === 408 || m.status === 429 || m.status >= 500);
       if (transient && job.attempts + 1 < MEDIA_TRANSIENT_ATTEMPTS) {
         this.d.log("media_retry", { reason: m.reason });
         this.backoff(job);
         return "retry";
       }
-      this.d.log("media_rejected", { reason: m.reason });
-      return fail("unreadable");
+      return fail(m.reason === "type" ? "format" : m.reason === "too_large" ? "size" : "download");
     }
-
     this.observe(job, "sniffed", mime(m.mime), 0, this.d.now() - start);
     this.observe(job, "size", m.bytes.length <= 256 * 1024 ? "small" : m.bytes.length <= 2 ** 20 ? "medium" : "large");
+    if ((job.visionAttempts ?? 0) >= VISION_MAX_ATTEMPTS) return fail("reader");
     if (!(await this.d.visionBudget())) {
       this.observe(job, "budget", "exhausted");
       this.d.log("vision_budget_exhausted");
-      return fail("unavailable");
+      return fail("budget");
     }
-
+    job.visionAttempts = (job.visionAttempts ?? 0) + 1;
+    s.putJob(job); // Reserve the attempt before sending any bytes, including after an alarm restart.
     this.observe(job, "budget", "admitted");
-    const read = async () => {
-      job.visionAttempts = (job.visionAttempts ?? 0) + 1;
-      const v = await this.d.vision(m.bytes, m.mime);
-      this.observe(job, "provider", v.ok ? "ok" : v.kind, v.ok ? 200 : v.status ?? 0, v.ms);
-      if (!v.ok && (v.kind === "http" || v.detail === "invalid_json"))
-        this.observe(job, "provider_code", ["policy","image","rate","invalid_json"].includes(v.detail) ? v.detail : "other", v.status ?? 0);
-      return v;
-    };
-    const t0 = this.d.now();
-    let v = await read();
-    if (!v.ok && v.retryable && this.d.now() - t0 < VISION_SECOND_TRY_BEFORE_MS) {
-      this.d.log("vision_second_try", { kind: v.kind, status: v.status ?? 0 });
-      v = await read();
-    }
+    const v = await this.d.vision(m.bytes, m.mime);
+    this.observe(job, "provider", v.ok ? "ok" : v.kind, v.ok ? 200 : v.status ?? 0, v.ms);
+    if (!v.ok && v.kind === "http") this.observe(job, "provider_code", ["policy", "image", "rate"].includes(v.detail) ? v.detail : "other", v.status ?? 0);
     await this.d.recordMetric("vision", v.ms, v.ok);
     if (v.ok) {
-      this.observe(job, "schema", parseExtraction(v.extraction).ok ? "valid" : "invalid");
+      const valid = parseExtraction(v.extraction).ok;
+      this.observe(job, "schema", valid ? "valid" : "invalid");
+      if (!valid) return fail("unreadable");
       job.vision = { state: "done", extraction: v.extraction };
-      if (job.media) job.media.url = null; // bytes consumed: drop the reference
+      if (job.media) job.media.url = null;
       s.putJob(job);
       return "ok";
     }
     this.d.log("vision_failed", { kind: v.kind, status: v.status ?? 0 });
-    return fail(v.kind === "bad_output" ? "unreadable" : "unavailable");
+    if (v.retryable && job.visionAttempts < VISION_MAX_ATTEMPTS && (v.retryAfterMs ?? 0) <= 15_000) {
+      this.backoff(job, v.retryAfterMs);
+      return "retry";
+    }
+    return fail(v.kind === "bad_output" ? "unreadable" : "reader");
   }
 
   private markSent(eventId: string, key: string): void {

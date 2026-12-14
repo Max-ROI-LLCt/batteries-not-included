@@ -154,7 +154,7 @@ export function renderLanding(opts: LandingOptions): string {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Batteries Not Included — know what each gift needs before Christmas morning</title>
-<meta name="description" content="Text a photo of a gift's box and find out the batteries, tools and setup it needs before your child can play with it.">
+<meta name="description" content="Text a gift name or photo and find out the batteries, tools and setup it needs before your child can play with it.">
 <meta name="theme-color" content="#1d4d3a">
 <link rel="icon" href="data:,">
 <link rel="alternate" type="text/plain" href="/llms.txt" title="Machine-readable summary">
@@ -174,7 +174,7 @@ export function renderLanding(opts: LandingOptions): string {
 <div>
 <p class="eyebrow">Kingan Logic · Merry Shipmas 2026</p>
 <h1>Everything under the tree <em>works</em> on Christmas morning.</h1>
-<p class="lede">Text a photo of a gift's box. Find out the batteries, tools and setup it needs, before your child can play with it.</p>
+<p class="lede">Text a gift name or photo. Find out the batteries, tools and setup it needs, before your child can play with it.</p>
 ${cta}
 </div>
 <div class="art">${ART}</div>
@@ -184,7 +184,7 @@ ${cta}
 <p class="label">01 / How it works</p>
 <h2 id="how-h">One text per gift. One plan for all of them.</h2>
 <div class="grid three">
-<div class="card"><span class="n">01</span><h3>Text a photo</h3><p>Snap the gift's box and send it. No app and no signup.</p></div>
+<div class="card"><span class="n">01</span><h3>Text a photo</h3><p>Send the gift itself, its packaging, or a retailer screenshot. A name or model works too.</p></div>
 <div class="card"><span class="n">02</span><h3>Get what it needs</h3><p>Batteries, tools, charging, assembly and app setup, and a plain question when something can't be read.</p></div>
 <div class="card"><span class="n">03</span><h3>Hand off the store run</h3><p>Say “I have 4 AA,” then ask “What should I pick up?” Forward the shopping note to whoever is at the store. Your private board stays in your chat.</p></div>
 </div>
@@ -229,8 +229,8 @@ ${bubbles(sample.secondReplies)}
 <p class="label">03 / Rules of confidence</p>
 <h2 id="rules-h">Clear answers, including when the answer is "I don't know."</h2>
 <div class="grid three">
-<div class="card"><span class="n">01</span><h3>Printed means confirmed</h3><p>A battery type or count is only stated as fact when it's backed by what's on the box.</p></div>
-<div class="card"><span class="n">02</span><h3>Unknown is never zero</h3><p>If the box doesn't say, it asks. A missing count is never counted as "none needed".</p></div>
+<div class="card"><span class="n">01</span><h3>Printed means confirmed</h3><p>A battery type or count is only stated as fact when it's backed by product text or a verified source.</p></div>
+<div class="card"><span class="n">02</span><h3>Unknown is never zero</h3><p>If a detail is missing, it searches for the manual or an exact listing. A missing count is never counted as "none needed".</p></div>
 <div class="card"><span class="n">03</span><h3>Guesses are labeled</h3><p>An estimate is called an estimate, and it can't make a gift look ready.</p></div>
 </div>
 </section>
@@ -252,9 +252,9 @@ ${bubbles(sample.secondReplies)}
 <div class="chips" role="group" aria-label="Quick commands"><button class="btn" type="button" data-cmd="LIST">LIST</button><button class="btn" type="button" data-cmd="What should I pick up?">What should I pick up?</button><button class="btn" type="button" data-cmd="TONIGHT">TONIGHT</button><button class="btn" type="button" data-cmd="I have 12 AA">I have 12 AA</button></div>
 <form class="wt" id="wt-form" autocomplete="off">
 <label for="wt-text" class="vh">Message</label>
-<input type="text" id="wt-text" maxlength="500" placeholder="Type a message, e.g. LIST or DONE charge">
+<input type="text" id="wt-text" maxlength="500" placeholder="Type a gift name, model, or question">
 <button class="btn primary" id="wt-send" type="submit">Send</button>
-<label class="btn" for="wt-photo">Add a box photo</label><input id="wt-photo" type="file" accept="image/*" class="vh">
+<label class="btn" for="wt-photo">Add a gift photo</label><input id="wt-photo" type="file" accept="image/*" class="vh">
 <button class="btn" id="wt-reset" type="button">Start over</button>
 </form>
 <p id="wt-status" role="status"></p>
@@ -317,7 +317,7 @@ export function renderLlmsTxt(opts: { phone: string | null; version: string }): 
   const { phone, version } = opts;
   return `# Batteries Not Included — Kingan Logic
 
-> Text a photo of a gift's box. Get the batteries, tools and setup it needs, one household shopping list, and one plan for tonight. Built for NERDCONF Merry Shipmas 2026.
+> Text a gift name or photo. Get the batteries, tools and setup it needs, one household shopping list, and one plan for tonight. Built for NERDCONF Merry Shipmas 2026.
 
 Status: ${phone ? "LIVE (texting open)" : "PRE-LAUNCH (texting not open)"}. Version ${version}.
 ${phone ? `Texting line: ${phone} (iMessage/RCS/SMS; send START first, the line cannot start a conversation).` : "Texting is not live. No phone number is published yet."}
@@ -351,13 +351,13 @@ Nothing on this site is a real customer message, review, telemetry or sample pre
 export function renderPrivacy(opts: { telemetryOn: boolean; version: string; checkOn?: boolean; boardOn?: boolean }): string {
   const { telemetryOn, version } = opts;
   const sections: [string, string][] = [
-    ["Who this is for", "Batteries Not Included is for adults. Please do not send photos of children. The service reads photos of gift boxes and packaging."],
+    ["Who this is for", "Batteries Not Included is for adults. Please do not send photos of children. The service reads product photos, packaging and listing screenshots."],
     ["What we keep when you text", "Your household list (gifts, what each needs, what you say you own, open questions), your opt-out flags, and a short record of recent message ids so a repeated delivery is not processed twice. We do not store your phone number: your chat is identified by a salted one-way hash, plus the messaging provider's chat id we need in order to reply. Text DELETE and your gifts, supplies, open questions and the stored reply text are erased; we keep only an opt-out marker and message ids so deleted data cannot be resurrected."],
     ["Photos", "A photo is downloaded from the messaging provider, read once by an AI model, and not kept by us. We ask the provider to delete the attachment after processing. Pending work is deleted when finished and expires after at most one hour. We do not log photos or message text."],
-    ["Online lookups", "When a box does not say what a gift needs, the service looks up the product by name on the web through our AI provider and opens the cited page itself to check the quoted text. What you see is labeled with where it came from; a claim we could not verify is labeled as an estimate. The product name, not your identity, is what is searched."],
+    ["Online lookups", "When a gift needs research, the service looks up the product by name on the web through our AI provider and opens the cited page itself to check the quoted text. What you see is labeled with where it came from; unverified web guesses stay out of your shopping list. The product name, not your identity, is what is searched."],
     ...(opts.checkOn === true ? [["Sandbox checks (CHECK)", "When you text CHECK, the service downloads the saved public product page itself and sends a copy of that page, never your photos, messages, name or number, to a small service on Amazon Web Services (AWS Lambda), which hands it to a short-lived isolated computer from Luxor. The computer reads the page, reports what it found, and is shut down; the service reads the session back to confirm it was. The result is accepted only if the exact sentence is also found on the page by our own code. AWS and Luxor keep technical records (session id, timings, billing) under their own terms. Our own record of a check holds only the outcome, timings, the session id, the maker's website name and a short fingerprint of the page. Each chat is limited to 3 checks a day, and everyone shares 20 a day."]] as [string, string][] : []),
     ...(opts.boardOn === true ? [["Christmas Eve Board (BOARD)", "When you text BOARD you get a private link to a page showing your own gifts, shopping list and tonight's jobs, where you can also say what you own and tick things off. Anyone who has the link can see and change your list, so keep it to yourself. The link works for 7 days; texting BOARD again replaces it, and DELETE or STOP turns it off. Opening the link sets one cookie in your browser (necessary, kept only until the link expires, never readable by scripts) so the page stays open; the page uses no analytics, ads, browser storage or other websites. What you do on the page is not shown in the public activity list."]] as [string, string][] : []),
-    ["Other companies involved", "Linq (the messaging service) carries your messages and may keep them under its own policy, so we cannot promise zero retention. Microsoft Azure OpenAI reads photos and runs lookups; we ask it not to store the exchange, and Microsoft may retain data for abuse monitoring under its own terms. Cloudflare hosts the service and keeps ordinary operational logs. Our logs contain event names and counts, never your messages, photos or identifiers."],
+    ["Other companies involved", "Linq (the messaging service) carries your messages and may keep them under its own policy, so we cannot promise zero retention. Microsoft Azure OpenAI reads photos, interprets free-form gift questions with recent gift names and models, and runs product lookups; we ask it not to store the exchange, and Microsoft may retain data for abuse monitoring under its own terms. Cloudflare hosts the service and keeps ordinary operational logs. Our logs contain event names and counts, never your messages, photos or identifiers."],
     ["The public activity list", "The home page and /api/turns show the last five activity lines as generic phrases such as \"Sent a photo of a gift box\" or \"Replied in 2.1 s\", rounded to the minute. They never contain your words, gift names, photos or number. Text MIRROR OFF to keep your activity out of it, MIRROR ON to return. DELETE keeps your choice."],
     ["The competition counter", telemetryOn ? "This project is entered in NERDCONF Merry Shipmas. The first time a person messages the line, a one-way hash derived from their number (never the number itself, never any message content) is sent to the competition platform so it can count real users once. The builder's own and designated test numbers are excluded, and STOP or DELETE messages are never reported." : "This project is entered in NERDCONF Merry Shipmas. The competition's user counter is not switched on yet. When it is, only a one-way hash derived from a sender's number, never the number or any message content, will be sent once per person, with the builder's own and test numbers excluded. This notice will be updated when that happens."],
     ["The web test", "The web test on the home page keeps nothing on our servers: your list lives in your browser tab, photos are sent to the same AI reader and then discarded, and it cannot send messages to anyone. To enforce daily limits we keep a one-way hash of your network address, with a counter, for up to three days. We set no cookies and run no analytics of our own. The home page (not this page) also loads the competition's visit counter from app.merryshipmas.com, which stores a random visitor ID in your browser's local storage and sends it, with the project name, to the competition to count visits; it receives nothing you type or upload."],

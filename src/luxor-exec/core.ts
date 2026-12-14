@@ -87,6 +87,7 @@ export async function handleExecute(req: HttpIn, d: ExecutorDeps): Promise<HttpO
     if (!res.ok) return out(200, { ok: false, reason: res.reason, stage, closed, timings } satisfies ExecResponse);
     return out(200, {
       ok: true, rejected: res.rejected, closed, timings,
+      signals:{power:res.signals.power ?? null,data:res.signals.data ?? null},
       findings: res.findings.map((f) => ({ type: f.type, count: f.count, included: f.included, quote: f.quote })),
       provenance: { sha256: res.provenance.sha256, bytes: res.provenance.bytes, retrievedAt: res.provenance.retrievedAt, mode: res.provenance.mode, parser: res.provenance.parser, engine: res.provenance.engine, sessionId: res.provenance.sessionId, vmMs: res.provenance.vmMs, finalUrl: res.provenance.finalUrl },
     } satisfies ExecResponse);

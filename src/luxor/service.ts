@@ -3,8 +3,8 @@
 // Independent of Linq. Every run leaves one content-free monitoring record.
 import type { CheckOutcome } from "../core";
 import { DEFAULT_PAGE_LIMITS, fetchDocument, htmlToText } from "../lookup/page";
-import { confirmFindings, runCheck } from "./check";
-import { MAX_REMOTE_DOC_BYTES } from "./protocol";
+import { confirmFindings, runCheck, type VerifiedFinding } from "./check";
+import { MAX_REMOTE_DOC_BYTES, type ExecFinding } from "./protocol";
 import { remoteExecute } from "./remote";
 import { luxorFetchClient, type ClosedInfo } from "./client";
 import { LuxorError, type FetchLike } from "./connect";
@@ -53,6 +53,24 @@ export function extractIdentifiers(text: string): { item?: string; upc?: string 
   return out;
 }
 
+/** The isolated Python reader and the Worker's PDF.js reader must see the same printed claim. */
+export async function verifyCheckDocument(url: string, doc: Extract<Awaited<ReturnType<typeof fetchDocument>>, { ok: true }>, claims: ExecFinding[], signals?:Record<string,unknown>): Promise<{ findings: VerifiedFinding[]; rejected: number; operatingEvidence?:string[] }> {
+  const candidates = [signals?.power,signals?.data].filter((s):s is string=>typeof s==="string" && s.length>=18 && s.length<=300 && !/https?:|[<>]/i.test(s));
+  let pdfText: string | undefined;
+  if (doc.contentType === "application/pdf" || new TextDecoder().decode(doc.bytes.subarray(0, 5)) === "%PDF-") {
+    if (!claims.length && !candidates.length) return { findings: [], rejected: 0 };
+    const { manualText } = await import("../lookup/manual");
+    try { pdfText = await manualText(Uint8Array.from(doc.bytes), Date.now() + 3500); }
+    catch { pdfText = ""; }
+  }
+  const checked = confirmFindings({url,...doc},claims,pdfText);
+  if (!candidates.length) return checked;
+  const normalize = (s:string)=>" "+s.toLowerCase().normalize("NFKC").replace(/[^\p{L}\p{N}]+/gu," ").trim()+" ";
+  const text=normalize(pdfText ?? htmlToText(new TextDecoder().decode(doc.bytes)));
+  const operatingEvidence=candidates.filter(s=>text.includes(normalize(s)));
+  return operatingEvidence.length ? {...checked,operatingEvidence} : checked;
+}
+
 export async function performCheck(url: string, host: string, d: ServiceDeps): Promise<CheckOutcome> {
   const now = d.now ?? Date.now;
   const t0 = now();
@@ -88,13 +106,15 @@ export async function performCheck(url: string, host: string, d: ServiceDeps): P
     if (r.reason === "bad_url") return fail("document");
     return fail("unavailable");
   }
-  rec.ok = true; rec.reason = "ok"; rec.mode = r.provenance.mode; rec.findings = r.findings.length; rec.rejected = r.rejected; rec.vmMs = r.provenance.vmMs; rec.sessionId = r.provenance.sessionId;
+  const checked = await verifyCheckDocument(url, doc, r.findings,r.signals);
+  rec.ok = true; rec.reason = "ok"; rec.mode = r.provenance.mode; rec.findings = checked.findings.length; rec.rejected = r.rejected + checked.rejected; rec.vmMs = r.provenance.vmMs; rec.sessionId = r.provenance.sessionId;
   const isHtml = doc.contentType !== "application/pdf";
   const identifiers = isHtml ? extractIdentifiers(htmlToText(new TextDecoder("utf-8", { fatal: false, ignoreBOM: true }).decode(doc.bytes))) : {};
   return finish({
     ok: true,
-    findings: r.findings.map((f) => ({ type: f.type, count: f.count, included: f.included, quote: f.quote })),
-    rejected: r.rejected,
+    ...(checked.operatingEvidence ? {operatingEvidence:checked.operatingEvidence} : {}),
+    findings: checked.findings.map((f) => ({ type: f.type, count: f.count, included: f.included, quote: f.quote })),
+    rejected: rec.rejected,
     ...(identifiers.item || identifiers.upc ? { identifiers } : {}),
     provenance: { sha256: r.provenance.sha256, bytes: r.provenance.bytes, retrievedAt: Date.parse(r.provenance.retrievedAt), mode: r.provenance.mode, sessionId: r.provenance.sessionId, vmMs: r.provenance.vmMs, url: r.provenance.finalUrl },
   });
@@ -136,13 +156,14 @@ async function performRemote(
     rec.stage = "exec:identity_mismatch"; rec.reason = "unavailable";
     return fail("unavailable");
   }
-  const confirmed = confirmFindings({ url, finalUrl: doc.finalUrl, contentType: doc.contentType, bytes: doc.bytes, sha256: doc.sha256 }, Array.isArray(res.findings) ? res.findings.slice(0, 12) : []);
+  const confirmed = await verifyCheckDocument(url, doc, Array.isArray(res.findings) ? res.findings.slice(0, 12) : [],res.signals);
   const rejected = confirmed.rejected + (typeof res.rejected === "number" ? res.rejected : 0);
   rec.ok = true; rec.reason = "ok"; rec.mode = "transfer"; rec.findings = confirmed.findings.length; rec.rejected = rejected; rec.vmMs = Number(res.provenance.vmMs) || null; rec.sessionId = res.provenance.sessionId;
   const isHtml = doc.contentType !== "application/pdf";
   const identifiers = isHtml ? extractIdentifiers(htmlToText(new TextDecoder("utf-8", { fatal: false, ignoreBOM: true }).decode(doc.bytes))) : {};
   return finish({
     ok: true,
+    ...(confirmed.operatingEvidence ? {operatingEvidence:confirmed.operatingEvidence} : {}),
     findings: confirmed.findings.map((f) => ({ type: f.type, count: f.count, included: f.included, quote: f.quote })),
     rejected,
     ...(identifiers.item || identifiers.upc ? { identifiers } : {}),

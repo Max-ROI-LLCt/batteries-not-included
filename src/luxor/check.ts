@@ -8,6 +8,7 @@
 //   transfer the Worker already fetched the document (SSRF-bounded, hashed) and writes the genuine bytes into the VM.
 // "auto" tries direct, and falls back to transfer when the VM cannot reach the site or got a different document (hash mismatch).
 // Either way the provenance records the document SHA-256, the mode, the parser version and the VM session id.
+import { supportedBattery } from "../core/battery-evidence";
 import { checkPageUrl, htmlToText } from "../lookup/page";
 import { PARSER_PY, PARSER_VERSION } from "./parser-source";
 
@@ -94,7 +95,7 @@ export function parseVmOutput(stdout: string): { sha256: string; bytes: number; 
   }
   const signals: Record<string, string | null> = {};
   const s = typeof o["signals"] === "object" && o["signals"] !== null ? (o["signals"] as Record<string, unknown>) : {};
-  for (const k of ["charge", "assembly", "setup"]) signals[k] = typeof s[k] === "string" && (s[k] as string).length <= 300 ? (s[k] as string) : null;
+  for (const k of ["charge", "assembly", "setup","power","data"]) signals[k] = typeof s[k] === "string" && (s[k] as string).length <= 300 ? (s[k] as string) : null;
   return { sha256: o["sha256"], bytes: o["bytes"], kind: o["kind"], engine: o["engine"], findings, signals };
 }
 
@@ -116,15 +117,17 @@ function egress(doc: WorkerDocument, isPdf: boolean, mode: CheckMode): string[] 
  * VM must have parsed byte-identical content (matching SHA-256 is the proof, since the Worker has no PDF reader). Used for the
  * sandbox's own output and again, independently, for anything an out-of-process executor reports back.
  */
-export function confirmFindings(doc: WorkerDocument, claimed: ReadonlyArray<{ type: string; count: number; included: "yes" | "no" | "unknown"; quote: string }>): { findings: VerifiedFinding[]; rejected: number } {
+export function confirmFindings(doc: WorkerDocument, claimed: ReadonlyArray<{ type: string; count: number; included: "yes" | "no" | "unknown"; quote: string }>, pdfText?: string): { findings: VerifiedFinding[]; rejected: number } {
   const isPdf = doc.contentType === "application/pdf" || (doc.bytes[0] === 0x25 && doc.bytes[1] === 0x50 && doc.bytes[2] === 0x44 && doc.bytes[3] === 0x46);
-  const workerText = isPdf ? null : norm(htmlToText(new TextDecoder("utf-8", { fatal: false, ignoreBOM: true }).decode(doc.bytes)));
+  const workerText = isPdf ? (pdfText === undefined ? null : norm(pdfText)) : norm(htmlToText(new TextDecoder("utf-8", { fatal: false, ignoreBOM: true }).decode(doc.bytes)));
   const findings: VerifiedFinding[] = [];
   let rejected = 0;
   for (const f of claimed) {
     const shapeOk = typeof f.type === "string" && /^[A-Z0-9]{1,10}$/.test(f.type) && Number.isInteger(f.count) && f.count >= 1 && f.count <= 24 && (f.included === "yes" || f.included === "no" || f.included === "unknown") && typeof f.quote === "string" && f.quote.length > 0 && f.quote.length <= 400;
-    if (!shapeOk || (workerText !== null && !containsQuote(workerText, f.quote)) || !quoteNamesType(f.quote, f.type)) { rejected++; continue; }
-    findings.push({ type: f.type, count: f.count, included: f.included, quote: f.quote, confirmedByWorker: workerText === null ? "hash" : "text" });
+    if (!shapeOk || (workerText !== null && !(isPdf ? workerText.includes(norm(f.quote)) : containsQuote(workerText, f.quote))) || !quoteNamesType(f.quote, f.type)) { rejected++; continue; }
+    const supported = supportedBattery({ ...f, evidence: f.quote });
+    if (supported.count === null) { rejected++; continue; }
+    findings.push({ type: f.type, count: f.count, included: supported.included, quote: f.quote, confirmedByWorker: workerText === null ? "hash" : "text" });
   }
   return { findings, rejected };
 }

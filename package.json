@@ -1,8 +1,8 @@
 {
   "name": "batteries-not-included",
-  "version": "0.11.4",
+  "version": "0.12.0",
   "private": true,
-  "description": "Text a gift-box photo. Know what you need before Christmas morning. (Kingan Logic, Merry Shipmas 2026)",
+  "description": "Text a gift name or photo. Know what you need before Christmas morning. (Kingan Logic, Merry Shipmas 2026)",
   "type": "module",
   "license": "UNLICENSED",
   "scripts": {
@@ -23,6 +23,7 @@
   "dependencies": {
     "@linqapp/sdk": "0.90.2",
     "@luxorai/sandbox": "1.12.0",
-    "standardwebhooks": "1.4.2"
+    "standardwebhooks": "1.4.2",
+    "unpdf": "3.1.0"
   }
 }

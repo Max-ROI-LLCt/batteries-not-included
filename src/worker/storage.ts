@@ -35,7 +35,7 @@ export class AggregateStore extends DurableObject<Env> {
   async recordPhoto(trace: string, stage: string, result: string, http: number, ms: number, attempt: number): Promise<void> {
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(trace) ||
         !["declared","media","sniffed","size","budget","provider","provider_code","schema","persist"].includes(stage) ||
-        !["jpeg","png","gif","webp","heic","heif","tiff","other","url","host","redirect","status","too_large","type","timeout","network","small","medium","large","admitted","exhausted","invalid_json","ok","http","bad_output","policy","image","rate","valid","invalid","added","processed","no_add"].includes(result)) return;
+        !["jpeg","png","gif","webp","heic","heif","tiff","other","url","host","redirect","status","too_large","type","timeout","network","small","medium","large","admitted","exhausted","ok","http","bad_output","policy","image","rate","valid","invalid","added","processed","no_add"].includes(result)) return;
     const sql = this.ctx.storage.sql;
     sql.exec("INSERT INTO photo_log (ts,trace,stage,result,http,ms,attempt) VALUES (?,?,?,?,?,?,?)",
       Date.now(),trace,stage,result,Math.min(599, Math.max(0, Math.round(http))),Math.min(60000, Math.max(0, Math.round(ms))),Math.min(2, Math.max(0, Math.round(attempt))));

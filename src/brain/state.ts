@@ -1,5 +1,11 @@
 // The public web test keeps NO server-side state. A multi-turn demo carries its household state in the browser and
 // posts it back each time, so that state is untrusted input: rebuild a fresh, bounded object from known fields only.
+import { PRODUCT_CATEGORIES } from "../core/types";
+import { absenceLabels, confirmsAbsence, type Absence } from "../core/absence";
+import { publisherLink } from "../core/publisher-link";
+import { retailerListing } from "../core/listing";
+import { safePageUrl } from "../core/text";
+import { reconcileStoredHousehold } from "../core/gifts";
 import type { Gift, HouseholdState, Requirement } from "../core";
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -18,7 +24,14 @@ function requirement(v: unknown): Requirement | null {
   const kind = oneOf(v["kind"], KINDS), included = oneOf(v["included"], TRI), source = oneOf(v["source"], SOURCES), resolution = oneOf(v["resolution"], RES);
   const count = v["count"] === null ? null : int(v["count"], 100000);
   if (!key || !name || evidence === null || !kind || !included || !source || !resolution || (v["count"] !== null && count === null) || typeof v["done"] !== "boolean") return null;
-  return { key, kind, name, count, included, source, evidence, resolution, done: v["done"] };
+  const row: Requirement = { key, kind, name, count, included, source, evidence, resolution, done: v["done"] };
+  const page = safePageUrl(v.sourceUrl);
+  if (page) row.sourceUrl = page.url;
+  if (Array.isArray(v.parts) && v.parts.length <= 12 && kind === "battery") {
+    const parts = v.parts.flatMap(p => isObj(p) && str(p.name, 60) && int(p.count, 100) !== null ? [{ name: String(p.name), count: Number(p.count) }] : []);
+    if (parts.length && parts.length === v.parts.length && parts.reduce((n, p) => n + p.count, 0) === count) row.parts = parts;
+  }
+  return row;
 }
 
 function gift(v: unknown): Gift | null {
@@ -32,6 +45,28 @@ function gift(v: unknown): Gift | null {
   const minutes = v["estimatedPrepMinutes"] === null ? null : int(v["estimatedPrepMinutes"], 600);
   if ((v["identifier"] !== null && identifier === null) || (v["question"] !== null && question === null) || (v["estimatedPrepMinutes"] !== null && minutes === null)) return null;
   const g: Gift = { id, number, name, identifier, identified: v["identified"], requirements: requirements as Requirement[], estimatedPrepMinutes: minutes, question, createdByEvent: "web" };
+  g.category = oneOf(v.category, PRODUCT_CATEGORIES) ?? undefined;
+  if (Array.isArray(v.missedHosts)) g.missedHosts = v.missedHosts.filter((h): h is string=>typeof h==="string" && h.length<100 && /^(?:[a-z0-9-]+\.)+[a-z]{2,24}$/.test(h)).slice(-4);
+  if (Array.isArray(v.sourceNotes)) g.sourceNotes = v.sourceNotes.slice(0,4).flatMap(n => {
+    const url = isObj(n) && safePageUrl(n.url);
+    return url && typeof n.text === "string" && n.text.length <= 360 ? [{text:n.text,url:url.url}] : [];
+  });
+  if (isObj(v.verifiedAbsences)) for (const category of Object.keys(absenceLabels) as Absence[]) {
+    const row = v.verifiedAbsences[category];
+    if (!isObj(row) || typeof row.quote !== "string" || !confirmsAbsence(category, row.quote, row.quote)) continue;
+    const page = safePageUrl(row.url);
+    if (page) (g.verifiedAbsences ??= {})[category] = { quote: row.quote, url: page.url };
+  }
+  if (typeof v.listingUrl === "string") g.listingUrl = (retailerListing(v.listingUrl) ?? publisherLink(v.listingUrl))?.url;
+  if (isObj(v.sourcePage)) {
+    const page = safePageUrl(v.sourcePage.url);
+    const kind = oneOf(v.sourcePage.kind, ["manufacturer", "listing"] as const);
+    if (page && kind) g.sourcePage = { ...page, kind, document: v.sourcePage.document === true, ...(typeof v.sourcePage.sha256 === "string" && /^[0-9a-f]{64}$/.test(v.sourcePage.sha256) ? {sha256:v.sourcePage.sha256} : {}) };
+  }
+  if(isObj(v.publisherPage) && str(v.publisherPage.name,200) && safePageUrl(v.publisherPage.url)) g.publisherPage={name:String(v.publisherPage.name),url:String(v.publisherPage.url)};
+  g.researchIssue = oneOf(v.researchIssue,["budget","service","facts","edition","sources"] as const) ?? undefined;
+  if (v["noPackaging"] === true) g.noPackaging = true;
+  if (Array.isArray(v.optionalAccessories)) g.optionalAccessories = v.optionalAccessories.filter((x): x is string => typeof x === "string" && x.length <= 60).slice(0, 6);
   if (v["lookup"] === "done") g.lookup = "done"; // a client can never smuggle in a pending lookup
   return g;
 }
@@ -43,6 +78,7 @@ export function cleanClientState(raw: unknown, empty: () => HouseholdState): Hou
   if (raw === undefined || raw === null) { const f = empty(); f.mirrorOptOut = true; return f; }
   if (!isObj(raw) || raw["version"] !== 1 || !Array.isArray(raw["gifts"]) || raw["gifts"].length > 12) return null;
   const s = empty();
+  s.lastPhotoIssue = oneOf(raw.lastPhotoIssue, ["download","format","size","budget","reader","unreadable"] as const) ?? undefined;
   const gifts = raw["gifts"].map(gift);
   if (gifts.some((g) => g === null)) return null;
   s.gifts = gifts as Gift[];
@@ -64,13 +100,14 @@ export function cleanClientState(raw: unknown, empty: () => HouseholdState): Hou
     if (tools.some((t) => !t)) return null;
     s.ownedTools = tools as string[];
   }
+  if (typeof raw.focusGiftId === "string" && s.gifts.some(g => g.id === raw.focusGiftId)) s.focusGiftId = raw.focusGiftId;
   const p = raw["pending"];
   if (isObj(p)) {
     const giftId = str(p["giftId"], 40), question = str(p["question"], 300);
     if (giftId && question !== null && s.gifts.some((g) => g.id === giftId)) s.pending = { giftId, question };
   }
   s.mirrorOptOut = true; // the web test never touches the public feed
-  return s;
+  return reconcileStoredHousehold(s);
 }
 
 /** What goes back to the browser: the household without the delivery bookkeeping. */

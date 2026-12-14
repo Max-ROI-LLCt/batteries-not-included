@@ -1,12 +1,14 @@
+import { discoverSources } from "../lookup/catalog";
 // POST /api/brain — the public web test of the REAL readiness core, for judges and visitors without an iPhone.
 // Isolated from real chats: nothing is persisted (state lives in the browser), no Linq call, no telemetry, and it
 // can never send an SMS. Abuse controls: same-origin check, early size rejection, MIME + magic-byte check,
 // per-IP and global DAILY budgets (durable), a concurrency cap, and hard timeouts.
 import { readBounded } from "./body";
 import { emptyState } from "../core";
+import { readIntent } from "../azure/intent";
 import { readBox, IMAGE_MIME, type VisionResult } from "../azure/vision";
 import { sniffImage } from "../linq/media";
-import { lookupGift, type LookupOutcome } from "../lookup/lookup";
+import { createStagedResearch } from "../lookup/staged";
 import { cleanClientState, MAX_STATE_BYTES, publicClientState } from "../brain/state";
 import { runBrainTurn, type BrainDeps } from "../brain/pipeline";
 
@@ -18,6 +20,7 @@ export interface BrainEnv {
   AZURE_OPENAI_DEPLOYMENT?: string;
   ID_SALT?: string;
   BRAIN_DAILY_CAP?: string;
+  LOOKUP_DAILY_CAP?: string;
   BRAIN_ENABLED?: string;
   AGGREGATE: { getByName(name: string): { consumeBudget(kind: string, cap: number): Promise<boolean> } };
 }
@@ -36,7 +39,7 @@ async function ipBucket(env: BrainEnv, request: Request): Promise<string> {
 
 export interface BrainRuntime {
   vision?: (bytes: Uint8Array, mime: string) => Promise<VisionResult>;
-  lookup?: (name: string, identifier: string | null) => Promise<LookupOutcome>;
+  lookup?: BrainDeps["lookup"];
 }
 
 export async function handleBrain(request: Request, env: BrainEnv, rt: BrainRuntime = {}): Promise<Response> {
@@ -88,7 +91,14 @@ export async function handleBrain(request: Request, env: BrainEnv, rt: BrainRunt
     const az = { baseUrl: env.AZURE_OPENAI_BASE_URL ?? "", apiKey: env.AZURE_OPENAI_API_KEY ?? "", deployment: env.AZURE_OPENAI_DEPLOYMENT ?? "" };
     const deps: BrainDeps = {
       vision: rt.vision ?? ((bytes, mime) => readBox({ ...az, timeoutMs: BRAIN_LIMITS.visionMs }, bytes, mime)),
-      lookup: rt.lookup ?? ((name, identifier) => lookupGift({ ...az, searchTimeoutMs: BRAIN_LIMITS.lookupMs }, { name, identifier })),
+      budget: async () => !!az.apiKey && await agg.consumeBudget(`brain-lookup-ip:${ip}`, BRAIN_LIMITS.perIpPhotos) && await agg.consumeBudget("lookup", Number(env.LOOKUP_DAILY_CAP ?? 150) || 150),
+      intent: (text, gifts) => readIntent({ ...az, timeoutMs: 3500 }, text, gifts),
+      discover: rt.lookup ? undefined : async q => {
+        if (!(await agg.consumeBudget("brain-catalog-ip:"+ip, BRAIN_LIMITS.perIpPhotos)) ||
+            !(await agg.consumeBudget("brain-catalog", 150))) return {stage:"catalog_limit"};
+        return discoverSources(q);
+      },
+      lookup: rt.lookup ?? createStagedResearch({ ...az, searchTimeoutMs: BRAIN_LIMITS.lookupMs }),
       id: () => crypto.randomUUID().slice(0, 12),
     };
     const t0 = Date.now();

@@ -5,6 +5,7 @@ export interface InboundMedia { id: string; url: string; mimeType: string; sizeB
 
 export interface InboundMessage {
   eventId: string;
+  messageId?: string;
   linqChatId: string;
   /** Normalised sender handle. Used only to derive the chat identity; never stored or logged. */
   sender: string;
@@ -70,5 +71,7 @@ export function parseInbound(json: unknown, ourLine: string): ParseOutcome {
   }
   const text = texts.length ? texts.join("\n").slice(0, MAX_TEXT) : null;
   if (!text && !media) return { ok: false, ignore: "no_content" };
-  return { ok: true, message: { eventId, linqChatId: chatId, sender: normalizeHandle(handle), text, media } };
+  const messageId = str(data.id, 36);
+  const message = messageId && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(messageId) ? { messageId: messageId.toLowerCase() } : {};
+  return { ok: true, message: { eventId, ...message, linqChatId: chatId, sender: normalizeHandle(handle), text, media } };
 }

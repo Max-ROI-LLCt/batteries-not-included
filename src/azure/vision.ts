@@ -13,7 +13,7 @@ export interface VisionConfig {
 
 export type VisionResult =
   | { ok: true; extraction: unknown; ms: number; inputTokens: number | null; outputTokens: number | null }
-  | { ok: false; kind: "timeout" | "http" | "network" | "bad_output"; status: number | null; retryable: boolean; ms: number; detail: string };
+  | { ok: false; kind: "timeout" | "http" | "network" | "bad_output"; status: number | null; retryable: boolean; retryAfterMs?: number; ms: number; detail: string };
 
 export const IMAGE_MIME = ["image/jpeg", "image/png", "image/gif", "image/webp"] as const;
 
@@ -36,7 +36,7 @@ export function buildRequestBody(cfg: Pick<VisionConfig, "deployment" | "reasoni
       {
         role: "user",
         content: [
-          { type: "input_text", text: "Read this gift box photo and fill in the schema." },
+          { type: "input_text", text: "Identify this gift and extract only visible requirements. It may be a product photo, packaging or listing screenshot." },
           { type: "input_image", image_url: `data:${mime};base64,${toBase64(image)}`, detail: "high" },
         ],
       },
@@ -80,9 +80,17 @@ export async function readBox(cfg: VisionConfig, image: Uint8Array, mime: string
         else if (/content_filter|contentfilter|policy/.test(code)) detail = "policy";
         else if (/rate.limit|too.?many/.test(code)) detail = "rate";
       } catch { /* the HTTP status remains available */ }
-      return { ok: false, kind: "http", status: res.status, retryable: res.status === 429 || res.status >= 500, ms: ms(), detail };
+      const after = res.headers.get("retry-after");
+      const delay = after && (/^\d+$/.test(after) ? Number(after) * 1000 : Date.parse(after) - Date.now());
+      const retryAfterMs = typeof delay === "number" && Number.isFinite(delay) ? Math.max(0, delay) : undefined;
+      return { ok: false, kind: "http", status: res.status, retryAfterMs, retryable: res.status === 408 || res.status === 429 || res.status >= 500, ms: ms(), detail };
     }
-    const payload = (await res.json().catch(err => { if (err instanceof SyntaxError) throw new SyntaxError("provider_envelope"); throw err; })) as { usage?: { input_tokens?: number; output_tokens?: number }; status?: string };
+    let payload: { usage?: { input_tokens?: number; output_tokens?: number }; status?: string };
+    try { payload = await res.json() as typeof payload; }
+    catch (err) {
+      if (ctl.signal.aborted || !(err instanceof SyntaxError)) throw err;
+      return { ok: false, kind: "bad_output", status: res.status, retryable: false, ms: ms(), detail: "invalid_json" };
+    }
     const text = outputText(payload);
     if (!text) return { ok: false, kind: "bad_output", status: res.status, retryable: false, ms: ms(), detail: `no output text (status ${payload.status ?? "?"})` };
     let parsed: unknown;
@@ -90,7 +98,7 @@ export async function readBox(cfg: VisionConfig, image: Uint8Array, mime: string
     return { ok: true, extraction: parsed, ms: ms(), inputTokens: payload.usage?.input_tokens ?? null, outputTokens: payload.usage?.output_tokens ?? null };
   } catch (e) {
     const aborted = (e as { name?: string })?.name === "AbortError";
-    return { ok: false, kind: aborted ? "timeout" : "network", status: null, retryable: true, ms: Date.now() - t0, detail: aborted ? "timeout" : e instanceof SyntaxError ? "invalid_json" : "network error" };
+    return { ok: false, kind: aborted ? "timeout" : "network", status: null, retryable: true, ms: Date.now() - t0, detail: aborted ? "timeout" : "network error" };
   } finally {
     clearTimeout(timer);
   }

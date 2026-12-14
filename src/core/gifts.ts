@@ -1,11 +1,19 @@
+import { reconcileBatteries } from "./battery-evidence";
 import { normalizeBatteryType, normalizeItemName, normalizeName } from "./text";
-import type { Extraction, Gift, PrepJob, Requirement, Resolution, Source, Tri } from "./types";
+import type { HouseholdState, Extraction, Gift, PrepJob, Requirement, Resolution, Source, Tri } from "./types";
 
 export const PREP_LABEL: Record<PrepJob, string> = {
+  install: "install the batteries",
   charge: "charge it",
   setup: "set up app/account",
   assemble: "assemble it",
 };
+
+export function prepLabel(row:Requirement):string {
+  if (row.name === "install" && row.resolution === "confirmed" && /\badult assembly required for battery installation\b/i.test(row.evidence))
+    return "have an adult install the batteries";
+  return PREP_LABEL[row.name as PrepJob];
+}
 
 /** Higher wins when a follow-up disagrees with what is already recorded. */
 const SOURCE_RANK: Record<Source, number> = {
@@ -45,11 +53,12 @@ export interface Built {
 export function buildRequirements(x: Extraction): Built {
   const requirements: Requirement[] = [];
 
-  for (const b of x.batteries) {
+  for (const b of reconcileBatteries(x.batteries)) {
     const name = normalizeBatteryType(b.type);
     const source = defaultSource(b.source, b.evidence);
     requirements.push({
       key: `battery:${name}`,
+      ...(b.parts ? { parts: b.parts } : {}),
       kind: "battery",
       name,
       count: b.count,
@@ -94,7 +103,7 @@ export function buildRequirements(x: Extraction): Built {
   }
 
   const negated: Built["negated"] = [];
-  const prep: [PrepJob, Tri][] = [
+  const prep: [Exclude<PrepJob, "install">, Tri][] = [
     ["charge", x.charge_needed],
     ["setup", x.account_or_app_setup],
     ["assemble", x.assembly],
@@ -123,18 +132,20 @@ export function buildRequirements(x: Extraction): Built {
 }
 
 /** Questions the core can always ask without the model. */
-export function deriveQuestion(g: Pick<Gift, "identified" | "name" | "requirements">): string | null {
+export function deriveQuestion(g: Pick<Gift, "identified" | "name" | "requirements" | "noPackaging" | "verifiedAbsences" | "identifier" | "powerChoice">): string | null {
   if (!g.identified) {
     return "I couldn't tell what this is. Can you send a clearer photo of the front or the label?";
   }
   const lbl = (r: Requirement) => (r.kind === "battery" ? (r.name === "UNKNOWN" ? "the batteries" : `the ${r.name} batteries`) : `the ${r.name}`);
   for (const r of g.requirements) {
     if (r.kind !== "battery" && r.kind !== "supply") continue;
-    if (r.included === "unknown") return `Does the box say if ${lbl(r)} are included?`;
+    if (g.identifier && r.included === "unknown") return `The sources I checked for model ${g.identifier} don’t say whether ${lbl(r)} are included.`;
+    if (g.noPackaging && (r.included === "unknown" || r.count === null)) return "The published details are still unclear. A model number on the gift could narrow the search.";
+    if (r.included === "unknown") return `I haven't verified whether ${lbl(r)} are included. A model number or listing could help.`;
     if (r.included === "no" && r.count === null) {
       return r.kind === "battery"
         ? `How many ${r.name === "UNKNOWN" ? "batteries" : r.name} does it need? The compartment or label shows it.`
-        : `Does the box say how many ${r.name} it needs?`;
+        : `Do you have a model number or listing for the ${r.name} quantity?`;
     }
   }
   // A qualified guess is still a question: nothing printed backs it up yet.
@@ -145,14 +156,19 @@ export function deriveQuestion(g: Pick<Gift, "identified" | "name" | "requiremen
   }
   // Nothing about power was found at all: say what to send, in one line, and assume nothing.
   if (!g.requirements.some((r) => r.kind === "battery" || r.kind === "supply")) {
-    return "If it needs batteries, send the back or side of the box. I haven't assumed anything.";
+    if (g.requirements.some(r => r.kind === "prep" && r.included === "yes" && r.resolution === "confirmed")) return null;
+    if (g.verifiedAbsences?.batteries || g.powerChoice) return null;
+    if (g.identifier) return "I checked model " + g.identifier + ". A different listing for this edition could help.";
+    if (g.noPackaging) return "A model number on the gift could narrow the search.";
+    return "A model number or a photo of the label on the gift could help. I haven't assumed anything.";
   }
   return null;
 }
 
 /** A gift whose power needs are not yet backed by anything confirmed: worth an automatic online lookup. */
 export function needsLookup(g: Pick<Gift, "identified" | "requirements" | "lookup">): boolean {
-  return g.identified && g.lookup === undefined && !g.requirements.some((r) => r.kind === "battery" && r.resolution === "confirmed");
+  const battery = g.requirements.filter(r => r.kind === "battery");
+  return g.identified && g.lookup === undefined && (!battery.length || battery.some(r => r.resolution !== "confirmed" || r.count === null));
 }
 
 export function newGift(number: number, eventId: string, x: Extraction): Gift {
@@ -160,6 +176,7 @@ export function newGift(number: number, eventId: string, x: Extraction): Gift {
   const gift: Gift = {
     id: `gift-${number}`,
     number,
+    category: x.product_category,
     name: x.product_name ?? "Unidentified gift",
     identifier: x.model_or_identifier_if_visible,
     identified: x.identified,
@@ -185,7 +202,7 @@ export function mergeIntoGift(gift: Gift, x: Extraction, canonicalName: string |
   // A confirmed battery in the follow-up supersedes earlier guesses/unknowns for other types
   // (e.g. a guessed AA replaced by a printed AAA) so the guess is not counted as well.
   const newConfirmedBattery = built.requirements.some(
-    (r) => r.kind === "battery" && r.resolution === "confirmed",
+    (r) => r.kind === "battery" && (r.resolution === "confirmed" || (r.count !== null && r.source !== "estimate" && r.source !== "unknown")),
   );
   if (newConfirmedBattery) {
     const newKeys = new Set(built.requirements.map((r) => r.key));
@@ -195,6 +212,10 @@ export function mergeIntoGift(gift: Gift, x: Extraction, canonicalName: string |
   }
 
   for (const n of built.requirements) {
+    const sameKey = reqs.filter(r => r.key === n.key);
+    if (sameKey.length > 1 && sameKey.every(r => rank(r.source) <= rank(n.source)) && n.resolution === "confirmed") {
+      reqs = reqs.filter(r => r.key !== n.key || r === sameKey[0]);
+    }
     const i = reqs.findIndex((r) => r.key === n.key);
     if (i === -1) {
       reqs.push(n);
@@ -202,8 +223,9 @@ export function mergeIntoGift(gift: Gift, x: Extraction, canonicalName: string |
     }
     const old = reqs[i]!;
     if (rank(n.source) >= rank(old.source)) {
+      if (n.parts && n.count === old.count && n.included === "unknown" && old.resolution === "confirmed") old.parts = n.parts;
       // Don't let an equal-rank "unknown" overwrite a known value.
-      if (n.resolution === "unknown" && old.resolution !== "unknown" && rank(n.source) === rank(old.source)) {
+      if (n.resolution === "unknown" && old.resolution === "confirmed" && (rank(n.source) === rank(old.source) || (n.count === old.count && n.included === "unknown"))) {
         continue;
       }
       reqs[i] = { ...n, done: old.done };
@@ -224,6 +246,14 @@ export function mergeIntoGift(gift: Gift, x: Extraction, canonicalName: string |
     estimatedPrepMinutes: x.estimated_prep_minutes ?? gift.estimatedPrepMinutes,
     question: null,
   };
+  if (next.verifiedAbsences) {
+    next.verifiedAbsences = { ...next.verifiedAbsences };
+    for (const row of next.requirements) {
+      if (row.kind === "battery") delete next.verifiedAbsences.batteries;
+      if (row.kind === "tool") delete next.verifiedAbsences.tools;
+      if (row.kind === "prep" && row.included === "yes") delete next.verifiedAbsences[row.name as keyof typeof next.verifiedAbsences];
+    }
+  }
   next.question = x.question_for_user ?? deriveQuestion(next);
   return next;
 }
@@ -259,15 +289,46 @@ export function applyManufacturerBatteries(gift: Gift, items: Array<{ type: stri
     reqs = reqs.filter((r) => !(r.kind === "battery" && r.resolution !== "confirmed" && !newKeys.has(r.key)));
   }
   for (const n of built) {
+    const sameKey = reqs.filter(r => r.key === n.key);
+    if (sameKey.length > 1 && sameKey.every(r => rank(r.source) <= rank(n.source)) && n.resolution === "confirmed") {
+      reqs = reqs.filter(r => r.key !== n.key || r === sameKey[0]);
+    }
     const i = reqs.findIndex((r) => r.key === n.key);
     if (i === -1) { reqs.push(n); changes.push({ type: n.name, before: null, after: describe(n), same: false }); continue; }
     const old = reqs[i]!;
     if (rank(n.source) < rank(old.source)) { changes.push({ type: n.name, before: describe(old), after: describe(old), same: true }); continue; } // the user's word stands
+    if (n.included === "unknown" && old.resolution === "confirmed") continue;
     const same = old.count === n.count && old.included === n.included && old.resolution === "confirmed";
     reqs[i] = { ...n, done: old.done };
     changes.push({ type: n.name, before: describe(old), after: describe(n), same });
   }
   const next: Gift = { ...gift, requirements: reqs };
+  if (next.verifiedAbsences && next.requirements.some(r => r.kind === "battery")) { next.verifiedAbsences = { ...next.verifiedAbsences }; delete next.verifiedAbsences.batteries; }
   next.question = deriveQuestion(next);
   return { gift: next, changes };
+}
+
+
+/** Release 0.11 accepted multiple same-size rows from one photo. Collapse old receipts
+ * before any board or text arithmetic, even when the first subsequent request is SHOP. */
+export function reconcileStoredHousehold(state: HouseholdState): HouseholdState {
+  for (const g of state.gifts) {
+    const seen = new Set<string>();
+    g.requirements = g.requirements.filter(row => {
+      if (row.kind !== "battery") return true;
+      if (seen.has(row.key)) return false;
+      seen.add(row.key);
+      const siblings = g.requirements.filter(r => r.key === row.key);
+      if (siblings.length < 2) return true;
+      const trusted = siblings.filter(r => r.source === "user");
+      if (trusted.length === 1) Object.assign(row, trusted[0]);
+      else if (!siblings.every(r => r.count === row.count && r.included === row.included)) {
+        Object.assign(row, { count: null, included: "unknown", resolution: "unknown", source: "unknown", evidence: "" });
+        g.question = "I need to verify the battery total across the parts of this gift. Ask me to look it up again.";
+        if (state.pending?.giftId === g.id) state.pending.question = g.question;
+      }
+      return true;
+    });
+  }
+  return state;
 }

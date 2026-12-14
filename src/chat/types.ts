@@ -12,13 +12,14 @@ export interface Job {
   text?: string;
   /** Temporary media reference. The URL is cleared as soon as the bytes were consumed. */
   media?: { id: string; url: string | null; declared?: string } | null;
+  intent?: import("../core").ConversationIntent | null;
   typingSent?: boolean;
   photoTrace?: string;
   visionAttempts?: number;
   /** Checkpoint so a retry never repeats a (paid) vision call. */
-  vision?: { state: "done"; extraction: unknown } | { state: "failed"; reason: "unreadable" | "unavailable" };
+  vision?: { state: "done"; extraction: unknown } | { state: "failed"; reason: "unreadable" | "unavailable"; issue?: import("../core").PhotoIssue };
   /** Checkpoint of the online lookup so a retry never repeats a (paid) search. */
-  lookup?: { giftId: string; finding: import("../core").LookupFinding | null };
+  lookup?: { publisherPage?: {name:string;url:string}; issue?:import("../core/types").ResearchIssue; giftId: string; finding: import("../core").LookupFinding | null; choices?: string[]; missedHosts?: string[]; failure?: "budget" | "unavailable" };
   /** The message came from the owner's own number (set by the webhook; used only to stage CHECK). */
   owner?: boolean;
   /** CHECK checkpoint: "started" is written BEFORE the sandbox runs, so a crash/retry can never start a second VM. */
@@ -44,6 +45,8 @@ export interface ChatStorage {
   putMeta(m: ChatMeta): void;
   /** false if a job with this event id already exists. */
   insertJob(job: Job): boolean;
+  seenMessage(id: string, now: number): boolean;
+  rememberMessage(id: string, now: number): void;
   /** Oldest job by receivedAt. */
   headJob(): Job | null;
   putJob(job: Job): void;
