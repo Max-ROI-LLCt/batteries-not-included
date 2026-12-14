@@ -186,7 +186,7 @@ ${cta}
 <div class="grid three">
 <div class="card"><span class="n">01</span><h3>Text a photo</h3><p>Snap the gift's box and send it. No app and no signup.</p></div>
 <div class="card"><span class="n">02</span><h3>Get what it needs</h3><p>Batteries, tools, charging, assembly and app setup, and a plain question when something can't be read.</p></div>
-<div class="card"><span class="n">03</span><h3>See the whole plan</h3><p>Every gift joins one shopping list and one plan for tonight. Say what you already own and it works out what's left to buy.</p></div>
+<div class="card"><span class="n">03</span><h3>Hand off the store run</h3><p>Say “I have 4 AA,” then ask “What should I pick up?” Forward the shopping note to whoever is at the store. Your private board stays in your chat.</p></div>
 </div>
 <p>It never buys anything for you.</p>
 </section>
@@ -205,9 +205,9 @@ ${opts.boardPublic === true ? `<section id="board" aria-labelledby="board-h">
 <p class="label">Double-check</p>
 <h2 id="check-h">Not sure? Text CHECK.</h2>
 <div class="grid three">
-<div class="card"><span class="n">01</span><h3>It reads the maker's page</h3><p>For a gift you've added, it opens the product's own page from the maker. You get the link, so you can read it yourself.</p></div>
+<div class="card"><span class="n">01</span><h3>It checks the source</h3><p>For a gift you've added, it opens the saved product page and identifies a known maker or retailer source. You get the link, so you can read it yourself.</p></div>
 <div class="card"><span class="n">02</span><h3>In a locked-down sandbox</h3><p>A copy of that public page goes to a separate, throwaway computer that exists for that one job and is shut down afterwards. Your photos and messages never go there.</p></div>
-<div class="card"><span class="n">03</span><h3>Confirmed before it counts</h3><p>The sandbox reports the exact sentence it found. Our own code then checks that very sentence is on the page, and only then updates your list. If it can't confirm, your list stays as it was.</p></div>
+<div class="card"><span class="n">03</span><h3>Confirmed before it counts</h3><p>The sandbox reports the exact sentence it found. Our own code then checks that very sentence is on the page. A maker's document can update the list. For a retailer listing, you get a comparison with what you have.</p></div>
 </div>
 <p>Text <strong>CHECK</strong> or <strong>CHECK 2</strong> (the gift number). Up to 3 checks per chat per day.</p>
 </section>
@@ -248,7 +248,7 @@ ${bubbles(sample.secondReplies)}
 <h2 id="try-h">No iPhone? Try the real thing here.</h2>
 <p>This runs the same readiness code that answers texts, with no login and no number to give. Nothing is saved on our servers: photos are sent to our AI reader and web lookup, then discarded, and your list lives only in this browser tab. It can't send any message to anyone.</p>
 <div class="card">
-<div class="chips" role="group" aria-label="Quick commands"><button class="btn" type="button" data-cmd="LIST">LIST</button><button class="btn" type="button" data-cmd="SHOP">SHOP</button><button class="btn" type="button" data-cmd="TONIGHT">TONIGHT</button><button class="btn" type="button" data-cmd="I have 12 AA">I have 12 AA</button></div>
+<div class="chips" role="group" aria-label="Quick commands"><button class="btn" type="button" data-cmd="LIST">LIST</button><button class="btn" type="button" data-cmd="What should I pick up?">What should I pick up?</button><button class="btn" type="button" data-cmd="TONIGHT">TONIGHT</button><button class="btn" type="button" data-cmd="I have 12 AA">I have 12 AA</button></div>
 <form class="wt" id="wt-form" autocomplete="off">
 <label for="wt-text" class="vh">Message</label>
 <input type="text" id="wt-text" maxlength="500" placeholder="Type a message, e.g. LIST or DONE charge">
@@ -282,7 +282,7 @@ ${turns.length === 0 ? '<li class="empty">No live conversations yet. This list o
 <dt class="${launched ? "yes" : "warn"}">${launched ? "Texting" : "Not yet"}</dt><dd>${launched ? "Live. Text START to the number above." : "Texting has not opened."}</dd>
 <dt class="yes">Live</dt><dd>This page, the web test, the activity feed and a health check at <a href="/api/health">/api/health</a>.</dd>
 ${opts.boardPublic === true ? '<dt class="yes">Live</dt><dd>BOARD: a private page for your gifts, shopping list and tonight\'s jobs.</dd>' : ""}
-${opts.checkPublic === true ? '<dt class="yes">Live</dt><dd>CHECK: confirm a gift\'s batteries against the maker\'s page in an isolated sandbox.</dd>' : ""}
+${opts.checkPublic === true ? '<dt class="yes">Live</dt><dd>CHECK: check a gift\'s batteries against the saved product page in an isolated sandbox.</dd>' : ""}
 <dt>Storage</dt><dd>${storage}</dd>
 <dt>Version</dt><dd>${esc(version)}</dd>
 </dl>
@@ -354,7 +354,7 @@ export function renderPrivacy(opts: { telemetryOn: boolean; version: string; che
     ["What we keep when you text", "Your household list (gifts, what each needs, what you say you own, open questions), your opt-out flags, and a short record of recent message ids so a repeated delivery is not processed twice. We do not store your phone number: your chat is identified by a salted one-way hash, plus the messaging provider's chat id we need in order to reply. Text DELETE and your gifts, supplies, open questions and the stored reply text are erased; we keep only an opt-out marker and message ids so deleted data cannot be resurrected."],
     ["Photos", "A photo is downloaded from the messaging provider, read once by an AI model, and not kept by us. We ask the provider to delete the attachment after processing. Pending work is deleted when finished and expires after at most one hour. We do not log photos or message text."],
     ["Online lookups", "When a box does not say what a gift needs, the service looks up the product by name on the web through our AI provider and opens the cited page itself to check the quoted text. What you see is labeled with where it came from; a claim we could not verify is labeled as an estimate. The product name, not your identity, is what is searched."],
-    ...(opts.checkOn === true ? [["Sandbox checks (CHECK)", "When you text CHECK, the service downloads the maker's public product page itself and sends a copy of that page, never your photos, messages, name or number, to a small service on Amazon Web Services (AWS Lambda), which hands it to a short-lived isolated computer from Luxor. The computer reads the page, reports what it found, and is shut down; the service reads the session back to confirm it was. The result is accepted only if the exact sentence is also found on the page by our own code. AWS and Luxor keep technical records (session id, timings, billing) under their own terms. Our own record of a check holds only the outcome, timings, the session id, the maker's website name and a short fingerprint of the page. Each chat is limited to 3 checks a day, and everyone shares 20 a day."]] as [string, string][] : []),
+    ...(opts.checkOn === true ? [["Sandbox checks (CHECK)", "When you text CHECK, the service downloads the saved public product page itself and sends a copy of that page, never your photos, messages, name or number, to a small service on Amazon Web Services (AWS Lambda), which hands it to a short-lived isolated computer from Luxor. The computer reads the page, reports what it found, and is shut down; the service reads the session back to confirm it was. The result is accepted only if the exact sentence is also found on the page by our own code. AWS and Luxor keep technical records (session id, timings, billing) under their own terms. Our own record of a check holds only the outcome, timings, the session id, the maker's website name and a short fingerprint of the page. Each chat is limited to 3 checks a day, and everyone shares 20 a day."]] as [string, string][] : []),
     ...(opts.boardOn === true ? [["Christmas Eve Board (BOARD)", "When you text BOARD you get a private link to a page showing your own gifts, shopping list and tonight's jobs, where you can also say what you own and tick things off. Anyone who has the link can see and change your list, so keep it to yourself. The link works for 7 days; texting BOARD again replaces it, and DELETE or STOP turns it off. Opening the link sets one cookie in your browser (necessary, kept only until the link expires, never readable by scripts) so the page stays open; the page uses no analytics, ads, browser storage or other websites. What you do on the page is not shown in the public activity list."]] as [string, string][] : []),
     ["Other companies involved", "Linq (the messaging service) carries your messages and may keep them under its own policy, so we cannot promise zero retention. Microsoft Azure OpenAI reads photos and runs lookups; we ask it not to store the exchange, and Microsoft may retain data for abuse monitoring under its own terms. Cloudflare hosts the service and keeps ordinary operational logs. Our logs contain event names and counts, never your messages, photos or identifiers."],
     ["The public activity list", "The home page and /api/turns show the last five activity lines as generic phrases such as \"Sent a photo of a gift box\" or \"Replied in 2.1 s\", rounded to the minute. They never contain your words, gift names, photos or number. Text MIRROR OFF to keep your activity out of it, MIRROR ON to return. DELETE keeps your choice."],

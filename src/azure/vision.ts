@@ -71,15 +71,18 @@ export async function readBox(cfg: VisionConfig, image: Uint8Array, mime: string
     });
     const ms = () => Date.now() - t0;
     if (!res.ok) {
-      // Read a bounded, sanitised error message. Azure error bodies do not echo credentials, but cap anyway.
-      let detail = "";
+      // Provider messages can contain input fragments. Keep only a fixed classification.
+      let detail = "other";
       try {
-        const j = (await res.json()) as { error?: { code?: string; message?: string } };
-        detail = `${j.error?.code ?? ""} ${j.error?.message ?? ""}`.replace(/\s+/g, " ").trim().slice(0, 200);
-      } catch { /* ignore */ }
+        const j = await res.json() as { error?: { code?: string; innererror?: { code?: string } } };
+        const code = [j.error?.code, j.error?.innererror?.code].join(" ").toLowerCase();
+        if (/image|media_type|file_format/.test(code)) detail = "image";
+        else if (/content_filter|contentfilter|policy/.test(code)) detail = "policy";
+        else if (/rate.limit|too.?many/.test(code)) detail = "rate";
+      } catch { /* the HTTP status remains available */ }
       return { ok: false, kind: "http", status: res.status, retryable: res.status === 429 || res.status >= 500, ms: ms(), detail };
     }
-    const payload = (await res.json()) as { usage?: { input_tokens?: number; output_tokens?: number }; status?: string };
+    const payload = (await res.json().catch(err => { if (err instanceof SyntaxError) throw new SyntaxError("provider_envelope"); throw err; })) as { usage?: { input_tokens?: number; output_tokens?: number }; status?: string };
     const text = outputText(payload);
     if (!text) return { ok: false, kind: "bad_output", status: res.status, retryable: false, ms: ms(), detail: `no output text (status ${payload.status ?? "?"})` };
     let parsed: unknown;
@@ -87,7 +90,7 @@ export async function readBox(cfg: VisionConfig, image: Uint8Array, mime: string
     return { ok: true, extraction: parsed, ms: ms(), inputTokens: payload.usage?.input_tokens ?? null, outputTokens: payload.usage?.output_tokens ?? null };
   } catch (e) {
     const aborted = (e as { name?: string })?.name === "AbortError";
-    return { ok: false, kind: aborted ? "timeout" : "network", status: null, retryable: true, ms: Date.now() - t0, detail: aborted ? "timeout" : "network error" };
+    return { ok: false, kind: aborted ? "timeout" : "network", status: null, retryable: true, ms: Date.now() - t0, detail: aborted ? "timeout" : e instanceof SyntaxError ? "invalid_json" : "network error" };
   } finally {
     clearTimeout(timer);
   }

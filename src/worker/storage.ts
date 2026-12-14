@@ -26,8 +26,24 @@ export class AggregateStore extends DurableObject<Env> {
       sql.exec("CREATE TABLE IF NOT EXISTS reported (hash TEXT PRIMARY KEY, ts INTEGER NOT NULL)");
       sql.exec("CREATE TABLE IF NOT EXISTS webhook_log (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, outcome TEXT NOT NULL, kind TEXT NOT NULL, etype TEXT NOT NULL, n INTEGER NOT NULL DEFAULT 1)");
       sql.exec("CREATE TABLE IF NOT EXISTS check_log (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, ok INTEGER NOT NULL, reason TEXT NOT NULL, stage TEXT, mode TEXT NOT NULL, findings INTEGER NOT NULL, rejected INTEGER NOT NULL, total_ms INTEGER NOT NULL, vm_ms INTEGER, session_id TEXT, terminated TEXT NOT NULL, host TEXT NOT NULL, doc_sha12 TEXT)");
+      sql.exec("CREATE TABLE IF NOT EXISTS photo_log (id INTEGER PRIMARY KEY, ts INTEGER, trace TEXT, stage TEXT, result TEXT, http INTEGER, ms INTEGER, attempt INTEGER)");
       sql.exec("CREATE TABLE IF NOT EXISTS latency (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, kind TEXT NOT NULL, ms INTEGER NOT NULL, ok INTEGER NOT NULL)");
     });
+  }
+
+  /** Per-job random trace. Only fixed stage labels and numeric counters cross this boundary. */
+  async recordPhoto(trace: string, stage: string, result: string, http: number, ms: number, attempt: number): Promise<void> {
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(trace) ||
+        !["declared","media","sniffed","size","budget","provider","provider_code","schema","persist"].includes(stage) ||
+        !["jpeg","png","gif","webp","heic","heif","tiff","other","url","host","redirect","status","too_large","type","timeout","network","small","medium","large","admitted","exhausted","invalid_json","ok","http","bad_output","policy","image","rate","valid","invalid","added","processed","no_add"].includes(result)) return;
+    const sql = this.ctx.storage.sql;
+    sql.exec("INSERT INTO photo_log (ts,trace,stage,result,http,ms,attempt) VALUES (?,?,?,?,?,?,?)",
+      Date.now(),trace,stage,result,Math.min(599, Math.max(0, Math.round(http))),Math.min(60000, Math.max(0, Math.round(ms))),Math.min(2, Math.max(0, Math.round(attempt))));
+    sql.exec("DELETE FROM photo_log WHERE id <= (SELECT MAX(id) FROM photo_log) - 300 OR ts < ?", Date.now() - 7 * 86400_000);
+  }
+
+  async recentPhotos() {
+    return this.ctx.storage.sql.exec("SELECT ts,trace,stage,result,http,ms,attempt FROM photo_log WHERE ts >= ? ORDER BY id DESC LIMIT 300", Date.now() - 7 * 86400_000).toArray();
   }
 
   /** Read-only round trip through SQLite storage. Throws if storage or the schema is unavailable. */

@@ -8,6 +8,7 @@ import { normalizeHandle } from "../linq/events";
 import type { MetricsSummary } from "./storage";
 
 export interface OpsAggregate {
+  recentPhotos?(): Promise<unknown[]>;
   metrics(): Promise<MetricsSummary>;
   recentWebhooks(n?: number): Promise<Array<{ at: string; outcome: string; kind: string; etype: string; count: number }>>;
   reportedSummary(): Promise<{ count: number; at: string[] }>;
@@ -152,6 +153,7 @@ export async function handleOps(request: Request, env: OpsEnv, deps: LinqReadDep
       },
     });
   }
+  if (path === "/ops/photos") return json({ stages: await agg().recentPhotos?.() ?? [] });
   if (path === "/ops/metrics") return json(await agg().metrics());
   if (path === "/ops/webhooks") return json({ note: "Every delivery that reached the Worker since this log began, newest last. Content-free.", webhooks: (await agg().recentWebhooks(500)).filter((w) => w.kind !== "board").slice(-100) });
   if (path === "/ops/board") return json({ note: "Christmas Eve Board access outcomes (what step a real tap reached), newest last. Content-free: no path, token, chat id, cookie or user agent. `etype` is the browser's Sec-Fetch-Site (none = opened from outside the browser, e.g. a messaging app; cross-site = from another website; same-origin = from the board itself). Repeated identical outcomes within a minute are merged into `count`.", board: (await agg().recentWebhooks(500)).filter((w) => w.kind === "board").slice(-60).map(({ at, outcome, etype, count }) => ({ at, outcome, sec_fetch_site: etype, count })) });

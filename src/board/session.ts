@@ -1,9 +1,8 @@
 // Christmas Eve Board capability links and sessions.
-//
-// A link is `https://<host>/b/<chatId>.<secret>`: chatId is the chat's own pseudonymous Durable Object name (HMAC-derived, not
-// a phone number), secret is 256 random bits. Only SHA-256(secret) is stored, in that chat's own storage, with an expiry.
-// Opening the link exchanges it for an HttpOnly, Secure, SameSite=Lax cookie and redirects to a clean URL, so the secret does
-// not stay in history, referrers or screenshots.
+// The texted /b/#<chatId>.<secret> opens a credential-free page. The browser removes the fragment
+// and exchanges the 256-bit secret in a bounded same-origin POST body. A preview GET has no access.
+// Chat storage checks SHA-256(secret) and expiry on every request. The sender temporarily needs
+// the full link to retry delivery. Previously issued path links retain their original expiry.
 //
 // WHY Lax, not Strict (Package 012, 2026-12-13): the link is always opened from ANOTHER app (a text message). With SameSite=Strict the
 // cookie set on /b/<token> is not sent on the 303 redirect to /board, because the whole redirect chain was started cross-site, so every
@@ -13,6 +12,7 @@
 // Content-Type: application/json and (when the browser sends it) Sec-Fetch-Site: same-origin, and the page cannot be framed. Every request re-checks the stored hash, so rotating (texting BOARD again),
 // DELETE and STOP revoke immediately.
 export const BOARD_TTL_MS = 7 * 24 * 3600 * 1000;
+export const BOARD_MOVE_TTL_MS = 60_000;
 /**
  * Links issued before this instant are not honoured. Package 012: every link issued before the SameSite repair could not be opened
  * on a phone anyway, and one of them was exposed in a screenshot, so all of them are retired together (texting BOARD issues a new one).

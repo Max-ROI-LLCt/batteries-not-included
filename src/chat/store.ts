@@ -1,3 +1,4 @@
+import { BOARD_ORIGIN, PUBLIC_ORIGIN } from "../site";
 import { DurableObject } from "cloudflare:workers";
 import { readBox } from "../azure/vision";
 import { DEFAULT_ALLOWED_HOSTS, DEFAULT_MAX_BYTES, fetchMedia } from "../linq/media";
@@ -20,8 +21,7 @@ export const DEFAULT_LOOKUP_CAP = 150;
 export const LOOKUP_SEARCH_TIMEOUT_MS = 9000;
 export const DEFAULT_CHECK_CAP = 20;
 export const DEFAULT_CHECK_PER_CHAT = 3;
-const PRIVACY_URL = "https://batteries.kinganlogic.com/privacy";
-const BOARD_ORIGIN = "https://batteries.kinganlogic.com";
+const PRIVACY_URL = `${PUBLIC_ORIGIN}/privacy`;
 
 /** Per-chat Durable Object (SQLite). One per direct chat, named by a salted HMAC of the sender. */
 export class ChatStore extends DurableObject<Env> {
@@ -53,6 +53,7 @@ export class ChatStore extends DurableObject<Env> {
           bytes,
           mime,
         ),
+      observePhoto: (trace, stage, result, http, ms, attempt) => agg.recordPhoto(trace, stage, result, http, ms, attempt),
       recordMetric: (kind, ms, ok) => agg.recordLatency(kind, ms, ok),
       mirror: (kind, ms) => agg.recordMirror(kind, ms ?? null),
       ...(e["LOOKUP_ENABLED"] === "0"
@@ -111,7 +112,7 @@ export class ChatStore extends DurableObject<Env> {
     if (!name) throw new Error("chat has no name");
     const secret = newSecret();
     this.storage.putBoard({ hash: await sha256Hex(secret), expiresAt: Date.now() + BOARD_TTL_MS });
-    return `${BOARD_ORIGIN}/b/${name}.${secret}`;
+    return `${BOARD_ORIGIN}/b/#${name}.${secret}`;
   }
 
   /** The stored link expiry if `secretHash` is the current, unexpired link; otherwise null (invalid, rotated, expired or deleted). */

@@ -1,8 +1,8 @@
 // Plain-text reply rendering. SMS/iMessage text: no markdown, short messages, at most four.
-import { PREP_LABEL } from "./gifts";
+import { PREP_LABEL, type BatteryChange } from "./gifts";
 import { batteryLabel, countedBatteries } from "./text";
 import { computeReadiness, computeTonight } from "./readiness";
-import type { Gift, HouseholdState, PrepJob, Requirement, RequirementStatus, Source } from "./types";
+import type { CheckOutcome, Gift, HouseholdState, PrepJob, Requirement, RequirementStatus, Source } from "./types";
 
 export const MAX_MESSAGES = 4;
 const MAX_CHARS = 450;
@@ -29,17 +29,18 @@ export function chunk(lines: string[], maxMessages = MAX_MESSAGES): string[] {
 
 export function welcome(privacyUrl: string | null, providerNotice = false): string[] {
   return [
-    (providerNotice ? "Hi! If you got a note from Linq (our text-message provider) first, that is their automatic notice, not me. " : "Hi! ") + "I'm Batteries Not Included. Text me a photo of a gift's box and I'll tell you the batteries, tools and setup it needs before Christmas morning. For adults only; please don't send photos of children.",
-    "Every gift joins one shopping list and one plan for tonight. Try: LIST, SHOP, TONIGHT, I have 12 AA, DONE <item>, REMOVE <gift>. Send the first box photo whenever you're ready.",
-    "Privacy: I keep your gift list so I can build the plan, and I don't keep your photos after reading them. Your messaging provider may keep messages under its own policy. A public feed shows only generic lines like \"Photo received\"; text MIRROR OFF to hide yours. Text DELETE to erase your data or STOP to end." +
-      (privacyUrl ? ` Details: ${privacyUrl}` : ""),
+    "Welcome to Batteries Not Included. Send a photo of the gift box with the name or model showing. I'll check its batteries, tools and setup. For adults only. Keep children out of the photo." +
+      (providerNotice ? " Linq sends the automatic sandbox welcome." : ""),
+    "Each box joins one plan. Tell me “I have 4 AA” or ask “What should I pick up?” for a list you can forward.",
+    "I keep your list and discard the photo after reading it. Your provider may keep messages. The public feed shows generic activity. MIRROR OFF hides yours, DELETE erases your list, STOP ends texts." +
+      (privacyUrl ? ` ${privacyUrl}` : ""),
   ];
 }
 
 export function helpText(check = false, board = false): string[] {
   return [
-    "Send a photo of a gift's box to add it. Then: LIST (gifts and status), SHOP (what to buy), TONIGHT (what to do), I have 12 AA (what you own), DONE <item>, REMOVE <gift number>, MIRROR OFF (hide from the public feed), DELETE (erase my data), STOP.",
-    ...(check ? ["Not sure a battery count is right? Text CHECK (or CHECK 2): I read the maker's own page in a locked-down sandbox, confirm the exact sentence is really on it, and show you the link. Limit: 3 per day."] : []),
+    "Send a box photo to add a gift. LIST shows your gifts, SHOP shows quantities, and STORE LIST gives you a shopping note to forward. TONIGHT lists jobs. INVITE gives you the public link for a friend. Try I have 12 AA, DONE <item>, REMOVE <gift number>, MIRROR OFF (hide activity), DELETE (erase my data), or STOP.",
+    ...(check ? ["Not sure a battery count is right? Text CHECK (or CHECK 2): I read the saved product page in an isolated sandbox, confirm the exact sentence is really on it, and show you the link. Limit: 3 per day."] : []),
     ...(board ? ["Want it on a bigger screen? Text BOARD for a private page with your gifts, shopping list and tonight's jobs that you can tick off. The link works for 7 days and anyone who has it can see your list; texting BOARD again replaces it."] : []),
   ];
 }
@@ -114,12 +115,12 @@ export function listText(state: HouseholdState): string[] {
     const mine = r.statuses.filter((s) => s.giftNumber === g.number);
     return { mine, open: mine.filter((s) => s.state !== "ready"), ready: mine.filter((s) => s.state === "ready") };
   };
-  const done = gifts.filter((g) => { const x = status(g); return x.ready.length > 0 && x.open.length === 0; }).length;
+  const done = gifts.filter((g) => { const x = status(g); return !g.question && x.ready.length > 0 && x.open.length === 0; }).length;
   const lines = [`${gifts.length} gift${gifts.length === 1 ? "" : "s"}: ${done} ready${gifts.length - done ? `, ${gifts.length - done} still to sort out` : ""}.`];
   for (const g of gifts) {
     const { mine, open, ready } = status(g);
     if (mine.length === 0) lines.push(`${g.number}. ${g.name}: nothing found yet about what it needs`);
-    else if (open.length === 0) lines.push(`${g.number}. ${g.name}: ready. ${ready.map((s) => statusText(g, s)).join("; ")}`);
+    else if (open.length === 0) lines.push(`${g.number}. ${g.name}: ${g.question ? "still to check. " + g.question : "ready."} ${ready.map((s) => statusText(g, s)).join("; ")}`);
     else lines.push(`${g.number}. ${g.name}: ${open.map((s) => statusText(g, s)).join("; ")}${ready.length ? `. Ready: ${ready.map((s) => statusText(g, s)).join("; ")}` : ""}`);
   }
   return chunk(lines);
@@ -149,6 +150,39 @@ export function shopText(state: HouseholdState): string[] {
   if (lines.length === 0) return ["Nothing to buy right now based on what I know. Text LIST to see anything unresolved."];
   if (r.counts.unresolved > 0) lines.push("Some items are still unresolved; text LIST to see them.");
   return chunk(lines);
+}
+
+/** A forwardable snapshot. Compute the confirmed minimum with the same inventory allocation as SHOP.
+ * Filtering before allocation prevents an estimated requirement on an earlier gift from using up stock. */
+export function storeText(state: HouseholdState, boardOpen: boolean): string[] {
+  if (!state.gifts.length) return ["Send a photo of a gift box first. I'll work out what to pick up."];
+  const verify = new Set<string>();
+  const gifts = state.gifts.map((gift) => ({
+    ...gift,
+    requirements: gift.requirements.filter((req) => {
+      if (req.kind === "prep") return false;
+      if (req.resolution === "confirmed" && !(req.kind === "battery" && req.name === "UNKNOWN" && req.included !== "yes")) return true;
+      verify.add(req.kind === "battery" ? batteryLabel(req.name) : req.name);
+      return false;
+    }),
+  }));
+  const { shopping, tools } = computeReadiness({ ...state, gifts });
+  const lines = ["Christmas store list"];
+  for (const item of shopping) {
+    if (item.toBuy > 0) lines.push(`Pick up ${item.toBuy} × ${item.kind === "battery" ? batteryLabel(item.name) : item.name}`);
+  }
+  if (lines.length === 1) lines.push("Nothing confirmed to buy.");
+  for (const tool of tools) {
+    if (!tool.owned) lines.push(`Find or borrow: ${tool.name}`);
+  }
+  for (const label of verify) lines.push(`Check the box before buying: ${label}`);
+  if (state.gifts.some((g) => !g.identified || g.question || g.lookup === "pending" || !g.requirements.length)) {
+    lines.push("Some gift details are still open.");
+  }
+  // A partial shopping note could send someone home short. Ask the owner to use the full board.
+  const parts = chunk(lines, Number.MAX_SAFE_INTEGER);
+  if (parts.length <= MAX_MESSAGES) return parts;
+  return [boardOpen ? "Your list is too long for a short shopping note. Text BOARD and open Shopping List to see every item. Keep that private link in this chat." : "Your list is too long for a short shopping note. Ask for SHOP to review the shopping quantities."];
 }
 
 export function tonightText(state: HouseholdState): string[] {
@@ -204,36 +238,52 @@ export function lookupNothing(g: Gift): string[] {
 
 // ---- CHECK (sandbox verification against the maker's page) ----
 
+function pageLabel(g: Gift): string {
+  if (g.sourcePage?.kind === "manufacturer") return "the maker's page";
+  if (g.sourcePage?.kind === "listing") return "the retailer listing";
+  return "the saved product page";
+}
+
 export function checkStarted(g: Gift): string {
-  return `Checking gift ${g.number} (${g.name}) against the maker's page in an isolated sandbox. This takes a few seconds.`;
+  return `Checking gift ${g.number} (${g.name}) against ${pageLabel(g)} in an isolated sandbox. This takes a few seconds.`;
 }
 
 const STATED: Record<string, string> = { yes: "included", no: "not included", unknown: "not clear if included" };
 
-export function checkResultText(g: Gift, state: HouseholdState, changes: Array<{ type: string; before: string | null; after: string; same: boolean }>, ids: { item?: string; upc?: string } | null, conflicts: string[]): string[] {
-  const said = g.requirements.filter((r) => r.kind === "battery" && changes.some((c) => c.type === r.name)).map((r) => `${countedBatteries(r.name, r.count)} (${STATED[r.included]})`);
+type VerifiedCheck = Extract<CheckOutcome, { ok: true }>;
+export function checkResultText(g: Gift, state: HouseholdState, result: {
+  changes: BatteryChange[];
+  findings: VerifiedCheck["findings"];
+  ids: VerifiedCheck["identifiers"];
+  conflicts: string[];
+  disagrees: string[];
+}): string[] {
+  const { changes, findings, ids, conflicts, disagrees } = result;
+  const said = findings.map((r) => `${countedBatteries(r.type, r.count)} (${STATED[r.included]})`);
   const idText = ids?.item ? ` (item ${ids.item})` : "";
-  const head = `Checked in an isolated sandbox: the maker's page for ${g.name}${idText} says ${said.join(" and ")}.`;
+  const head = `Checked in an isolated sandbox: ${pageLabel(g)} for ${g.name}${idText} says ${said.join(" and ")}.`;
   const link = g.sourcePage ? `\n${g.sourcePage.url}` : "";
   const conflict = conflicts.length ? ` It also gives different counts for ${conflicts.join(" and ")}, so I left that part alone.` : "";
   const allSame = changes.every((c) => c.same);
+  const kept = disagrees.length ? ` I kept your list as it was for ${disagrees.join(" and ")}. Check the box before buying.` : "";
+  if (allSame && kept) return [`${head}${link}`, (kept + conflict).trim()];
   if (allSame) return [`${head}${link}`, `That matches your list, so nothing changed.${conflict}`];
   const was = changes.filter((c) => !c.same).map((c) => (c.before ? `${c.type}: was ${c.before}` : `${c.type}: new`)).join("; ");
-  return [`${head}${link}`, `I updated your list (${was}).${conflict} ${outcomeLine(g, state)}`];
+  return [`${head}${link}`, `I updated your list (${was}).${conflict}${kept} ${outcomeLine(g, state)}`];
 }
 
 export function checkNoFinding(g: Gift, conflicts: string[]): string[] {
   return conflicts.length
-    ? [`The maker's page for ${g.name} gives different counts for ${conflicts.join(" and ")}, so I couldn't settle it and left your list as it was.`]
-    : [`The sandbox read the maker's page for ${g.name} but found no exact battery statement, so I left your list as it was.`];
+    ? [`The product page for ${g.name} gives different counts for ${conflicts.join(" and ")}, so I couldn't settle it and left your list as it was.`]
+    : [`The sandbox read ${pageLabel(g)} for ${g.name} but found no exact battery statement, so I left your list as it was.`];
 }
 
 export function checkFailed(g: Gift, reason: "budget" | "limit" | "unavailable" | "timeout" | "document" | "unreadable"): string[] {
   switch (reason) {
     case "budget": return ["Today's sandbox checks are all used. Try CHECK again tomorrow. LIST, SHOP and TONIGHT still work."];
     case "limit": return ["You've used today's sandbox checks for this chat. Try CHECK again tomorrow."];
-    case "document": return [`I couldn't open the maker's page for gift ${g.number} just now, so your list is unchanged. Try CHECK again in a minute.`];
-    case "unreadable": return [`I couldn't read the maker's page for gift ${g.number} reliably, so your list is unchanged.`];
+    case "document": return [`I couldn't open ${pageLabel(g)} for gift ${g.number} just now, so your list is unchanged. Try CHECK again in a minute.`];
+    case "unreadable": return [`I couldn't read ${pageLabel(g)} for gift ${g.number} reliably, so your list is unchanged.`];
     default: return [`I couldn't finish the sandbox check for gift ${g.number} just now, so your list is unchanged. Try CHECK again in a minute.`];
   }
 }

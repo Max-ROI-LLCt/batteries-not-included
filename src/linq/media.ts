@@ -14,7 +14,7 @@ export interface MediaLimits {
 
 export type MediaResult =
   | { ok: true; bytes: Uint8Array; mime: string }
-  | { ok: false; reason: "url" | "host" | "redirect" | "status" | "too_large" | "type" | "timeout" | "network" };
+  | { ok: false; status?: number; reason: "url" | "host" | "redirect" | "status" | "too_large" | "type" | "timeout" | "network" };
 
 export const DEFAULT_ALLOWED_HOSTS = ["cdn.linqapp.com"] as const;
 export const DEFAULT_MAX_BYTES = 8 * 1024 * 1024;
@@ -45,7 +45,7 @@ export async function fetchMedia(rawUrl: string, limits: MediaLimits, fetchImpl:
   try {
     const res = await fetchImpl(u.toString(), { method: "GET", redirect: "manual", signal: ctl.signal, headers: { accept: "image/*" } });
     if (res.status >= 300 && res.status < 400) { void res.body?.cancel(); return { ok: false, reason: "redirect" }; }
-    if (!res.ok) { void res.body?.cancel(); return { ok: false, reason: "status" }; }
+    if (!res.ok) { void res.body?.cancel(); return { ok: false, reason: "status", status: res.status }; }
     const declared = Number(res.headers.get("content-length") ?? "0");
     if (declared > limits.maxBytes) { void res.body?.cancel(); return { ok: false, reason: "too_large" }; }
     if (!res.body) return { ok: false, reason: "network" };

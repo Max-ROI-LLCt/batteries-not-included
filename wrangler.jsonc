@@ -11,7 +11,8 @@
   "main": "src/worker/index.ts",
   "compatibility_date": "2026-12-01",
   "workers_dev": true,
-  "observability": { "enabled": true },
+  // Older, still-valid BOARD links carry the capability in their path. Keep custom logs and /ops diagnostics.
+  "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false } },
   "durable_objects": {
     "bindings": [
       { "name": "AGGREGATE", "class_name": "AggregateStore" },

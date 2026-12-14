@@ -6,6 +6,7 @@
 //     sent (markSent), with the SAME idempotency keys, so a retry after a failed send can
 //     resend safely without re-applying the gift mutation.
 import { parseCommand, type Command } from "./commands";
+import { PUBLIC_ORIGIN } from "../site";
 import { applyManufacturerBatteries, deriveQuestion as deriveGiftQuestion, mergeIntoGift, needsLookup, newGift, sameProduct } from "./gifts";
 import { parseExtraction } from "./extraction";
 import { computeReadiness, inventoryKey } from "./readiness";
@@ -22,6 +23,7 @@ import {
   helpText,
   listText,
   shopText,
+  storeText,
   tonightText,
   welcome,
 } from "./render";
@@ -66,6 +68,7 @@ export function markSent(state: HouseholdState, eventId: string, key: string): H
   const rec = next.events.find((e) => e.eventId === eventId);
   if (rec && rec.outbound.some((o) => o.idempotencyKey === key) && !rec.sentKeys.includes(key)) {
     rec.sentKeys.push(key);
+    rec.outbound = rec.outbound.filter((o) => o.idempotencyKey !== key);
   }
   return next;
 }
@@ -82,6 +85,13 @@ export function handleEvent(state: HouseholdState, event: InboundEvent, opts: En
   }
 
   const s = structuredClone(state);
+  // Earlier releases kept delivered reply bodies (including BOARD links) in their dedup records.
+  // Keep the event and keys for redelivery. Only pending reply bodies are needed for retry.
+  for (const record of s.events) {
+    if (record.outbound.length && record.sentKeys.length) {
+      record.outbound = record.outbound.filter((reply) => !record.sentKeys.includes(reply.idempotencyKey));
+    }
+  }
   const texts =
     event.kind === "text"
       ? onText(s, id, event.text, opts)
@@ -130,6 +140,10 @@ function onText(s: HouseholdState, _eventId: string, text: unknown, opts: Engine
       return listText(s);
     case "shop":
       return shopText(s);
+    case "store":
+      return storeText(s, opts.boardOpen === true);
+    case "invite":
+      return [`Getting gifts ready? Text Batteries Not Included a photo of the box to check batteries, tools and setup before you wrap it. Start your own list here: ${PUBLIC_ORIGIN}/`];
     case "tonight":
       return tonightText(s);
     case "mirror":
@@ -139,7 +153,7 @@ function onText(s: HouseholdState, _eventId: string, text: unknown, opts: Engine
         : "Done. Your activity is hidden from the public feed from now on."];
     case "board":
       return opts.boardLink
-        ? [`Your Christmas Eve board, a private page for your gifts, shopping list and tonight's jobs:\n${opts.boardLink}`, "The link works for 7 days and anyone who has it can see your list, so keep it to yourself. Text BOARD again for a new link; that turns this one off."]
+        ? [`Your private Christmas Eve board opens on our workers.dev site. See your gifts, shopping list and tonight's jobs:\n${opts.boardLink}`, "The link works for 7 days and anyone who has it can see your list, so keep it to yourself. Text BOARD again for a new link; that turns this one off."]
         : ["The Christmas Eve Board isn't open yet. LIST, SHOP and TONIGHT work now."];
     case "check": {
       if (!opts.check) return ["CHECK isn't available yet. Text LIST to see what I know so far."];
@@ -231,7 +245,7 @@ function onLookup(s: HouseholdState, giftId: string, finding: import("./types").
   const merged = mergeIntoGift(g, x, finding.canonicalName);
   merged.lookup = "done";
   const page = finding.source === "estimate" ? null : safePageUrl(finding.url, testLoopback);
-  if (page) merged.sourcePage = page;
+  if (page && finding.source !== "estimate") merged.sourcePage = { ...page, kind: finding.source };
   s.gifts = s.gifts.map((y) => (y.id === merged.id ? merged : y));
   s.pending = merged.question ? { giftId: merged.id, question: merged.question } : null;
   return lookupResult(merged, s, finding.host, finding.source);
@@ -285,11 +299,17 @@ function onCheck(s: HouseholdState, giftId: string, outcome: CheckOutcome): stri
     g.checked = record(conflicts.length > 0 ? "conflict" : "no_finding");
     return checkNoFinding(g, conflicts);
   }
-  const applied = applyManufacturerBatteries(g, usable);
-  const next = { ...applied.gift, checked: record(applied.changes.every((c) => c.same) ? "confirmed" : "updated") };
+  // Legacy pages have no publisher classification. A comparison is still valuable, but a retailer or
+  // unclassified document must never overwrite a box label or become a manufacturer requirement.
+  const applied = g.sourcePage?.kind === "manufacturer" ? applyManufacturerBatteries(g, usable) : { gift: g, changes: [] };
+  const disagrees = usable.filter((f) => !applied.gift.requirements.some((r) =>
+    r.kind === "battery" && r.name === f.type && r.count === f.count && r.included === f.included && r.resolution === "confirmed"
+  )).map((f) => f.type);
+  const updated = applied.changes.some((c) => !c.same);
+  const next = { ...applied.gift, checked: record(updated ? "updated" : disagrees.length || conflicts.length ? "conflict" : "confirmed") };
   s.gifts = s.gifts.map((y) => (y.id === next.id ? next : y));
   s.pending = next.question ? { giftId: next.id, question: next.question } : s.pending?.giftId === next.id ? null : s.pending;
-  return checkResultText(next, s, applied.changes, outcome.identifiers ?? null, conflicts);
+  return checkResultText(next, s, { changes: applied.changes, findings: usable, ids: outcome.identifiers, conflicts, disagrees });
 }
 
 // ---------------------------------------------------------------------------------------

@@ -54,10 +54,19 @@ export function verifyClaim(
   host: string,
   photoName: string,
   url: string | null = null,
+  boxIdentifier: string | null = null,
 ): LookupFinding | null {
   if (claim["product_match"] !== "exact") return null;
   const page = pageText === null ? null : norm(pageText);
-  const inPage = (q: unknown) => typeof q === "string" && q.trim().length >= 8 && page !== null && page.includes(norm(q));
+  const words = page === null ? "" : ` ${page} `;
+  const onPage = (phrase: string) => !!phrase && words.includes(` ${phrase} `);
+  // A matching name and genuine quote can still belong to a different edition.
+  if (boxIdentifier) {
+    const modelWords = (s: string) => s.normalize("NFKC").toLowerCase().replace(/[‐‑–]/g, "-").replace(/[^\p{L}\p{N}-]+/gu, " ").trim();
+    const model = modelWords(boxIdentifier);
+    if (!model || !` ${modelWords(pageText ?? "")} `.includes(` ${model} `)) return null;
+  }
+  const inPage = (q: unknown) => typeof q === "string" && norm(q).length >= 8 && onPage(norm(q));
 
   const keepVerified = (list: Record<string, unknown>[]) => list.filter((e) => inPage(e["evidence"]));
   const batteries = asList(claim["batteries"]);
@@ -71,16 +80,24 @@ export function verifyClaim(
   const anyVerified = vb.length + vt.length + vi.length > 0 || charge === "yes" || setup === "yes" || assembly === "yes";
 
   const canonicalRaw = typeof claim["product_name"] === "string" ? claim["product_name"] : null;
-  const nameOnPage = canonicalRaw !== null && page !== null && page.includes(norm(canonicalRaw));
-  const maker = isMakerHost(host, photoName, nameOnPage ? canonicalRaw : null);
+  const nameOnPage = canonicalRaw !== null && onPage(norm(canonicalRaw));
+  const recognizedWords = norm(photoName).split(" ").filter((word) => word.length >= 2);
+  const canonicalWords = new Set(norm(canonicalRaw ?? "").split(" "));
+  // Maker pages often put the brand in the domain and omit it from the product title.
+  const relatedName = nameOnPage && recognizedWords.length >= 2 && recognizedWords.every((word, i) =>
+    canonicalWords.has(word) || (i === 0 && word.length >= 3 && isMakerHost(host, word, null))
+  );
+  const identityOnPage = !!boxIdentifier || onPage(norm(photoName)) || relatedName;
+  const maker = claim["source_type"] === "manufacturer" && isMakerHost(host, photoName, nameOnPage ? canonicalRaw : null);
 
+  if (anyVerified && !identityOnPage) return null;
   if (anyVerified) {
     return {
       source: maker ? "manufacturer" : "listing",
       host,
       url,
       canonicalName: nameOnPage ? canonicalRaw : null,
-      extraction: { ...claim, batteries: vb, tools: vt, other_items: vi, charge_needed: charge, account_or_app_setup: setup, assembly, question_for_user: null,
+      extraction: { ...claim, model_or_identifier_if_visible: boxIdentifier ?? claim["model_or_identifier_if_visible"], batteries: vb, tools: vt, other_items: vi, charge_needed: charge, account_or_app_setup: setup, assembly, question_for_user: null,
         prep_evidence: { charge: charge === "yes" ? String(prep["charge"] ?? "") : "", setup: setup === "yes" ? String(prep["setup"] ?? "") : "", assemble: assembly === "yes" ? String(prep["assemble"] ?? "") : "" } },
     };
   }
@@ -136,6 +153,7 @@ export async function lookupGift(cfg: LookupConfig, q: { name: string; identifie
   if (!url || !host) return { ok: true, finding: null, ms: ms(), why: "no_source_url" };
 
   const page = await fetchPage(url, cfg.page ?? DEFAULT_PAGE_LIMITS, f);
-  const finding = verifyClaim(claim, page.ok ? page.text : null, host, q.name, page.ok ? (page.finalUrl ?? url) : null);
+  const finalUrl = page.ok ? (page.finalUrl ?? url) : null;
+  const finding = verifyClaim(claim, page.ok ? page.text : null, finalUrl ? hostOf(finalUrl) ?? host : host, q.name, finalUrl, q.identifier);
   return { ok: true, finding, ms: ms(), why: finding ? `${finding.source}${page.ok ? "" : `:page_${page.reason}`}` : "unverified_empty" };
 }

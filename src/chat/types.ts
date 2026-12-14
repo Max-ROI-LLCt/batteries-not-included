@@ -11,8 +11,10 @@ export interface Job {
   /** Temporary: deleted with the job. Never logged. */
   text?: string;
   /** Temporary media reference. The URL is cleared as soon as the bytes were consumed. */
-  media?: { id: string; url: string | null } | null;
+  media?: { id: string; url: string | null; declared?: string } | null;
   typingSent?: boolean;
+  photoTrace?: string;
+  visionAttempts?: number;
   /** Checkpoint so a retry never repeats a (paid) vision call. */
   vision?: { state: "done"; extraction: unknown } | { state: "failed"; reason: "unreadable" | "unavailable" };
   /** Checkpoint of the online lookup so a retry never repeats a (paid) search. */

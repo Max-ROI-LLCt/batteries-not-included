@@ -1,6 +1,7 @@
 // Request handling, kept free of `cloudflare:workers` imports so it can be unit-tested in Node
 // with a fake storage binding and exercised for real under `wrangler dev` (scripts/smoke-local.mjs).
 import pkg from "../../package.json";
+import { BOARD_ORIGIN, PUBLIC_ORIGIN } from "../site";
 import { renderLanding, renderLlmsTxt, renderPrivacy, validPublicNumber } from "./landing";
 import { APP_JS } from "./assets";
 import { checkIsPublic } from "../luxor/access";
@@ -150,6 +151,12 @@ export async function handleRequest(request: Request, env: AppEnv): Promise<Resp
 
   if (method !== "GET" && method !== "HEAD") {
     return json({ error: "method_not_allowed" }, 405, { allow: "GET, HEAD" });
+  }
+  // Keep the public site's scripts off the host that holds the private board cookie.
+  if (url.origin === BOARD_ORIGIN && (url.pathname === "/" || url.pathname === "/privacy")) {
+    return new Response(null, { status: 303, headers: {
+      location: PUBLIC_ORIGIN + url.pathname + "#", "cache-control": "no-store", "referrer-policy": "no-referrer",
+    } });
   }
 
   let res: Response;

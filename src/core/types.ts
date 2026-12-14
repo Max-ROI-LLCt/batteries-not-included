@@ -85,7 +85,7 @@ export interface Gift {
   /** Online lookup state: "pending" = a lookup was promised and has not been applied yet. Absent = never looked up. */
   lookup?: "pending" | "done";
   /** Where researched requirements came from: exact page URL, host and market (from the URL locale, e.g. "US"). */
-  sourcePage?: { url: string; host: string; region: string | null };
+  sourcePage?: { url: string; host: string; region: string | null; kind?: "manufacturer" | "listing" };
   /** Private record of the last sandbox CHECK of this gift against its maker page (never published). */
   checked?: { at: number; result: "confirmed" | "updated" | "no_finding" | "conflict"; sha256: string; sessionId: string; mode: "direct" | "transfer"; bytes: number; vmMs: number; url: string };
 }

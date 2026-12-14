@@ -2,6 +2,7 @@
 // Isolated from real chats: nothing is persisted (state lives in the browser), no Linq call, no telemetry, and it
 // can never send an SMS. Abuse controls: same-origin check, early size rejection, MIME + magic-byte check,
 // per-IP and global DAILY budgets (durable), a concurrency cap, and hard timeouts.
+import { readBounded } from "./body";
 import { emptyState } from "../core";
 import { readBox, IMAGE_MIME, type VisionResult } from "../azure/vision";
 import { sniffImage } from "../linq/media";
@@ -31,24 +32,6 @@ async function ipBucket(env: BrainEnv, request: Request): Promise<string> {
   const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(env.ID_SALT ?? "no-salt"), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
   const sig = new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(`ip:${ip}`)));
   return [...sig.subarray(0, 8)].map((b) => b.toString(16).padStart(2, "0")).join(""); // a hash: the address itself is never stored or logged
-}
-
-async function readBounded(request: Request, max: number): Promise<string | null> {
-  if (!request.body) return "";
-  const reader = request.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    total += value.byteLength;
-    if (total > max) { void reader.cancel(); return null; }
-    chunks.push(value);
-  }
-  const buf = new Uint8Array(total);
-  let o = 0;
-  for (const c of chunks) { buf.set(c, o); o += c.byteLength; }
-  return new TextDecoder().decode(buf);
 }
 
 export interface BrainRuntime {

@@ -7,6 +7,8 @@ export type Command =
   | { type: "help" }
   | { type: "list" }
   | { type: "shop" }
+  | { type: "store" }
+  | { type: "invite" }
   | { type: "tonight" }
   | { type: "board" }
   | { type: "mirror"; on: boolean }
@@ -24,6 +26,7 @@ function clean(text: string): string {
     .normalize("NFKC")
     .toLowerCase()
     .replace(/[’‘]/g, "'")
+    .trim()
     .replace(/[.!?]+$/g, "")
     .replace(/\s+/g, " ")
     .trim();
@@ -42,13 +45,19 @@ export function parseCommand(text: string): Command {
     return { type: "delete" };
   }
   if (t === "help" || t === "?" || t === "commands") return { type: "help" };
-  if (["list", "my list", "show list", "show my list", "gifts", "my gifts", "what do i need", "status", "check list"].includes(t)) {
+  if (["invite", "invite a friend", "invite another parent", "share this service"].includes(t)) return { type: "invite" };
+  // Conversational wrappers only apply to read-only list requests.
+  const request = t.replace(/^(?:please |(?:can|could) you )/, "").replace(/,? please$/, "");
+  if (["store list", "share list", "share shopping list", "share my shopping list", "send me the store list", "what should i pick up", "what's left to buy", "what do we still need to buy", "i'm at the store"].includes(request)) {
+    return { type: "store" };
+  }
+  if (["list", "my list", "show list", "show my list", "gifts", "my gifts", "what do i need", "are my gifts ready", "status", "check list"].includes(request)) {
     return { type: "list" };
   }
-  if (["shop", "shopping", "shopping list", "what to buy", "what do i need to buy", "what should i buy", "what do i need to get"].includes(t)) {
+  if (["shop", "shopping", "shopping list", "show my shopping list", "what to buy", "what do i need to buy", "what should i buy", "what do i need to get"].includes(request)) {
     return { type: "shop" };
   }
-  if (["tonight", "tonight's list", "tonights list", "what to do tonight", "to do tonight", "what do i do tonight", "tonight's tasks"].includes(t)) {
+  if (["tonight", "tonight's list", "tonights list", "what to do tonight", "to do tonight", "what do i do tonight", "what should i do tonight", "tonight's tasks"].includes(request)) {
     return { type: "tonight" };
   }
   if (t === "mirror off" || t === "mirror out" || t === "hide my activity") return { type: "mirror", on: false };

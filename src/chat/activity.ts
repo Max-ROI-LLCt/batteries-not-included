@@ -10,7 +10,7 @@ export function activityFor(prev: HouseholdState | null, next: HouseholdState, e
       case "start": return ["conversation_started"];
       case "stop": case "delete": case "mirror": return [];
       case "check": return ["command_received"];
-      case "list": case "shop": case "tonight": case "help": case "board": return ["command_received", "list_viewed"];
+      case "list": case "shop": case "store": case "tonight": case "help": case "board": return ["command_received", "list_viewed"];
       case "have": case "have_tool": case "done": case "remove": return ["command_received", "list_updated"];
       default: return ["message_received"];
     }
