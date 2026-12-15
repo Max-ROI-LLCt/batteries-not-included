@@ -1,0 +1,44 @@
+[
+  {
+    "name": "identify_product",
+    "description": "Resolve an exact product name, model or public edition link and return evidence coverage.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "product": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "product"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "readiness_coverage",
+    "description": "Find editions and the exact price and scope of the independently callable REST service.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "inspect_evidence",
+    "description": "Inspect the public sources, quotations and review date of a supported edition.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "product": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "product"
+      ],
+      "additionalProperties": false
+    }
+  }
+]

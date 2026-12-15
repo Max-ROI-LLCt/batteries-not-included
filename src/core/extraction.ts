@@ -1,3 +1,4 @@
+import { PRODUCT_CATEGORIES, type ProductCategory } from "./types";
 import { normalizeBatteryType, normalizeItemName, sanitizeText } from "./text";
 import type {
   BatterySpec,
@@ -82,6 +83,8 @@ export function parseExtraction(raw: unknown): ParseResult {
       if (type === "UNKNOWN" && !BATTERY_WORDS.test(evidence)) return [];
       return [{
         type: rawType,
+        component: sanitizeText(b["component"], 60) || null,
+        inclusionEvidence: sanitizeText(b["inclusion_evidence"], 160),
         count: count(b["count"], `batteries[${i}].count`),
         included: tri(b["included"], `batteries[${i}].included`),
         evidence,
@@ -122,6 +125,7 @@ export function parseExtraction(raw: unknown): ParseResult {
 
     const out: Extraction = {
       product_name: productName,
+      ...(PRODUCT_CATEGORIES.includes(raw.product_category as ProductCategory) ? { product_category: raw.product_category as ProductCategory } : {}),
       model_or_identifier_if_visible: identifier,
       identified,
       batteries,

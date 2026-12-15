@@ -1,0 +1,41 @@
+{
+  "release": "0.1.0",
+  "category": "Company-operated external acceptance on the public BNI host",
+  "at": "2026-12-14T15:45:25.958987+00:00",
+  "sdk": "1.30.0",
+  "protocol": "2025-11-25",
+  "transport": "https://batteries.kinganlogic.com/readiness/mcp",
+  "tools": [
+    "identify_product",
+    "inspect_evidence",
+    "readiness_coverage"
+  ],
+  "verifiedEdition": "LER2938",
+  "unsignedChallenge": {
+    "x402Version": 2,
+    "error": "PAYMENT-SIGNATURE header is required",
+    "resource": {
+      "url": "https://batteries.kinganlogic.com/readiness/api/v1/plan"
+    },
+    "accepts": [
+      {
+        "scheme": "exact",
+        "network": "eip155:8453",
+        "amount": "10000",
+        "asset": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+        "payTo": "0x22cf7241E3e24ed0d22d710C86a497084da625cd",
+        "maxTimeoutSeconds": 3600,
+        "extra": {
+          "name": "USD Coin",
+          "version": "2"
+        }
+      }
+    ]
+  },
+  "http": 402,
+  "paidRequests": 0,
+  "financialSettlement": null,
+  "originCheckoutEnabled": false,
+  "officialRegistryPublication": "pending at time of observation",
+  "hostedFetchAcceptance": false
+}

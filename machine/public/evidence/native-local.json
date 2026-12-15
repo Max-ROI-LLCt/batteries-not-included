@@ -1,0 +1,27 @@
+{
+  "recordedAt": "2026-12-14T15:02:21.909Z",
+  "releaseSha256": "447c855847a964831cd488e10f3e9a249f41d99c96b2f4860db1b0403afd7593",
+  "category": "Workerd, recorded publisher HTML and local native document reading, simulated remote executor receipt",
+  "input": "https://thamesandkosmos.com/products/mega-cyborg-hand",
+  "documentSha256": "de082b2233b637b796693a20eacb9a350138d9412da1f979fbb1b11954b77f3e",
+  "signedExecutorRequests": 1,
+  "hostedSessions": 0,
+  "charged": 0,
+  "ordinaryState": "unresolved",
+  "assistedState": "partial_evidence",
+  "addedTools": [
+    {
+      "name": "nail file",
+      "evidence": "You will need: Scissors or diagonal cutters, nail file, Phillips-head screwdriver (PH1 size recommended), ruler, felt-tip marker, plastic cup or mug filled wit…"
+    },
+    {
+      "name": "Phillips screwdriver",
+      "evidence": "You will need: Scissors or diagonal cutters, nail file, Phillips-head screwdriver (PH1 size recommended), ruler, felt-tip marker, plastic cup or mug filled wit…"
+    },
+    {
+      "name": "ruler",
+      "evidence": "You will need: Scissors or diagonal cutters, nail file, Phillips-head screwdriver (PH1 size recommended), ruler, felt-tip marker, plastic cup or mug filled wit…"
+    }
+  ],
+  "interpretation": "One known control. Hosted execution and unfamiliar-product transfer remain unverified."
+}

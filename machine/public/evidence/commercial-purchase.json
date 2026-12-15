@@ -1,0 +1,351 @@
+{
+  "format": "bni-public-purchase-1",
+  "service": "com.kinganlogic/batteries-not-included",
+  "operation": "https://batteries.kinganlogic.com/readiness/api/v1/plan",
+  "quote": {
+    "id": "26fd8443-925b-4e07-8205-9f5aace326b1",
+    "expiresAt": 1797283848115,
+    "policy": "bni-readiness-pilot-2",
+    "resultSha256": "602266992231bd025ab9f2b553177f2b513521f374061b087327e25eb4f3af05"
+  },
+  "sellerDelivery": {
+    "jobId": "26fd8443-925b-4e07-8205-9f5aace326b1",
+    "executedAt": "2026-12-14T21:24:36.923Z",
+    "sourceSha256": "fad7bddf94ba41f9bfcfe7572c961bc4382d2abbc8fdb030f08f07f13fbbccf5",
+    "quotedSourceSha256": "fad7bddf94ba41f9bfcfe7572c961bc4382d2abbc8fdb030f08f07f13fbbccf5",
+    "originAuthorization": "verified",
+    "buyerAuthorizationCommitment": "a22e288db1453a34751b55b708c6435b605748ceb291b5b26a6f1085853872a4",
+    "resultSha256": "602266992231bd025ab9f2b553177f2b513521f374061b087327e25eb4f3af05",
+    "result": {
+      "scope": "power, included batteries, installation and associated tools for the specified editions",
+      "plan": {
+        "gifts": [
+          {
+            "number": 1,
+            "name": "VTech KidiZoom Camera Pix Plus",
+            "identifier": "80-548900",
+            "sourcePage": {
+              "url": "https://m.media-amazon.com/images/I/C1iYuJD1etS.pdf",
+              "host": "m.media-amazon.com"
+            },
+            "question": null,
+            "sourceNotes": [
+              {
+                "text": "Open the battery covers on the handles by pressing each trigger down. The memory card expands storage. The USB cable is for computer connection.",
+                "url": "https://m.media-amazon.com/images/I/C1iYuJD1etS.pdf"
+              }
+            ],
+            "verifiedAbsences": [],
+            "optionalAccessories": [
+              "microSD card",
+              "micro USB cable"
+            ],
+            "requirements": [
+              {
+                "key": "prep:install",
+                "kind": "prep",
+                "label": "have an adult install the batteries",
+                "count": null,
+                "state": "needs_action",
+                "detail": "to do",
+                "source": "manufacturer",
+                "sourceUrl": "https://m.media-amazon.com/images/I/C1iYuJD1etS.pdf",
+                "resolution": "confirmed",
+                "done": false
+              },
+              {
+                "key": "battery:AA",
+                "kind": "battery",
+                "label": "AA batteries",
+                "count": 4,
+                "state": "needs_action",
+                "detail": "need 4, 1 covered by what you own, buy 3",
+                "source": "manufacturer",
+                "sourceUrl": "https://m.media-amazon.com/images/I/C1iYuJD1etS.pdf",
+                "resolution": "confirmed",
+                "done": false
+              }
+            ]
+          },
+          {
+            "number": 2,
+            "name": "Learning Resources Botley 2.0 Coding Robot 78-piece activity set",
+            "identifier": "LER2938",
+            "sourcePage": {
+              "url": "https://cdn.robotshop.com/media/L/Ler/RB-Ler-51/pdf/botley-the-coding-robot-activity-guide.pdf",
+              "host": "cdn.robotshop.com"
+            },
+            "question": null,
+            "sourceNotes": [
+              {
+                "text": "Install three AAA batteries in the robot and two in the remote programmer using a Phillips screwdriver.",
+                "url": "https://cdn.robotshop.com/media/L/Ler/RB-Ler-51/pdf/botley-the-coding-robot-activity-guide.pdf"
+              }
+            ],
+            "verifiedAbsences": [],
+            "requirements": [
+              {
+                "key": "prep:assemble",
+                "kind": "prep",
+                "label": "assemble it",
+                "count": null,
+                "state": "unresolved",
+                "detail": "not known whether this is needed",
+                "source": "manufacturer",
+                "sourceUrl": "https://cdn.robotshop.com/media/L/Ler/RB-Ler-51/pdf/botley-the-coding-robot-activity-guide.pdf",
+                "resolution": "unknown",
+                "done": false
+              },
+              {
+                "key": "battery:AAA",
+                "kind": "battery",
+                "label": "AAA batteries",
+                "count": 5,
+                "state": "needs_action",
+                "detail": "need 5, 2 covered by what you own, buy 3. 3 for Botley, 2 for Remote Programmer",
+                "source": "manufacturer",
+                "sourceUrl": "https://cdn.robotshop.com/media/L/Ler/RB-Ler-51/pdf/botley-the-coding-robot-activity-guide.pdf",
+                "resolution": "confirmed",
+                "done": false
+              },
+              {
+                "key": "tool:phillips screwdriver",
+                "kind": "tool",
+                "label": "phillips screwdriver",
+                "count": null,
+                "state": "needs_action",
+                "detail": "need a phillips screwdriver",
+                "source": "manufacturer",
+                "sourceUrl": "https://cdn.robotshop.com/media/L/Ler/RB-Ler-51/pdf/botley-the-coding-robot-activity-guide.pdf",
+                "resolution": "confirmed",
+                "done": false
+              },
+              {
+                "key": "prep:install",
+                "kind": "prep",
+                "label": "install the batteries",
+                "count": null,
+                "state": "needs_action",
+                "detail": "to do",
+                "source": "manufacturer",
+                "sourceUrl": "https://cdn.robotshop.com/media/L/Ler/RB-Ler-51/pdf/botley-the-coding-robot-activity-guide.pdf",
+                "resolution": "confirmed",
+                "done": false
+              }
+            ]
+          }
+        ],
+        "shopping": [
+          {
+            "kind": "battery",
+            "item": "AA",
+            "label": "AA batteries",
+            "needed": 4,
+            "owned": 1,
+            "toBuy": 3,
+            "estimated": false,
+            "unresolvedGifts": []
+          },
+          {
+            "kind": "battery",
+            "item": "AAA",
+            "label": "AAA batteries",
+            "needed": 5,
+            "owned": 2,
+            "toBuy": 3,
+            "estimated": false,
+            "unresolvedGifts": []
+          }
+        ],
+        "tools": [
+          {
+            "name": "phillips screwdriver",
+            "giftNumbers": [
+              2
+            ],
+            "owned": false
+          }
+        ],
+        "tonight": {
+          "jobs": [
+            {
+              "giftNumber": 1,
+              "giftName": "VTech KidiZoom Camera Pix Plus",
+              "job": "install",
+              "label": "have an adult install the batteries",
+              "done": false
+            },
+            {
+              "giftNumber": 2,
+              "giftName": "Learning Resources Botley 2.0 Coding Robot 78-piece activity set",
+              "job": "install",
+              "label": "install the batteries",
+              "done": false
+            }
+          ],
+          "openCount": 2,
+          "estimatedMinutes": 0
+        },
+        "inventory": {
+          "AA": 1,
+          "AAA": 2
+        },
+        "counts": {
+          "ready": 0,
+          "needsAction": 5,
+          "unresolved": 1
+        }
+      },
+      "evidence": [
+        {
+          "model": "80-548900",
+          "sources": [
+            {
+              "url": "https://m.media-amazon.com/images/I/C1iYuJD1etS.pdf",
+              "page": 4,
+              "sha256": "6895a08cad2bcfc97dea45c73fd4a66a10dbe774b7529c01a76ddd73189907a3",
+              "quote": "Batteries 4 X AA (AM-3/LR6) batteries (not included)",
+              "role": "publisher manual, distributor copy",
+              "fields": [
+                "battery quantity",
+                "inclusion"
+              ]
+            },
+            {
+              "url": "https://m.media-amazon.com/images/I/C1iYuJD1etS.pdf",
+              "page": 5,
+              "sha256": "6895a08cad2bcfc97dea45c73fd4a66a10dbe774b7529c01a76ddd73189907a3",
+              "quote": "Open the battery covers by separately pressing each trigger downward.",
+              "role": "publisher manual, distributor copy",
+              "fields": [
+                "opening compartment"
+              ]
+            },
+            {
+              "url": "https://m.media-amazon.com/images/I/C1iYuJD1etS.pdf",
+              "page": 6,
+              "sha256": "6895a08cad2bcfc97dea45c73fd4a66a10dbe774b7529c01a76ddd73189907a3",
+              "quote": "Adult assembly required for battery installation.",
+              "role": "publisher manual, distributor copy",
+              "fields": [
+                "installation"
+              ]
+            }
+          ],
+          "reviewedAt": "2026-12-14T14:26:00Z"
+        },
+        {
+          "model": "LER2938",
+          "sources": [
+            {
+              "url": "https://cdn.robotshop.com/media/L/Ler/RB-Ler-51/pdf/botley-the-coding-robot-activity-guide.pdf",
+              "page": 2,
+              "sha256": "7459d255aa348935b385efaf56695a5d626e81ba86b50633d9735f16760496dd",
+              "quote": "Botley requires (3) three AAA batteries. The Remote Programmer requires (2) two AAA batteries.",
+              "role": "publisher manual, distributor copy",
+              "fields": [
+                "battery quantity",
+                "component allocation"
+              ]
+            },
+            {
+              "url": "https://cdn.robotshop.com/media/L/Ler/RB-Ler-51/pdf/botley-the-coding-robot-activity-guide.pdf",
+              "page": 4,
+              "sha256": "7459d255aa348935b385efaf56695a5d626e81ba86b50633d9735f16760496dd",
+              "quote": "To install batteries, first undo the screw with a Phillips screwdriver and remove the battery-compartment door.",
+              "role": "publisher manual, distributor copy",
+              "fields": [
+                "installation",
+                "tool"
+              ]
+            },
+            {
+              "url": "https://www.robot-advance.com/EN/art-botley-2-the-coding-robot-activity-set-6032.htm",
+              "page": null,
+              "sha256": "efb052a3b073754e066f3af2483a73d04a7c4ef75cb5025485bc05314b72f93a",
+              "role": "retailer, inclusion only",
+              "quote": "Battery life: runs on 5 AAA batteries (not included)",
+              "fields": [
+                "inclusion"
+              ]
+            }
+          ],
+          "reviewedAt": "2026-12-14T14:26:00Z"
+        }
+      ],
+      "limitations": [
+        "Additional setup outside the disclosed scope is unassessed."
+      ],
+      "meters": {
+        "products": 2,
+        "modelCalls": 0,
+        "hostedSessions": 0
+      }
+    }
+  },
+  "release": {
+    "registryVersion": "0.1.0",
+    "gitCommit": "9fc4eee16e02d505a26a26ac48df61e52ddb4cb3",
+    "fulfillmentWorker": "8b7baa6a-22eb-4681-bc6e-b8e533d4be3e",
+    "windowRollback": "d2ecc2c7-4132-488c-9664-e6f065b923ce"
+  },
+  "checkoutClosedAtUtc": "2026-12-14T21:24:54.078Z",
+  "payment": {
+    "protocol": "x402 v2",
+    "scheme": "exact",
+    "network": "eip155:8453",
+    "token": "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+    "symbol": "USDC",
+    "atomicAmount": "10000",
+    "amount": "0.01",
+    "recipient": "0x22cf7241e3e24ed0d22d710c86a497084da625cd",
+    "payer": "0x7013916fd4a3e64d77f1d81809d61d466258fb7a",
+    "transactionSubmitter": "0x64cc42b1ce598e3abcfbb64df4688521ddbf1f0a",
+    "transactionAccountNonce": 2200935,
+    "authorizationNonce": "0x048807e66e9f8d1c3248a843efef9752db5d58df18a0cd092fba9da4184b804e",
+    "transaction": "0x18af7e848c3ea9c84bbe0d51948f26265defcc0cdf13ca756cbb39df3d9b8af4",
+    "explorer": "https://basescan.org/tx/0x18af7e848c3ea9c84bbe0d51948f26265defcc0cdf13ca756cbb39df3d9b8af4",
+    "blockNumber": 70465509,
+    "blockTimestampUtc": "2026-12-14T21:24:37+00:00",
+    "finality": "finalized",
+    "observations": [
+      {
+        "rpc": "https://mainnet.base.org",
+        "observedAtUtc": "2026-12-14T21:43:38.649239+00:00",
+        "transaction": "0x18af7e848c3ea9c84bbe0d51948f26265defcc0cdf13ca756cbb39df3d9b8af4",
+        "blockHash": "0x204a52cfad46bfeb7ed1195b9beeaf124ef959d6ac39d7b80f201be487e38489",
+        "finalizedBlock": "0x4333df5",
+        "transferLogIndex": "0x1",
+        "authorizationLogIndex": "0x0"
+      }
+    ]
+  },
+  "gatewayEvidence": {
+    "originValidation": "Seller read the original delivered_at_origin order and verified its recorded gateway authorization, job and nonce commitment.",
+    "response": "Buyer supplied a sanitized report of gateway success and HTTP 200. The raw gateway payment response is private."
+  },
+  "buyerRecovery": {
+    "jobId": "26fd8443-925b-4e07-8205-9f5aace326b1",
+    "retrievedAtUtc": "2026-12-14T21:34:25Z",
+    "httpStatus": 200,
+    "resultSha256": "602266992231bd025ab9f2b553177f2b513521f374061b087327e25eb4f3af05",
+    "category": "Free retrieval by the original buyer, attested by the buyer and relayed by the project owner.",
+    "additionalAuthorizationReported": false,
+    "attestationSha256": "366528232cc0870f65f1fc3e2663f59f84cbd731b1c2b408b14085795a756394"
+  },
+  "provenance": "A separately operated purchasing agent used the project owner’s computer. The owner attests that the purchaser used personal funds and the purchase will not be refunded. Customer verification materials are private.",
+  "sourceReview": "Buyer matched the VTech manual and Botley retailer-page hashes. The Botley guide was read in a browser; its direct download returned HTTP 403. Additional buyer advice is outside the purchased result.",
+  "verification": {
+    "program": "verify-settlement.py",
+    "manifest": "manifest.json",
+    "procedure": "Verify the download hashes in the manifest. Run the verifier with this JSON, a trusted Base RPC and the expected recipient. It hashes the seller result, binds the job to the on-chain nonce and checks finalized inclusion and the exact USDC events. The buyer attested to recovery."
+  },
+  "sellerReconciliation": {
+    "verifiedAtUtc": "2026-12-14T21:48:55.106243+00:00",
+    "matchedTransaction": "0x18af7e848c3ea9c84bbe0d51948f26265defcc0cdf13ca756cbb39df3d9b8af4",
+    "immutableResultSha256": "602266992231bd025ab9f2b553177f2b513521f374061b087327e25eb4f3af05",
+    "otherOrdersUsingTransfer": 0,
+    "state": "delivered_at_origin",
+    "reconciliation": "seller_verified"
+  }
+}

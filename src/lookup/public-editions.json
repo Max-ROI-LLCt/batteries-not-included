@@ -1,0 +1,438 @@
+[
+  {
+    "verifiedAt": "2026-12-14T06:42:26.394Z",
+    "identity": {
+      "name": "DISNEY Jr Fisher-Price® Mickey & Minnie Musical Train by Little People ®",
+      "url": "https://service.mattel.com/us/productDetail.aspx?prodno=JKB04&siteid=27",
+      "sha256": "5d61dc26bd2e7b3a3a3c229f72cefcf74f917d34ad4a3ffdde7758b6742a3be1",
+      "publisher": "Mattel",
+      "scope": "product",
+      "sku": "JKB04"
+    },
+    "finding": {
+      "source": "manufacturer",
+      "host": "service.mattel.com",
+      "url": "https://service.mattel.com/us/productDetail.aspx?prodno=JKB04&siteid=27",
+      "document": false,
+      "absent": {},
+      "optionalAccessories": [],
+      "canonicalName": "DISNEY Jr Fisher-Price® Mickey & Minnie Musical Train by Little People ®",
+      "extraction": {
+        "product_match": "exact",
+        "source_type": "manufacturer",
+        "product_name": "DISNEY Jr Fisher-Price® Mickey & Minnie Musical Train by Little People ®",
+        "model_or_identifier_if_visible": null,
+        "identified": true,
+        "batteries": [
+          {
+            "component": null,
+            "count": 2,
+            "type": "AA",
+            "included": "unknown",
+            "evidence": "Battery Info: 2 AA (R6) Carbon Zinc",
+            "inclusion_evidence": ""
+          }
+        ],
+        "tools": [],
+        "other_items": [],
+        "not_required_evidence": {},
+        "assembly": "unknown",
+        "prep_evidence": {
+          "charge": "",
+          "setup": "",
+          "assemble": ""
+        },
+        "charge_needed": "unknown",
+        "account_or_app_setup": "unknown",
+        "estimated_prep_minutes": null,
+        "question_for_user": null
+      }
+    },
+    "document": {
+      "url": "https://service.mattel.com/us/productDetail.aspx?prodno=JKB04&siteid=27",
+      "text": "DISNEY Jr Fisher-Price® Mickey & Minnie Musical Train by Little People ®. Product#: JKB04. Battery Info: 2 AA (R6) Carbon Zinc",
+      "editionBound": true
+    }
+  },
+  {
+    "verifiedAt": "2026-12-14T06:42:26.979Z",
+    "identity": {
+      "name": "Fisher-Price® Little People® Musical Zoo Train",
+      "url": "https://service.mattel.com/us/productDetail.aspx?prodno=M0532&siteid=27",
+      "sha256": "24d56a8fd5b84005886c1c76d5b108f8ab769c427641745e9357cbe64c853cbe",
+      "publisher": "Mattel",
+      "scope": "product",
+      "sku": "M0532"
+    },
+    "finding": {
+      "source": "manufacturer",
+      "host": "service.mattel.com",
+      "url": "https://service.mattel.com/us/productDetail.aspx?prodno=M0532&siteid=27",
+      "document": false,
+      "absent": {},
+      "optionalAccessories": [],
+      "canonicalName": "Fisher-Price® Little People® Musical Zoo Train",
+      "extraction": {
+        "product_match": "exact",
+        "source_type": "manufacturer",
+        "product_name": "Fisher-Price® Little People® Musical Zoo Train",
+        "model_or_identifier_if_visible": null,
+        "identified": true,
+        "batteries": [
+          {
+            "component": null,
+            "type": "AA",
+            "count": 3,
+            "included": "unknown",
+            "evidence": "3 AA batteries",
+            "inclusion_evidence": "3 AA batteries"
+          }
+        ],
+        "tools": [],
+        "other_items": [],
+        "not_required_evidence": {},
+        "assembly": "unknown",
+        "prep_evidence": {
+          "charge": "",
+          "setup": "",
+          "assemble": ""
+        },
+        "charge_needed": "unknown",
+        "account_or_app_setup": "unknown",
+        "estimated_prep_minutes": null,
+        "question_for_user": null
+      },
+      "supplement": {
+        "source": "manufacturer",
+        "host": "service.mattel.com",
+        "url": "https://service.mattel.com/instruction_sheets/M0532PKG-0920.pdf",
+        "document": true,
+        "absent": {},
+        "optionalAccessories": [],
+        "canonicalName": null,
+        "extraction": {
+          "product_match": "exact",
+          "source_type": "manufacturer",
+          "product_name": "Fisher-Price® Little People® Musical Zoo Train",
+          "model_or_identifier_if_visible": "M0532",
+          "identified": true,
+          "batteries": [
+            {
+              "component": null,
+              "type": "AA",
+              "count": 3,
+              "included": "yes",
+              "evidence": "Requires three “AA” batteries (included)",
+              "inclusion_evidence": "Requires three “AA” batteries (included)"
+            },
+            {
+              "component": null,
+              "type": "AA",
+              "count": 3,
+              "included": "unknown",
+              "evidence": "three “AA” (LR6) alkaline batteries",
+              "inclusion_evidence": "three “AA” (LR6) alkaline batteries"
+            }
+          ],
+          "tools": [],
+          "other_items": [],
+          "not_required_evidence": {},
+          "assembly": "unknown",
+          "prep_evidence": {
+            "charge": "",
+            "setup": "",
+            "assemble": ""
+          },
+          "charge_needed": "unknown",
+          "account_or_app_setup": "unknown",
+          "estimated_prep_minutes": null,
+          "question_for_user": null
+        },
+        "advice": "Tool required for battery replacement: Phillips screwdriver (not included). Press down the conductor for fun jungle tune with animal sounds.",
+        "manualSha256": "3ee33052ae4adf29d7be77d716f80a5f24af9f96a813ac7a5a02b564599ca4b4"
+      }
+    },
+    "document": {
+      "url": "https://service.mattel.com/us/productDetail.aspx?prodno=M0532&siteid=27",
+      "text": "Fisher-Price® Little People® Musical Zoo Train. Product#: M0532. Battery Info: 3 AA batteries",
+      "editionBound": true,
+      "links": [
+        "https://service.mattel.com/instruction_sheets/M0532PKG-0920.pdf"
+      ]
+    }
+  },
+  {
+    "verifiedAt": "2026-12-14T06:42:27.453Z",
+    "identity": {
+      "name": "Baby Playzone™ Stride-to-Ride Walker™",
+      "url": "https://service.mattel.com/us/productDetail.aspx?prodno=73499&siteid=27",
+      "sha256": "d33089c9aaaa1cf7706bfbd3fcf98aa1e19bd169c46c1bf1a42b897e0d630b1d",
+      "publisher": "Mattel",
+      "scope": "product",
+      "sku": "73499"
+    },
+    "finding": {
+      "source": "manufacturer",
+      "host": "service.mattel.com",
+      "url": "https://service.mattel.com/us/productDetail.aspx?prodno=73499&siteid=27",
+      "document": false,
+      "absent": {},
+      "optionalAccessories": [],
+      "canonicalName": "Baby Playzone™ Stride-to-Ride Walker™",
+      "extraction": {
+        "product_match": "exact",
+        "source_type": "manufacturer",
+        "product_name": "Baby Playzone™ Stride-to-Ride Walker™",
+        "model_or_identifier_if_visible": null,
+        "identified": true,
+        "batteries": [
+          {
+            "component": null,
+            "count": 3,
+            "type": "AA",
+            "included": "unknown",
+            "evidence": "Battery Info: 3-AA",
+            "inclusion_evidence": ""
+          }
+        ],
+        "tools": [],
+        "other_items": [],
+        "not_required_evidence": {},
+        "assembly": "unknown",
+        "prep_evidence": {
+          "charge": "",
+          "setup": "",
+          "assemble": ""
+        },
+        "charge_needed": "unknown",
+        "account_or_app_setup": "unknown",
+        "estimated_prep_minutes": null,
+        "question_for_user": null
+      }
+    },
+    "document": {
+      "url": "https://service.mattel.com/us/productDetail.aspx?prodno=73499&siteid=27",
+      "text": "Baby Playzone™ Stride-to-Ride Walker™. Product#: 73499. Battery Info: 3-AA",
+      "editionBound": true
+    }
+  },
+  {
+    "verifiedAt": "2026-12-14T06:42:33.566Z",
+    "identity": {
+      "name": "Fisher-Price® Laugh & Learn® Flip Phone",
+      "url": "https://service.mattel.com/us/productDetail.aspx?prodno=JLY85&siteid=27",
+      "sha256": "b7fc968defe687d298a1aa830828459024244636c15b2d072cbcaeb0f83419cc",
+      "publisher": "Mattel",
+      "scope": "product",
+      "sku": "JLY85"
+    },
+    "finding": {
+      "source": "manufacturer",
+      "host": "service.mattel.com",
+      "url": "https://service.mattel.com/us/productDetail.aspx?prodno=JLY85&siteid=27",
+      "document": false,
+      "absent": {},
+      "optionalAccessories": [],
+      "canonicalName": "Fisher-Price® Laugh & Learn® Flip Phone",
+      "extraction": {
+        "product_match": "exact",
+        "source_type": "manufacturer",
+        "product_name": "Fisher-Price® Laugh & Learn® Flip Phone",
+        "model_or_identifier_if_visible": null,
+        "identified": true,
+        "batteries": [
+          {
+            "component": null,
+            "count": 1,
+            "type": "AAA",
+            "included": "unknown",
+            "evidence": "Battery Info: 1 AAA (LR03) Alkaline",
+            "inclusion_evidence": ""
+          }
+        ],
+        "tools": [],
+        "other_items": [],
+        "not_required_evidence": {},
+        "assembly": "unknown",
+        "prep_evidence": {
+          "charge": "",
+          "setup": "",
+          "assemble": ""
+        },
+        "charge_needed": "unknown",
+        "account_or_app_setup": "unknown",
+        "estimated_prep_minutes": null,
+        "question_for_user": null
+      }
+    },
+    "document": {
+      "url": "https://service.mattel.com/us/productDetail.aspx?prodno=JLY85&siteid=27",
+      "text": "Fisher-Price® Laugh & Learn® Flip Phone. Product#: JLY85. Battery Info: 1 AAA (LR03) Alkaline",
+      "editionBound": true
+    }
+  },
+  {
+    "verifiedAt": "2026-12-14T06:42:30.994Z",
+    "identity": {
+      "name": "Fisher-Price® Laugh & Learn® Flip Phone",
+      "url": "https://service.mattel.com/us/productDetail.aspx?prodno=JKD48&siteid=27",
+      "sha256": "ffb62c1150e969fadc254b36026394dbf220524c110d8ed5910448a1c1d46cce",
+      "publisher": "Mattel",
+      "scope": "product",
+      "sku": "JKD48"
+    },
+    "finding": {
+      "source": "manufacturer",
+      "host": "service.mattel.com",
+      "url": "https://service.mattel.com/us/productDetail.aspx?prodno=JKD48&siteid=27",
+      "document": false,
+      "absent": {},
+      "optionalAccessories": [],
+      "canonicalName": "Fisher-Price® Laugh & Learn® Flip Phone",
+      "extraction": {
+        "product_match": "exact",
+        "source_type": "manufacturer",
+        "product_name": "Fisher-Price® Laugh & Learn® Flip Phone",
+        "model_or_identifier_if_visible": null,
+        "identified": true,
+        "batteries": [
+          {
+            "component": null,
+            "count": 1,
+            "type": "AAA",
+            "included": "unknown",
+            "evidence": "Battery Info: 1 AAA (LR03) Alkaline",
+            "inclusion_evidence": ""
+          }
+        ],
+        "tools": [],
+        "other_items": [],
+        "not_required_evidence": {},
+        "assembly": "unknown",
+        "prep_evidence": {
+          "charge": "",
+          "setup": "",
+          "assemble": ""
+        },
+        "charge_needed": "unknown",
+        "account_or_app_setup": "unknown",
+        "estimated_prep_minutes": null,
+        "question_for_user": null
+      }
+    },
+    "document": {
+      "url": "https://service.mattel.com/us/productDetail.aspx?prodno=JKD48&siteid=27",
+      "text": "Fisher-Price® Laugh & Learn® Flip Phone. Product#: JKD48. Battery Info: 1 AAA (LR03) Alkaline",
+      "editionBound": true
+    }
+  },
+  {
+    "verifiedAt": "2026-12-14T06:42:31.912Z",
+    "identity": {
+      "name": "Fisher-Price® Soothe 'n Snuggle® Purple Monkey",
+      "url": "https://service.mattel.com/us/productDetail.aspx?prodno=JLH41&siteid=27",
+      "sha256": "0ca4680512811a12a52ebf51612abc5f70f2aa2fc174c4145a92a4c2d0bb1c0e",
+      "publisher": "Mattel",
+      "scope": "product",
+      "sku": "JLH41"
+    },
+    "finding": {
+      "source": "manufacturer",
+      "host": "service.mattel.com",
+      "url": "https://service.mattel.com/us/productDetail.aspx?prodno=JLH41&siteid=27",
+      "document": false,
+      "absent": {},
+      "optionalAccessories": [],
+      "canonicalName": "Fisher-Price® Soothe 'n Snuggle® Purple Monkey",
+      "extraction": {
+        "product_match": "exact",
+        "source_type": "manufacturer",
+        "product_name": "Fisher-Price® Soothe 'n Snuggle® Purple Monkey",
+        "model_or_identifier_if_visible": null,
+        "identified": true,
+        "batteries": [
+          {
+            "component": null,
+            "count": 4,
+            "type": "AA",
+            "included": "unknown",
+            "evidence": "Battery Info: 4 AA (LR6) Alkaline",
+            "inclusion_evidence": ""
+          }
+        ],
+        "tools": [],
+        "other_items": [],
+        "not_required_evidence": {},
+        "assembly": "unknown",
+        "prep_evidence": {
+          "charge": "",
+          "setup": "",
+          "assemble": ""
+        },
+        "charge_needed": "unknown",
+        "account_or_app_setup": "unknown",
+        "estimated_prep_minutes": null,
+        "question_for_user": null
+      },
+      "supplement": {
+        "source": "manufacturer",
+        "host": "service.mattel.com",
+        "url": "https://service.mattel.com/instruction_sheets/JLH41-4LB.pdf",
+        "document": true,
+        "absent": {},
+        "optionalAccessories": [],
+        "canonicalName": null,
+        "extraction": {
+          "product_match": "exact",
+          "source_type": "manufacturer",
+          "product_name": "Fisher-Price® Soothe 'n Snuggle® Purple Monkey",
+          "model_or_identifier_if_visible": "JLH41",
+          "identified": true,
+          "batteries": [
+            {
+              "component": null,
+              "type": "AA",
+              "count": 4,
+              "included": "yes",
+              "evidence": "Requires four AA batteries (included)",
+              "inclusion_evidence": "Requires four AA batteries (included)"
+            }
+          ],
+          "tools": [
+            {
+              "name": "Phillips screwdriver",
+              "evidence": "Required tool: Phillips screwdriver (not included)"
+            }
+          ],
+          "other_items": [],
+          "not_required_evidence": {},
+          "assembly": "unknown",
+          "prep_evidence": {
+            "charge": "",
+            "setup": "",
+            "assemble": ""
+          },
+          "charge_needed": "unknown",
+          "account_or_app_setup": "unknown",
+          "estimated_prep_minutes": null,
+          "question_for_user": null
+        },
+        "demoReplacement": {
+          "type": "AA",
+          "count": 4,
+          "quote": "Batteries included are for demonstration purposes only. Battery replacement is required."
+        },
+        "advice": "Only adults should replace batteries. With the speaker facing the front of the toy, fit the electronic unit to the tabs inside the toy. Before closing the fasteners, make music/ sounds/motion selections and adjust volume. Press this button for 10 minutes of breathing motion.",
+        "manualSha256": "5c7673502d3d446bb2cc9c13aa5ec23a25a86f8240e9dc2e89b46f9ed225b73f"
+      }
+    },
+    "document": {
+      "url": "https://service.mattel.com/us/productDetail.aspx?prodno=JLH41&siteid=27",
+      "text": "Fisher-Price® Soothe 'n Snuggle® Purple Monkey. Product#: JLH41. Battery Info: 4 AA (LR6) Alkaline",
+      "editionBound": true,
+      "links": [
+        "https://service.mattel.com/instruction_sheets/JLH41-4LB.pdf"
+      ]
+    }
+  }
+]

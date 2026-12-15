@@ -1,0 +1,17 @@
+{
+  "name": "com.kinganlogic/batteries-not-included",
+  "version": "0.1.0",
+  "mcp": "https://batteries.kinganlogic.com/readiness/mcp",
+  "transport": "streamable-http",
+  "openapi": "https://batteries.kinganlogic.com/readiness/openapi.json",
+  "pricing": "https://batteries.kinganlogic.com/readiness/pricing",
+  "policy": "https://batteries.kinganlogic.com/readiness/legal",
+  "instructions": "https://batteries.kinganlogic.com/readiness/llms.txt",
+  "tools": [
+    "identify_product",
+    "readiness_coverage",
+    "inspect_evidence"
+  ],
+  "commercialEvidence": "https://batteries.kinganlogic.com/evidence/commercial-purchase.json",
+  "paid_execution": "REST only"
+}

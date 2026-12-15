@@ -72,7 +72,7 @@ export function batteryLabel(name: string): string {
 
 /** "3 AA batteries" / "2 AAA batteries"; "AA batteries" when the count is not known. */
 export function countedBatteries(name: string, count: number | null): string {
-  return count === null ? batteryLabel(name) : `${count} ${batteryLabel(name)}`;
+  return count === null ? batteryLabel(name) : `${count} ${count === 1 ? batteryLabel(name).replace(/batteries$/, "battery") : batteryLabel(name)}`;
 }
 
 /** A page URL we are willing to show: https, no credentials, bounded, no fragment. Anything else -> null. */
@@ -89,4 +89,10 @@ export function safePageUrl(raw: unknown, testLoopback = false): { url: string; 
   if (url.length > 400) return null;
   const loc = u.pathname.split("/").find((seg) => /^[a-z]{2}[-_][A-Za-z]{2}$/.test(seg));
   return { url, host, region: loc ? loc.slice(3).toUpperCase() : null };
+}
+
+// Permit a printed numeric edition suffix in a product token while keeping all
+// other slashes visible to the existing URL and private-input checks.
+export function maskModelSuffix(text:string):string {
+  return text.replace(/\b([a-z]{1,6}-?\d{2,6}[a-z]{0,3})\/(\d{1,3})(?=$|[\s,.!?])/gi,"$1-$2");
 }

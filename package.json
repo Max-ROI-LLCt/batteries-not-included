@@ -1,8 +1,8 @@
 {
-  "name": "batteries-not-included",
-  "version": "0.10.1",
+  "name": "bni-machine-release-source",
+  "version": "0.1.0",
   "private": true,
-  "description": "Text a gift-box photo. Know what you need before Christmas morning. (Kingan Logic, Merry Shipmas 2026)",
+  "description": "Source and locked build dependencies for the isolated BNI readiness machine Worker.",
   "type": "module",
   "license": "UNLICENSED",
   "scripts": {
@@ -12,7 +12,9 @@
     "dev": "wrangler dev",
     "smoke:local": "node scripts/smoke-local.mjs",
     "cf-typegen": "wrangler types",
-    "e2e:local": "node scripts/e2e-local.mjs"
+    "e2e:local": "node scripts/e2e-local.mjs",
+    "verify:machine": "python3 machine/verify-package.py",
+    "build:machine": "wrangler deploy --config machine/wrangler.jsonc --dry-run --outdir /tmp/bni-machine-build"
   },
   "devDependencies": {
     "playwright-core": "1.57.0",
@@ -23,6 +25,7 @@
   "dependencies": {
     "@linqapp/sdk": "0.90.2",
     "@luxorai/sandbox": "1.12.0",
-    "standardwebhooks": "1.4.2"
+    "standardwebhooks": "1.4.2",
+    "unpdf": "3.1.0"
   }
 }

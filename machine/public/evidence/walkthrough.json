@@ -1,0 +1,28 @@
+{
+  "category": "Recorded local Chromium inspector of company-controlled synthetic household; external execution and final competition film outstanding",
+  "recordedAt": "2026-12-14T15:05:19.563Z",
+  "video": "inspector-walkthrough.webm",
+  "chapters": [
+    {
+      "approximateSeconds": 0,
+      "action": "Read the shared drawer and the purchase of three AA and three AAA."
+    },
+    {
+      "approximateSeconds": 3,
+      "action": "Inspect the camera document using keyboard disclosure."
+    },
+    {
+      "approximateSeconds": 6,
+      "action": "Open robot component and installation evidence."
+    },
+    {
+      "approximateSeconds": 9,
+      "action": "Review the claim matrix and download the machine execution receipt."
+    }
+  ],
+  "evidence": [
+    "commercial-local.json",
+    "capabilities.json",
+    "manifest.json"
+  ]
+}

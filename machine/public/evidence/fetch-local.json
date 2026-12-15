@@ -1,0 +1,15 @@
+{
+  "mode": "two ephemeral local Fetch identities; cryptographically verified envelopes via local in-process delivery; HTTP to local Workerd; no ASI:One or hosted chat",
+  "uagents": "0.26.1",
+  "uagents-core": "0.4.11",
+  "bothSignaturesVerified": true,
+  "product": "LER2938",
+  "sources": 3,
+  "chatIntake": 4,
+  "sharedPlan": "Buy 3 AA, 3 AAA. Find or borrow phillips screwdriver. Sources: https://m.media-amazon.com/images/I/C1iYuJD1etS.pdf https://cdn.robotshop.com/media/L/Ler/RB-Ler-51/pdf/botley-the-coding-robot-activity-guide.pdf https://www.robot-advance.com/EN/art-botley-2-the-coding-robot-activity-set-6032.htm",
+  "actualCharges": 0,
+  "localGatewayFixturePurchases": 1,
+  "recordedAt": "2026-12-14",
+  "release": "0.1.0",
+  "operator": "company-controlled; two ephemeral SDK identities"
+}

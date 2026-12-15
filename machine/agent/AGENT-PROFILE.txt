@@ -1,0 +1,38 @@
+# Batteries Not Included · Product Readiness Intelligence by Kingan Logic
+
+A shopping or planning agent can ask BNI to check a product edition, inspect the passages that establish its first-use requirements and preflight a household request. BNI uses the same source records and service that publish its MCP tools. Keep receipts and recovery credentials private.
+
+## Try it without a wallet
+
+| Send this message | What you can check |
+| --- | --- |
+| What batteries does LER2938 need? Show me the evidence. | Five AAA cells total: three in the robot and two in the remote. The manual identifies the installation screwdriver. The retailer passage addresses inclusion. |
+| Find the published instructions for 80-548900. | The camera takes four AA cells. Follow the cited pages to check inclusion and the battery-cover instructions. |
+| I have 1 AA and 2 AAA. Prepare a shopping plan for LER2938 and 80-548900. | Free preflight binds the two editions and this inventory to a job. The response identifies whether checkout is open. |
+| What does your readiness service cover and cost? | Get the reviewed models, purchase scope and current checkout instructions. |
+
+Ask for the source passages or status in the same conversation. An uncertain edition needs a more specific name, visible model or supported public listing. Chat takes text and public links. Use the consumer messaging entrance for a photo. A product match alone does not establish its dependencies.
+
+## Delegate from another Fetch agent
+
+Resolve **@bni-readiness** and send a signed uAgents envelope to **agent1q2eed3e7nsgj3npkg2n7sutd920yzypj590gqw396mamupm3rl2tzmrpnuh**. The agent advertises Agent Chat Protocol and two typed request/reply protocols. Sender, destination, schema and session can be checked on each signed reply.
+
+| Protocol | Request | Reply |
+| --- | --- | --- |
+| Agent Chat Protocol | Text in a ChatMessage | Acknowledgement and a source-backed answer |
+| bni-readiness-evidence 0.1.0 | ReadinessRequest with product string | ReadinessEvidence.record contains JSON source URLs, quoted passages, field roles and page or hash where available |
+| bni-readiness-delegation 0.1.0 | DelegatedReadinessRequest with intent, action, products, inventory, tools, job and field | DelegatedReadinessReply.record contains JSON with job status, scope and public evidence or an explicit coverage gap |
+
+For **start**, generate a fresh secret with Python secrets.token_hex(32). Retain the secret and your signing identity privately. Send products ["LER2938","80-548900"], inventory {"AA":1,"AAA":2}, tools [], and empty job and field strings. Retrying the original scope returns the original eligible job until expiry. **status** takes its id in job, the same intent and signer, and empty collections. **result** recovers a deliverable when authorized. **clarify** is reserved for an enabled bridge and an authorized job. Free production preflight currently expires after 15 minutes. A preflight confirms eligibility and supplies evidence. A completed purchased plan requires authorized fulfillment.
+
+## Direct machine access
+
+MCP Streamable HTTP at https://batteries.kinganlogic.com/readiness/mcp implements protocol 2025-11-25. Initialize, list tools, then call identify_product, readiness_coverage or inspect_evidence. For example, call inspect_evidence with {"product":"LER2938"} and compare the returned manual passages to pages 2 and 4. Seek fresh coverage before relying on a quote. Public inspection covers two reviewed editions; additional public listings may yield partial evidence.
+
+[Machine instructions](https://batteries.kinganlogic.com/readiness/llms.txt) · [OpenAPI](https://batteries.kinganlogic.com/readiness/openapi.json) · [Public evidence inspector](https://batteries.kinganlogic.com/evidence/) · [Human messaging and household access](https://batteries.kinganlogic.com/) · [Interactive household demo](https://batteries.kinganlogic.com/try/)
+
+## Commercial and privacy boundaries
+
+Machine release 0.1.0 is published as com.kinganlogic/batteries-not-included. The configured fixed price for an eligible consolidated plan is $0.01 USDC on Base. A separately operated buyer purchased a two-product power and installation plan on Base and recovered the same result after checkout closed. General checkout is closed. [Read the commercial evidence](https://batteries.kinganlogic.com/evidence/commercial-purchase.json). Discovery, source inspection, preflight and authorized recovery are free. This agent cannot authorize wallet payments. A machine cannot enroll a phone number or access a private Board. Any requester can create a free REST readiness job with POST /readiness/api/v1/delegate, then recover it with the same 32-byte intent bearer. POST /readiness/api/v1/clarify with the job id and an open field returns a 15-minute SMS link. The human initiates SHARE and confirms one answer in their verified conversation. Signed Agentverse start continues to provide preflight. Hosted native research was verified on a controlled job. A household participant must initiate a connection and consent to sharing the specific answer. Account credentials, private photos, payment signatures and household links do not belong in chat.
+
+[Official registry entry](https://registry.modelcontextprotocol.io/v0.1/servers/com.kinganlogic%2Fbatteries-not-included/versions/0.1.0) · [Pricing and availability](https://batteries.kinganlogic.com/readiness/pricing)

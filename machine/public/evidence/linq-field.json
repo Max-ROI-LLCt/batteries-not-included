@@ -1,0 +1,19 @@
+{
+  "category": "Owner-reported observations of genuine production use, summarized and anonymized",
+  "date": "2026-12-13",
+  "timezone": "America/Chicago",
+  "sessions": [
+    {
+      "approximateLocalWindow": "16:42–16:43",
+      "channel": "native iMessage",
+      "observations": ["The branded contact appeared and START worked.", "Product photos arrived. The camera and coding robot were identified.", "The camera answer requested unavailable packaging. The robot answer gave an incorrect battery count and inclusion status."]
+    },
+    {
+      "approximateLocalWindow": "18:49–18:57",
+      "channels": ["native iMessage", "Android RCS"],
+      "observations": ["One iPhone repeatedly failed to process the same Operation photo over Wi-Fi and cellular. The conversation gave no useful explanation.", "An Android RCS conversation using the same product image identified Operation and returned a battery answer.", "Another iPhone photo identified Crossfire but did not resolve its preparation requirements."]
+    }
+  ],
+  "limits": ["These are field observations. No original customer photos or conversation transcripts are distributed here.", "The failure stage on the first iPhone remains unknown.", "A delivered reply or a recognized product does not verify its product requirements.", "These records are not formal peer reviews. Customer counts come from the competition's official aggregate."],
+  "relatedProductionRepair": "consumer-release.json"
+}

@@ -1,4 +1,5 @@
-import { PREP_LABEL } from "./gifts";
+import { connectionGuidance, powerGuidance } from "./accessory";
+import { componentRequirements, prepLabel } from "./gifts";
 import { batteryLabel, normalizeBatteryType, normalizeItemName } from "./text";
 import type {
   HouseholdState,
@@ -40,7 +41,8 @@ export function computeReadiness(state: HouseholdState): Readiness {
 
   const gifts = [...state.gifts].sort((a, b) => a.number - b.number);
   for (const g of gifts) {
-    for (const r of g.requirements) {
+    const start = statuses.length;
+    for (const r of g.requirements.flatMap(componentRequirements)) {
       const base = { giftNumber: g.number, giftName: g.name, key: r.key };
       if (r.kind === "battery" || r.kind === "supply") {
         const label = r.kind === "battery" ? batteryLabel(r.name) : r.name;
@@ -63,13 +65,15 @@ export function computeReadiness(state: HouseholdState): Readiness {
           if (!line!.unresolvedGifts.includes(g.number)) line!.unresolvedGifts.push(g.number);
         };
 
-        if (r.included === "yes") {
+        if (r.included === "yes" && !r.demoReplacement) {
           if (r.resolution === "confirmed") {
             statuses.push({ ...base, label, state: "ready", detail: "included in the box", coveredByOwned: 0, shortfall: 0 });
           } else {
             statuses.push({ ...base, label, state: "unresolved", detail: "probably included, not confirmed", coveredByOwned: 0, shortfall: 0 });
           }
         } else if (r.included === "unknown") {
+          if (r.count !== null && r.evidence && r.source !== "estimate" && r.source !== "unknown")
+            (line.inclusionOpen ??= []).push({gift:g.number,count:r.count});
           unresolved("not known whether the box includes them");
         } else if (r.count === null) {
           unresolved("needed, but the quantity is not known");
@@ -112,8 +116,7 @@ export function computeReadiness(state: HouseholdState): Readiness {
           coveredByOwned: 0, shortfall: 0,
         });
       } else {
-        const job = r.name as PrepJob;
-        const label = PREP_LABEL[job];
+        const label = prepLabel(r);
         if (r.included === "unknown" && r.source === "unknown") continue; // never seen anywhere: not a task, not an open item
         if (r.included === "unknown") {
           statuses.push({ ...base, label, state: "unresolved", detail: "not known whether this is needed", coveredByOwned: 0, shortfall: 0 });
@@ -124,8 +127,38 @@ export function computeReadiness(state: HouseholdState): Readiness {
         }
       }
     }
+    const notes=(g.sourceNotes??[]).map(n=>n.text);
+    const powerAdvice=powerGuidance([g.name,...(g.publisherPage?[g.publisherPage.name]:[])],notes).some(n=>/^for (?:optimal|best) performance/i.test(n));
+    const connector=connectionGuidance(notes).length>0;
+    const openPower=(powerAdvice || connector || notes.some(n=>/^compatible (?:chargers?|adapters?|cables?):/i.test(n))) &&
+      !g.powerChoice && !g.verifiedAbsences?.batteries && !g.requirements.some(r=>r.kind==="battery" || r.kind==="supply" && /battery|power supply|charger|cable|adapter/i.test(r.name));
+    if(openPower)statuses.push({giftNumber:g.number,giftName:g.name,key:"research",label:"Opening-day supplies",
+      state:"unresolved",detail:connector?"cable inclusion is still unverified":"power supply inclusion is still unverified",coveredByOwned:0,shortfall:0});
+    if (statuses.length === start && (g.question || g.lookup && !g.sourcePage)) {
+      statuses.push({ giftNumber: g.number, giftName: g.name, key: "research", label: "Opening-day requirements",
+        state: "unresolved", detail: "still to verify", coveredByOwned: 0, shortfall: 0 });
+    }
   }
 
+  // Price the all-battery option after allocating all mandatory loads. A compatible
+  // adapter can replace this purchase, so keep it outside the unconditional totals.
+  for (const g of gifts) {
+    const option = g.powerChoice;
+    if (!option) continue;
+    if (option.adapterOwned) {
+      statuses.push({giftNumber:g.number,giftName:g.name,key:"power-choice",label:"compatible AC adapter",state:"ready",
+        detail:"your compatible adapter covers power",coveredByOwned:0,shortfall:0});
+      continue;
+    }
+    const available = pool.get(option.type) ?? 0;
+    const covered = Math.min(available, option.count);
+    pool.set(option.type, available - covered);
+    const remaining = option.count - covered;
+    const label = `${option.count} ${option.type} batteries or a compatible AC adapter (both sold separately)`;
+    const detail = remaining ? `if using batteries for these gifts, pick up ${remaining} more ${option.type}` : "your drawer covers the battery option";
+    statuses.push({giftNumber:g.number,giftName:g.name,key:"power-choice",label,state:remaining ? "needs_action" : "ready",
+      detail,coveredByOwned:covered,shortfall:0});
+  }
   const shopping = [...lines.values()].filter((l) => l.needed > 0 || l.unresolvedGifts.length > 0);
   const tally = (s: RequirementStatus["state"]) => statuses.filter((x) => x.state === s).length;
   return {
@@ -144,7 +177,7 @@ export function computeTonight(state: HouseholdState): Tonight {
     const open = g.requirements.filter((r) => r.kind === "prep" && r.included === "yes" && !r.done);
     for (const r of open) {
       const job = r.name as PrepJob;
-      jobs.push({ giftNumber: g.number, giftName: g.name, job, label: PREP_LABEL[job] });
+      jobs.push({ giftNumber: g.number, giftName: g.name, job, label: prepLabel(r) });
     }
     if (open.length > 0) {
       if (g.estimatedPrepMinutes === null) without += 1;

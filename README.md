@@ -1,19 +1,7 @@
-# batteries-not-included
-Text a gift-box photo. Know what you need before Christmas morning. A Kingan Logic product built for Merry Shipmas 2026.
+# Batteries Not Included · Product Readiness Intelligence
 
-**Status: live** at https://batteries.kinganlogic.com/ (Worker 0.10.1; Linq line, Luxor CHECK and the Shelled-built Christmas Eve Board in production). See `SHIP-LOG.md` for the evidence-backed history, `handoff/LATEST.md` for the current receipt and `handoff/ASTRA-REENTRY.md` for operations and open obligations.
+This release branch reproduces the dedicated BNI machine Worker and its public evidence inspector. The consumer application has its own release branch. Text START to +1 415 294 6420 to use the household service.
 
-## Layout
-- `src/core/` — deterministic gift-readiness core (no Linq, no network, no clock). Validates untrusted recognition output, merges follow-up photos, does inventory arithmetic, handles START/STOP/DELETE/LIST/SHOP/TONIGHT/DONE/REMOVE and event dedup plus a duplicate-reply guard.
-- `src/worker/` — Cloudflare Worker: landing page `GET /`, storage-backed `GET /api/health`, and the SQLite Durable Object `AggregateStore`.
-- `test/` — credential-free tests; fixtures are labelled, hand-written test data, never live evidence.
-- `scripts/smoke-local.mjs` — runs `wrangler dev --local` (real workerd) and checks the endpoints.
+Install dependencies with `npm ci` and `npm ci --prefix machine`. Run `python3 machine/verify-package.py`, then `npx wrangler deploy --config machine/wrangler.jsonc --dry-run --outdir /tmp/bni-machine-build`. The three free MCP tools, OpenAPI contract and recorded evidence are available without a wallet. Commercial checkout is closed. The original completed one-cent purchase remains independently verifiable.
 
-## Commands
-```
-npm ci
-npm run check        # wrangler types + tsc + vitest (no credentials needed)
-npm run smoke:local  # local workerd smoke test (no Cloudflare login needed)
-npm run dev          # wrangler dev (local)
-```
-Deploying needs the owner's explicit approval and Cloudflare authentication; see `handoff/LATEST.md`. Secrets are never committed: names only in `.dev.vars.example`.
+[Use the machine service](https://batteries.kinganlogic.com/readiness/llms.txt) · [Inspect the manufacturer research](https://batteries.kinganlogic.com/evidence/investigations) · [Verify the original commercial delivery](https://batteries.kinganlogic.com/evidence/) · [Consumer release 0.11.12](https://github.com/Max-ROI-LLCt/batteries-not-included/tree/release/0.11.12-shopping-helper)

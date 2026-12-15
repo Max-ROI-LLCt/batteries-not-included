@@ -1,0 +1,310 @@
+{
+  "category": "Live browser checks against the published Shelled-built demo with synthetic households. Genuine Shelled authorship, independent repairs and verification.",
+  "demo": "https://batteries.kinganlogic.com/try/",
+  "sourceCommit": "80f3c7b",
+  "deploymentUtc": "2026-12-14T02:52:09Z",
+  "localRecoveryChecksPassed": 64,
+  "browsers": [
+    {
+      "browser": "chromium",
+      "version": "143.0.7499.4",
+      "viewport": "390x844; 320x660",
+      "checks": [
+        {
+          "check": "Transferred scripts match the effective public policy",
+          "passed": true
+        },
+        {
+          "check": "Shelled attribution is visible",
+          "passed": true
+        },
+        {
+          "check": "Empty drawer and one reusable tool",
+          "passed": true
+        },
+        {
+          "check": "Shopping list appears before gift evidence",
+          "passed": true
+        },
+        {
+          "check": "Manufacturer and distributor links name their actual sources",
+          "passed": true
+        },
+        {
+          "check": "Partial inventory",
+          "passed": true
+        },
+        {
+          "check": "Owned tool removed from purchase note",
+          "passed": true
+        },
+        {
+          "check": "Install only the selected gift",
+          "passed": true
+        },
+        {
+          "check": "Exactly enough batteries",
+          "passed": true
+        },
+        {
+          "check": "Thirty-second scripted shopping path",
+          "passed": true
+        },
+        {
+          "check": "Clipboard contains the exact current shopping note",
+          "passed": true
+        },
+        {
+          "check": "Denied clipboard leaves a selectable note",
+          "passed": true
+        },
+        {
+          "check": "Footer exports the visible engine state",
+          "passed": true
+        },
+        {
+          "check": "Reset restores original note",
+          "passed": true
+        },
+        {
+          "check": "Default missing-box follow-up visibly recovers",
+          "passed": true
+        },
+        {
+          "check": "Frustrated shopper sees result and both optional accessories",
+          "passed": true
+        },
+        {
+          "check": "Unfamiliar follow-up receives visible engine response",
+          "passed": true
+        },
+        {
+          "check": "Conflict withholds AAA count and preserves known AA",
+          "passed": true
+        },
+        {
+          "check": "Fictional conflicting source never opens externally",
+          "passed": true
+        },
+        {
+          "check": "320px without horizontal overflow",
+          "passed": true
+        },
+        {
+          "check": "Changing inventory keeps keyboard navigation in controls",
+          "passed": true
+        },
+        {
+          "check": "Active journey exposed to assistive technology",
+          "passed": true
+        },
+        {
+          "check": "Native inputs have accessible names",
+          "passed": true
+        },
+        {
+          "check": "No JS errors or external requests",
+          "passed": true
+        }
+      ]
+    },
+    {
+      "browser": "webkit",
+      "version": "26.0",
+      "viewport": "390x844; 320x660",
+      "checks": [
+        {
+          "check": "Transferred scripts match the effective public policy",
+          "passed": true
+        },
+        {
+          "check": "Shelled attribution is visible",
+          "passed": true
+        },
+        {
+          "check": "Empty drawer and one reusable tool",
+          "passed": true
+        },
+        {
+          "check": "Shopping list appears before gift evidence",
+          "passed": true
+        },
+        {
+          "check": "Manufacturer and distributor links name their actual sources",
+          "passed": true
+        },
+        {
+          "check": "Partial inventory",
+          "passed": true
+        },
+        {
+          "check": "Owned tool removed from purchase note",
+          "passed": true
+        },
+        {
+          "check": "Install only the selected gift",
+          "passed": true
+        },
+        {
+          "check": "Exactly enough batteries",
+          "passed": true
+        },
+        {
+          "check": "Thirty-second scripted shopping path",
+          "passed": true
+        },
+        {
+          "check": "Denied clipboard leaves a selectable note",
+          "passed": true
+        },
+        {
+          "check": "Footer exports the visible engine state",
+          "passed": true
+        },
+        {
+          "check": "Reset restores original note",
+          "passed": true
+        },
+        {
+          "check": "Default missing-box follow-up visibly recovers",
+          "passed": true
+        },
+        {
+          "check": "Frustrated shopper sees result and both optional accessories",
+          "passed": true
+        },
+        {
+          "check": "Unfamiliar follow-up receives visible engine response",
+          "passed": true
+        },
+        {
+          "check": "Conflict withholds AAA count and preserves known AA",
+          "passed": true
+        },
+        {
+          "check": "Fictional conflicting source never opens externally",
+          "passed": true
+        },
+        {
+          "check": "320px without horizontal overflow",
+          "passed": true
+        },
+        {
+          "check": "Changing inventory keeps keyboard navigation in controls",
+          "passed": true
+        },
+        {
+          "check": "Active journey exposed to assistive technology",
+          "passed": true
+        },
+        {
+          "check": "Native inputs have accessible names",
+          "passed": true
+        },
+        {
+          "check": "No JS errors or external requests",
+          "passed": true
+        }
+      ]
+    },
+    {
+      "browser": "firefox",
+      "version": "144.0.2",
+      "viewport": "390x844; 320x660",
+      "checks": [
+        {
+          "check": "Transferred scripts match the effective public policy",
+          "passed": true
+        },
+        {
+          "check": "Shelled attribution is visible",
+          "passed": true
+        },
+        {
+          "check": "Empty drawer and one reusable tool",
+          "passed": true
+        },
+        {
+          "check": "Shopping list appears before gift evidence",
+          "passed": true
+        },
+        {
+          "check": "Manufacturer and distributor links name their actual sources",
+          "passed": true
+        },
+        {
+          "check": "Partial inventory",
+          "passed": true
+        },
+        {
+          "check": "Owned tool removed from purchase note",
+          "passed": true
+        },
+        {
+          "check": "Install only the selected gift",
+          "passed": true
+        },
+        {
+          "check": "Exactly enough batteries",
+          "passed": true
+        },
+        {
+          "check": "Thirty-second scripted shopping path",
+          "passed": true
+        },
+        {
+          "check": "Denied clipboard leaves a selectable note",
+          "passed": true
+        },
+        {
+          "check": "Footer exports the visible engine state",
+          "passed": true
+        },
+        {
+          "check": "Reset restores original note",
+          "passed": true
+        },
+        {
+          "check": "Default missing-box follow-up visibly recovers",
+          "passed": true
+        },
+        {
+          "check": "Frustrated shopper sees result and both optional accessories",
+          "passed": true
+        },
+        {
+          "check": "Unfamiliar follow-up receives visible engine response",
+          "passed": true
+        },
+        {
+          "check": "Conflict withholds AAA count and preserves known AA",
+          "passed": true
+        },
+        {
+          "check": "Fictional conflicting source never opens externally",
+          "passed": true
+        },
+        {
+          "check": "320px without horizontal overflow",
+          "passed": true
+        },
+        {
+          "check": "Changing inventory keeps keyboard navigation in controls",
+          "passed": true
+        },
+        {
+          "check": "Active journey exposed to assistive technology",
+          "passed": true
+        },
+        {
+          "check": "Native inputs have accessible names",
+          "passed": true
+        },
+        {
+          "check": "No JS errors or external requests",
+          "passed": true
+        }
+      ]
+    }
+  ]
+}

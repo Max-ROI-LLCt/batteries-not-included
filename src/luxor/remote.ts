@@ -19,13 +19,20 @@ export function checkExecutorUrl(raw: string, allowLocal = false): URL | null {
 }
 
 export async function remoteExecute(doc: WorkerDocument, o: RemoteOptions & { allowLocal?: boolean }): Promise<ExecResponse> {
-  const target = checkExecutorUrl(o.url, o.allowLocal === true);
-  if (!target) throw new LuxorError("remote", "bad_executor_url");
   if (doc.bytes.length > MAX_REMOTE_DOC_BYTES) throw new LuxorError("remote", "document_too_large");
-  const f = o.fetch ?? ((u: string, i?: RequestInit) => fetch(u, i));
-  const now = o.now ?? Date.now;
   const req: ExecRequest = { v: PROTOCOL_VERSION as 1, url: doc.url, finalUrl: doc.finalUrl, contentType: doc.contentType, sha256: doc.sha256, bytes: toB64(doc.bytes) };
   const body = JSON.stringify(req);
+  const value = await postToExecutor(body, o);
+  const r = value as Partial<ExecResponse> | null;
+  if (!r || typeof r !== "object" || typeof r.ok !== "boolean") throw new LuxorError("remote", "bad_response");
+  return r as ExecResponse;
+}
+
+export async function postToExecutor(body: string, o: RemoteOptions & {allowLocal?:boolean}): Promise<unknown> {
+  const f = o.fetch ?? ((u: string, i?: RequestInit) => fetch(u, i));
+  const now = o.now ?? Date.now;
+  const target = checkExecutorUrl(o.url, o.allowLocal === true);
+  if (!target) throw new LuxorError("remote", "bad_executor_url");
   if (body.length > MAX_REQUEST_BODY_CHARS) throw new LuxorError("remote", "payload_too_large");
   const ts = Math.floor(now() / 1000);
   const region = regionOfFunctionUrl(target.hostname);
@@ -49,7 +56,5 @@ export async function remoteExecute(doc: WorkerDocument, o: RemoteOptions & { al
   if (text.length > 64 * 1024) throw new LuxorError("remote", "response_too_large");
   let j: unknown;
   try { j = JSON.parse(text); } catch { throw new LuxorError("remote", "bad_json"); }
-  const r = j as Partial<ExecResponse> | null;
-  if (!r || typeof r !== "object" || typeof (r as { ok?: unknown }).ok !== "boolean") throw new LuxorError("remote", "bad_response");
-  return r as ExecResponse;
+  return j;
 }

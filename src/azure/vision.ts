@@ -1,5 +1,8 @@
 import { EXTRACTION_SCHEMA, SYSTEM_PROMPT } from "./schema";
 
+import { identitySchema, identityInstructions } from "../vision/identity";
+const photoSchema = {...EXTRACTION_SCHEMA, required:[...EXTRACTION_SCHEMA.required,"visual_identity"],properties:{...EXTRACTION_SCHEMA.properties,visual_identity:identitySchema}};
+
 export interface VisionConfig {
   /** e.g. https://<resource>.openai.azure.com/openai/v1 */
   baseUrl: string;
@@ -13,11 +16,11 @@ export interface VisionConfig {
 
 export type VisionResult =
   | { ok: true; extraction: unknown; ms: number; inputTokens: number | null; outputTokens: number | null }
-  | { ok: false; kind: "timeout" | "http" | "network" | "bad_output"; status: number | null; retryable: boolean; ms: number; detail: string };
+  | { ok: false; kind: "timeout" | "http" | "network" | "bad_output"; status: number | null; retryable: boolean; retryAfterMs?: number; ms: number; detail: string };
 
 export const IMAGE_MIME = ["image/jpeg", "image/png", "image/gif", "image/webp"] as const;
 
-function toBase64(bytes: Uint8Array): string {
+export function toBase64(bytes: Uint8Array): string {
   let s = "";
   const CHUNK = 0x8000;
   for (let i = 0; i < bytes.length; i += CHUNK) s += String.fromCharCode(...bytes.subarray(i, i + CHUNK));
@@ -32,16 +35,16 @@ export function buildRequestBody(cfg: Pick<VisionConfig, "deployment" | "reasoni
     max_output_tokens: 1800,
     ...(cfg.reasoningEffort ? { reasoning: { effort: cfg.reasoningEffort } } : {}),
     input: [
-      { role: "system", content: SYSTEM_PROMPT },
+      { role: "system", content: SYSTEM_PROMPT+"\n"+identityInstructions },
       {
         role: "user",
         content: [
-          { type: "input_text", text: "Read this gift box photo and fill in the schema." },
+          { type: "input_text", text: "Identify this gift and extract only visible requirements. It may be a product photo, packaging or listing screenshot." },
           { type: "input_image", image_url: `data:${mime};base64,${toBase64(image)}`, detail: "high" },
         ],
       },
     ],
-    text: { format: { type: "json_schema", name: "gift_box_extraction", strict: true, schema: EXTRACTION_SCHEMA } },
+    text: { format: { type: "json_schema", name: "gift_box_extraction", strict: true, schema: photoSchema } },
   };
 }
 
@@ -71,15 +74,28 @@ export async function readBox(cfg: VisionConfig, image: Uint8Array, mime: string
     });
     const ms = () => Date.now() - t0;
     if (!res.ok) {
-      // Read a bounded, sanitised error message. Azure error bodies do not echo credentials, but cap anyway.
-      let detail = "";
+      // Provider messages can contain input fragments. Keep only a fixed classification.
+      let detail = "other";
       try {
-        const j = (await res.json()) as { error?: { code?: string; message?: string } };
-        detail = `${j.error?.code ?? ""} ${j.error?.message ?? ""}`.replace(/\s+/g, " ").trim().slice(0, 200);
-      } catch { /* ignore */ }
-      return { ok: false, kind: "http", status: res.status, retryable: res.status === 429 || res.status >= 500, ms: ms(), detail };
+        const j = await res.json() as { error?: { code?: string; innererror?: { code?: string } } };
+        const code = [j.error?.code, j.error?.innererror?.code].join(" ").toLowerCase();
+        if (/content_filter|contentfilter|policy/.test(code)) detail = "policy";
+        else if (/image|media_type|file_format/.test(code)) detail = "image";
+        else if (/rate.limit|too.?many/.test(code)) detail = "rate";
+      } catch { /* the HTTP status remains available */ }
+      const after = res.headers.get("retry-after");
+      const delay = after && (/^\d+$/.test(after) ? Number(after) * 1000 : Date.parse(after) - Date.now());
+      const retryAfterMs = typeof delay === "number" && Number.isFinite(delay) ? Math.max(0, delay) : undefined;
+      return { ok: false, kind: "http", status: res.status, retryAfterMs, retryable: res.status === 408 || res.status === 429 || res.status >= 500, ms: ms(), detail };
     }
-    const payload = (await res.json()) as { usage?: { input_tokens?: number; output_tokens?: number }; status?: string };
+    let payload: { usage?: { input_tokens?: number; output_tokens?: number }; status?: string; incomplete_details?:{reason?:string}; output?:Array<{content?:Array<{type?:string}>}> };
+    try { payload = await res.json() as typeof payload; }
+    catch (err) {
+      if (ctl.signal.aborted || !(err instanceof SyntaxError)) throw err;
+      return { ok: false, kind: "bad_output", status: res.status, retryable: false, ms: ms(), detail: "invalid_json" };
+    }
+    if(payload.incomplete_details?.reason==="content_filter" || payload.output?.some(o=>o.content?.some(c=>c.type==="refusal")))
+      return {ok:false,kind:"bad_output",status:res.status,retryable:false,ms:ms(),detail:"policy"};
     const text = outputText(payload);
     if (!text) return { ok: false, kind: "bad_output", status: res.status, retryable: false, ms: ms(), detail: `no output text (status ${payload.status ?? "?"})` };
     let parsed: unknown;

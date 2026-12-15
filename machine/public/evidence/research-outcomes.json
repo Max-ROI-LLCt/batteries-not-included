@@ -1,0 +1,176 @@
+{
+  "date": "2026-12-14",
+  "category": "Fresh four-name public discovery; comparative replay of captured pages in real local household engine. Independent of live customer use.",
+  "inputs": {
+    "frozenBeforeDiscovery": true,
+    "products": [
+      [
+        "Zoom H1essential",
+        "zoomcorp.com",
+        "recorder power, battery inclusion and recording media"
+      ],
+      [
+        "ThermoWorks ThermoPop 2",
+        "thermoworks.com",
+        "thermometer battery, inclusion and first use"
+      ],
+      [
+        "Korg nanoKEY2",
+        "korg.com",
+        "controller power, required cable and host setup"
+      ],
+      [
+        "La Crosse Technology 308-1414Bv2",
+        "lacrossetechnology.com",
+        "console and sensor power, battery supply and first setup"
+      ]
+    ],
+    "controls": [
+      "Thames & Kosmos Mega Cyborg Hand 620501",
+      "Mattel 42050 scanned instructions",
+      "Hasbro 04784 scanned instructions"
+    ],
+    "protocol": "Start unfamiliar households from their product names. Search independently for public publisher operating instructions. Compare the ordinary Worker, native read and the resulting decision on the same documents. Record source discovery failures. Preserve original size ceilings; any forced failure is a separate control. Count purchase decisions only with an explicit requirement and supply status, alternatives without compulsory purchase, and verified first-use preparations separately.",
+    "limits": {
+      "tavilyBasic": 4,
+      "hostedLuxor": 0,
+      "modelCalls": 0,
+      "googleWebUnits": 0,
+      "privateMedia": 0
+    }
+  },
+  "firstComplete": 0,
+  "recoveryComplete": 0,
+  "denominator": 4,
+  "unsupportedDefinitePurchases": 0,
+  "incrementalNativeComplete": 0,
+  "controls": [
+    {
+      "name": "Mega Cyborg Hand",
+      "source": "https://drive.google.com/file/d/1ijm1F2JDz7vO2ap4xXNYfLFg-y2fUe6-/view",
+      "localMs": 3366,
+      "sha256": "de082b2233b637b796693a20eacb9a350138d9412da1f979fbb1b11954b77f3e",
+      "pageCount": 56,
+      "method": "text"
+    },
+    {
+      "name": "42050",
+      "source": "https://service.mattel.com/instruction_sheets/42050.pdf",
+      "localMs": 6939,
+      "sha256": "bb9b7e94e2652b17b02fcaa93500c7efcfe633a35b32e7747904eabb1da3083d",
+      "pageCount": 4,
+      "method": "ocr"
+    },
+    {
+      "name": "04784",
+      "source": "https://instructions.hasbro.com/api/download/04784_en-us_do-not-break-the-ice-game.pdf",
+      "localMs": 4028,
+      "sha256": "8cb07fe292561a55a037066bdbd194dc0f349e78fdc20ed1c4cf0eb5aab1a789",
+      "pageCount": 1,
+      "method": "ocr"
+    }
+  ],
+  "households": [
+    {
+      "name": "Zoom H1essential",
+      "first": [
+        "I haven't confirmed a purchase yet. Text LIST to see which gifts still need checking."
+      ],
+      "afterFollowup": [
+        "I haven't confirmed a purchase yet. Text LIST to see which gifts still need checking."
+      ],
+      "firstResponse": [
+        "I'm checking online for Zoom H1essential to see what’s supplied and what you’ll need for first use.",
+        "I couldn't find battery or setup details online for gift 1. A model number or a photo of the label on the gift could help. I haven't assumed anything."
+      ],
+      "followupResponse": [
+        "I'm checking online for Zoom H1essential to see what’s supplied and what you’ll need for first use.",
+        "I still couldn’t verify the opening-day requirements for Zoom H1essential. I’ve kept the gift on your list with those details open."
+      ]
+    },
+    {
+      "name": "ThermoWorks ThermoPop 2",
+      "first": [
+        "I haven't confirmed a purchase yet. Text LIST to see which gifts still need checking."
+      ],
+      "afterFollowup": [
+        "CR2032 batteries: 1 required for gift 1. Inclusion is still open. You have 0. If you supply them all, pick up 1 more.\nSome items are still unresolved; text LIST to see them."
+      ],
+      "firstResponse": [
+        "I'm checking online for ThermoWorks ThermoPop 2 to see what’s supplied and what you’ll need for first use.",
+        "I couldn't find battery or setup details online for gift 1. A model number or a photo of the label on the gift could help. I haven't assumed anything."
+      ],
+      "followupResponse": [
+        "I'm checking online for ThermoWorks ThermoPop 2 to see what’s supplied and what you’ll need for first use.",
+        "ThermoWorks ThermoPop 2, from the maker's site:\n1 CR2032 battery — not clear if included\nTools and assembly are still unverified.\nhttps://www.thermoworks.com/thermopop?tw=twblog",
+        "The published details are still unclear. A model number on the gift could narrow the search."
+      ]
+    },
+    {
+      "name": "Korg nanoKEY2",
+      "first": [
+        "Korg nanoKEY2 — Uses USB bus power.\nSome items are still unresolved; text LIST to see them."
+      ],
+      "afterFollowup": [
+        "Korg nanoKEY2 — Uses USB bus power."
+      ],
+      "firstResponse": [
+        "I'm checking online for Korg nanoKEY2 to see what’s supplied and what you’ll need for first use.",
+        "Korg nanoKEY2, from the maker's site:\nUses USB bus power.\nBattery requirements are still unverified.\nTools and assembly are still unverified.\nhttps://www.korg.com/us/products/computergear/nanokey2/page_1.php",
+        "I haven’t verified any other opening-day requirements."
+      ],
+      "followupResponse": [
+        "I'm checking online for Korg nanoKEY2 to see what’s supplied and what you’ll need for first use.",
+        "I couldn't verify anything further for Korg nanoKEY2.",
+        "Korg nanoKEY2\nUses USB bus power.\nhttps://www.korg.com/us/products/computergear/nanokey2/page_1.php",
+        "I haven't confirmed any further purchases or prep tasks for this gift."
+      ]
+    },
+    {
+      "name": "La Crosse Technology 308-1414Bv2",
+      "first": [
+        "I haven't confirmed a purchase yet. Text LIST to see which gifts still need checking."
+      ],
+      "afterFollowup": [
+        "I haven't confirmed a purchase yet. Text LIST to see which gifts still need checking."
+      ],
+      "firstResponse": [
+        "I'm checking online for La Crosse Technology 308-1414Bv2 to see what’s supplied and what you’ll need for first use.",
+        "I couldn't find battery or setup details online for gift 1. A model number or a photo of the label on the gift could help. I haven't assumed anything."
+      ],
+      "followupResponse": [
+        "I'm checking online for La Crosse Technology 308-1414Bv2 to see what’s supplied and what you’ll need for first use.",
+        "I still couldn’t verify the opening-day requirements for La Crosse Technology 308-1414Bv2. I’ve kept the gift on your list with those details open."
+      ]
+    },
+    {
+      "name": "Thames & Kosmos Mega Cyborg Hand",
+      "first": [
+        "I haven't confirmed a purchase yet. Text LIST to see which gifts still need checking."
+      ],
+      "afterFollowup": [
+        "Tools: nail file (gift 1), phillips screwdriver (gift 1), ruler (gift 1)"
+      ],
+      "firstResponse": [
+        "I'm checking online for Thames & Kosmos Mega Cyborg Hand to see what’s supplied and what you’ll need for first use.",
+        "I matched Mega Cyborg Hand on the manufacturer’s site. I haven’t verified its power or setup requirements yet.\nhttps://thamesandkosmos.com/products/mega-cyborg-hand"
+      ],
+      "followupResponse": [
+        "I'm checking online for Thames & Kosmos Mega Cyborg Hand to see what’s supplied and what you’ll need for first use.",
+        "Thames & Kosmos Mega Cyborg Hand, from the published manual:\nManual p. 3. You will need: Scissors or diagonal cutters, nail file, Phillips-head screwdriver (PH1 size recommended), ruler, felt-tip marker, plastic cup or mug filled with tap water.\nTool: Nail file\nTool: Phillips screwdriver\nTool: Ruler\nBattery requirements are still unverified.\nAssembly is still unverified.\nhttps://drive.google.com/file/d/1ijm1F2JDz7vO2ap4xXNYfLFg-y2fUe6-/view?usp=drivesdk",
+        "You'll need nail file and phillips screwdriver and ruler."
+      ]
+    }
+  ],
+  "cost": {
+    "newAzureCalls": 0,
+    "hostedSessions": 0,
+    "tavilyPrimary": 4,
+    "tavilyFollowupDiscovery": 3
+  },
+  "limits": [
+    "The Korg keyboard power source and the thermometer cell size survived into the final customer answer. Inclusion of the thermometer cell remains unknown.",
+    "No definitive new purchase across four unfamiliar editions. Known-control tool recovery is separate.",
+    "Local replay time excludes discovery and network latency."
+  ]
+}

@@ -1,0 +1,14 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>What the manual added · Batteries Not Included</title><link rel="stylesheet" href="/evidence/inspector.css"></head>
+<body><main><header><a href="/evidence/">Batteries Not Included · Evidence</a><span>Kingan Logic</span></header>
+<h1>What the manual added</h1>
+<p class="intro">A family preparing the Mega Cyborg Hand needs tools the first lookup missed. Follow the finding from the manufacturer’s instructions to the original requester.</p>
+<article><h2>Mega Cyborg Hand</h2><p>The Worker received HTTP 429. A separate ordinary fetch returned the publisher page and its instruction link.</p>
+<p>The isolated reader inspected the 40,502,804-byte, 56-page manual.</p>
+<blockquote>You will need: Scissors or diagonal cutters, nail file, Phillips-head screwdriver (PH1 size recommended), ruler, felt-tip marker, plastic cup or mug filled with tap water.</blockquote><p>PDF page 3 · printed page 1 · <a href="https://thamesandkosmos.com/products/mega-cyborg-hand">Manufacturer’s product and manual page</a></p>
+<h3>What changed for the household</h3><p>The original requester recovered newly sourced tools and an inventory-adjusted shopping result. Other preparation fields remained open.</p>
+<details><summary>Check the execution and document</summary><dl><dt>Execution</dt><dd>Recorded Luxor session</dd><dt>Reader time</dt><dd>10.195 seconds</dd><dt>Session state</dt><dd>TERMINATED</dd><dt>Final provider charge</dt><dd>$0.000185</dd></dl><p>Document SHA-256<br><code>de082b2233b637b796693a20eacb9a350138d9412da1f979fbb1b11954b77f3e</code></p>
+<p>An independently downloaded, hash-pinned public manual was packaged as a private reference. Lambda streamed the bytes to an offline guest and received bounded passages.</p></details></article>
+<article><h2>Botley and its remote</h2><p>A separate hosted reading checked two component counts and their total. Whether the batteries came in the box remained open in that document.</p>
+<details><summary>Inspect the earlier reading</summary><dl><dt>Execution</dt><dd>Recorded Luxor session</dd><dt>Reader time</dt><dd>3.490 seconds</dd><dt>Session state</dt><dd>TERMINATED</dd><dt>Final provider charge</dt><dd>$0.000037</dd></dl><p><a href="https://www.robot-advance.com/EN/pj-botley-robot-guide-700.pdf">Botley activity guide</a> · <code>7459d255aa348935b385efaf56695a5d626e81ba86b50633d9735f16760496dd</code></p></details></article>
+<p><a href="/evidence/luxor-hosted.json">Download the recorded evidence</a> · <a href="/evidence/manifest.json">Verify file hashes</a></p></main></body></html>

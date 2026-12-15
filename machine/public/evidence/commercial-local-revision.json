@@ -1,0 +1,314 @@
+{
+  "category": "local Workerd and SQLite with simulated gateway signing",
+  "recordedAt": "2026-12-14T15:02:26.240Z",
+  "implementationSha256": "447c855847a964831cd488e10f3e9a249f41d99c96b2f4860db1b0403afd7593",
+  "version": "0.1.0",
+  "input": {
+    "products": [
+      "80-548900",
+      "LER2938"
+    ],
+    "inventory": {
+      "AA": 1,
+      "AAA": 2
+    },
+    "tools": []
+  },
+  "result": {
+    "scope": "power, included batteries, installation and associated tools for the specified editions",
+    "plan": {
+      "gifts": [
+        {
+          "number": 1,
+          "name": "VTech KidiZoom Camera Pix Plus",
+          "identifier": "80-548900",
+          "sourcePage": {
+            "url": "https://m.media-amazon.com/images/I/C1iYuJD1etS.pdf",
+            "host": "m.media-amazon.com"
+          },
+          "question": null,
+          "sourceNotes": [
+            {
+              "text": "Open the battery covers on the handles by pressing each trigger down. The memory card expands storage. The USB cable is for computer connection.",
+              "url": "https://m.media-amazon.com/images/I/C1iYuJD1etS.pdf"
+            }
+          ],
+          "verifiedAbsences": [],
+          "optionalAccessories": [
+            "microSD card",
+            "micro USB cable"
+          ],
+          "requirements": [
+            {
+              "key": "prep:install",
+              "kind": "prep",
+              "label": "have an adult install the batteries",
+              "count": null,
+              "state": "needs_action",
+              "detail": "to do",
+              "source": "manufacturer",
+              "sourceUrl": "https://m.media-amazon.com/images/I/C1iYuJD1etS.pdf",
+              "resolution": "confirmed",
+              "done": false
+            },
+            {
+              "key": "battery:AA",
+              "kind": "battery",
+              "label": "AA batteries",
+              "count": 4,
+              "state": "needs_action",
+              "detail": "need 4, 1 covered by what you own, buy 3",
+              "source": "manufacturer",
+              "sourceUrl": "https://m.media-amazon.com/images/I/C1iYuJD1etS.pdf",
+              "resolution": "confirmed",
+              "done": false
+            }
+          ]
+        },
+        {
+          "number": 2,
+          "name": "Learning Resources Botley 2.0 Coding Robot 78-piece activity set",
+          "identifier": "LER2938",
+          "sourcePage": {
+            "url": "https://cdn.robotshop.com/media/L/Ler/RB-Ler-51/pdf/botley-the-coding-robot-activity-guide.pdf",
+            "host": "cdn.robotshop.com"
+          },
+          "question": null,
+          "sourceNotes": [
+            {
+              "text": "Install three AAA batteries in the robot and two in the remote programmer using a Phillips screwdriver.",
+              "url": "https://cdn.robotshop.com/media/L/Ler/RB-Ler-51/pdf/botley-the-coding-robot-activity-guide.pdf"
+            }
+          ],
+          "verifiedAbsences": [],
+          "requirements": [
+            {
+              "key": "prep:assemble",
+              "kind": "prep",
+              "label": "assemble it",
+              "count": null,
+              "state": "unresolved",
+              "detail": "not known whether this is needed",
+              "source": "manufacturer",
+              "sourceUrl": "https://cdn.robotshop.com/media/L/Ler/RB-Ler-51/pdf/botley-the-coding-robot-activity-guide.pdf",
+              "resolution": "unknown",
+              "done": false
+            },
+            {
+              "key": "battery:AAA",
+              "kind": "battery",
+              "label": "AAA batteries",
+              "count": 5,
+              "state": "needs_action",
+              "detail": "need 5, 2 covered by what you own, buy 3. 3 for Botley, 2 for Remote Programmer",
+              "source": "manufacturer",
+              "sourceUrl": "https://cdn.robotshop.com/media/L/Ler/RB-Ler-51/pdf/botley-the-coding-robot-activity-guide.pdf",
+              "resolution": "confirmed",
+              "done": false
+            },
+            {
+              "key": "tool:phillips screwdriver",
+              "kind": "tool",
+              "label": "phillips screwdriver",
+              "count": null,
+              "state": "needs_action",
+              "detail": "need a phillips screwdriver",
+              "source": "manufacturer",
+              "sourceUrl": "https://cdn.robotshop.com/media/L/Ler/RB-Ler-51/pdf/botley-the-coding-robot-activity-guide.pdf",
+              "resolution": "confirmed",
+              "done": false
+            },
+            {
+              "key": "prep:install",
+              "kind": "prep",
+              "label": "install the batteries",
+              "count": null,
+              "state": "needs_action",
+              "detail": "to do",
+              "source": "manufacturer",
+              "sourceUrl": "https://cdn.robotshop.com/media/L/Ler/RB-Ler-51/pdf/botley-the-coding-robot-activity-guide.pdf",
+              "resolution": "confirmed",
+              "done": false
+            }
+          ]
+        }
+      ],
+      "shopping": [
+        {
+          "kind": "battery",
+          "item": "AA",
+          "label": "AA batteries",
+          "needed": 4,
+          "owned": 1,
+          "toBuy": 3,
+          "estimated": false,
+          "unresolvedGifts": []
+        },
+        {
+          "kind": "battery",
+          "item": "AAA",
+          "label": "AAA batteries",
+          "needed": 5,
+          "owned": 2,
+          "toBuy": 3,
+          "estimated": false,
+          "unresolvedGifts": []
+        }
+      ],
+      "tools": [
+        {
+          "name": "phillips screwdriver",
+          "giftNumbers": [
+            2
+          ],
+          "owned": false
+        }
+      ],
+      "tonight": {
+        "jobs": [
+          {
+            "giftNumber": 1,
+            "giftName": "VTech KidiZoom Camera Pix Plus",
+            "job": "install",
+            "label": "have an adult install the batteries",
+            "done": false
+          },
+          {
+            "giftNumber": 2,
+            "giftName": "Learning Resources Botley 2.0 Coding Robot 78-piece activity set",
+            "job": "install",
+            "label": "install the batteries",
+            "done": false
+          }
+        ],
+        "openCount": 2,
+        "estimatedMinutes": 0
+      },
+      "inventory": {
+        "AA": 1,
+        "AAA": 2
+      },
+      "counts": {
+        "ready": 0,
+        "needsAction": 5,
+        "unresolved": 1
+      }
+    },
+    "evidence": [
+      {
+        "model": "80-548900",
+        "sources": [
+          {
+            "url": "https://m.media-amazon.com/images/I/C1iYuJD1etS.pdf",
+            "page": 4,
+            "sha256": "6895a08cad2bcfc97dea45c73fd4a66a10dbe774b7529c01a76ddd73189907a3",
+            "quote": "Batteries 4 X AA (AM-3/LR6) batteries (not included)",
+            "role": "publisher manual, distributor copy",
+            "fields": [
+              "battery quantity",
+              "inclusion"
+            ]
+          },
+          {
+            "url": "https://m.media-amazon.com/images/I/C1iYuJD1etS.pdf",
+            "page": 5,
+            "sha256": "6895a08cad2bcfc97dea45c73fd4a66a10dbe774b7529c01a76ddd73189907a3",
+            "quote": "Open the battery covers by separately pressing each trigger downward.",
+            "role": "publisher manual, distributor copy",
+            "fields": [
+              "opening compartment"
+            ]
+          },
+          {
+            "url": "https://m.media-amazon.com/images/I/C1iYuJD1etS.pdf",
+            "page": 6,
+            "sha256": "6895a08cad2bcfc97dea45c73fd4a66a10dbe774b7529c01a76ddd73189907a3",
+            "quote": "Adult assembly required for battery installation.",
+            "role": "publisher manual, distributor copy",
+            "fields": [
+              "installation"
+            ]
+          }
+        ],
+        "reviewedAt": "2026-12-14T14:26:00Z"
+      },
+      {
+        "model": "LER2938",
+        "sources": [
+          {
+            "url": "https://cdn.robotshop.com/media/L/Ler/RB-Ler-51/pdf/botley-the-coding-robot-activity-guide.pdf",
+            "page": 2,
+            "sha256": "7459d255aa348935b385efaf56695a5d626e81ba86b50633d9735f16760496dd",
+            "quote": "Botley requires (3) three AAA batteries. The Remote Programmer requires (2) two AAA batteries.",
+            "role": "publisher manual, distributor copy",
+            "fields": [
+              "battery quantity",
+              "component allocation"
+            ]
+          },
+          {
+            "url": "https://cdn.robotshop.com/media/L/Ler/RB-Ler-51/pdf/botley-the-coding-robot-activity-guide.pdf",
+            "page": 4,
+            "sha256": "7459d255aa348935b385efaf56695a5d626e81ba86b50633d9735f16760496dd",
+            "quote": "To install batteries, first undo the screw with a Phillips screwdriver and remove the battery-compartment door.",
+            "role": "publisher manual, distributor copy",
+            "fields": [
+              "installation",
+              "tool"
+            ]
+          },
+          {
+            "url": "https://www.robot-advance.com/EN/art-botley-2-the-coding-robot-activity-set-6032.htm",
+            "page": null,
+            "sha256": "efb052a3b073754e066f3af2483a73d04a7c4ef75cb5025485bc05314b72f93a",
+            "role": "retailer, inclusion only",
+            "quote": "Battery life: runs on 5 AAA batteries (not included)",
+            "fields": [
+              "inclusion"
+            ]
+          }
+        ],
+        "reviewedAt": "2026-12-14T14:26:00Z"
+      }
+    ],
+    "limitations": [
+      "Additional setup outside the disclosed scope is unassessed."
+    ],
+    "meters": {
+      "products": 2,
+      "modelCalls": 0,
+      "hostedSessions": 0
+    }
+  },
+  "resultSha256": "602266992231bd025ab9f2b553177f2b513521f374061b087327e25eb4f3af05",
+  "checks": [
+    "Free machine entrance",
+    "MCP discovery",
+    "Unsupported purchase declined before payment",
+    "Exact editions eligible",
+    "Preflight retry preserves job",
+    "Job cannot change before checkout",
+    "Missing gateway signature",
+    "Wrong amount rejected",
+    "Wrong audience rejected",
+    "One successful origin response under concurrent delivery",
+    "Engine deducts both stocks",
+    "Shared installation tool",
+    "Byte digest of delivered payload",
+    "Free status and private result",
+    "Ambiguous settlement held for reconciliation",
+    "Free recovered original",
+    "Explicit free agent grant is scoped to the original result",
+    "Agent grant cannot alter the job",
+    "An invitation does not send a message",
+    "Clarification explicitly names the field",
+    "Different chat cannot claim the job",
+    "Same chat consents to sharing one answer",
+    "Revised plan marks tool owned and retains original purchase digest",
+    "Simulated private settlement reconciliation permits free interrupted-response recovery"
+  ],
+  "settlement": null,
+  "adoption": false,
+  "liveMessages": 0,
+  "hostedLuxor": 0
+}

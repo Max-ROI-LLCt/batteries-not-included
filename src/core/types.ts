@@ -10,11 +10,14 @@ export type Source = "photo_text" | "manufacturer" | "listing" | "user" | "estim
 export type Resolution = "confirmed" | "estimated" | "unknown";
 
 export type RequirementKind = "battery" | "supply" | "tool" | "prep";
-export type PrepJob = "charge" | "setup" | "assemble";
+export type PrepJob = "firmware" | "charge" | "setup" | "assemble" | "install";
 
 // ---- Recognition output (what a vision model / fixture hands to the core) ----
 
 export interface BatterySpec {
+  parts?: { name: string; count: number; included?: Tri }[];
+  component?: string | null;
+  inclusionEvidence?: string;
   type: string;
   count: number | null;
   included: Tri;
@@ -36,6 +39,9 @@ export interface OtherItemSpec {
 
 /** Mirrors the structured extraction fields in CLAUDE.md. Text inside is untrusted data. */
 export interface Extraction {
+  /** Internal scope supplied by the verified reader, never read from provider JSON. */
+  componentPowerSection?: boolean;
+  product_category?: ProductCategory;
   product_name: string | null;
   model_or_identifier_if_visible: string | null;
   identified: boolean;
@@ -54,6 +60,11 @@ export interface Extraction {
 // ---- Household state ----
 
 export interface Requirement {
+  demoReplacement?: {quote:string;url:string};
+  /** Public sources with unresolved contradictory specifications. */
+  conflictSources?:string[];
+  parts?: { name: string; count: number; included?: Tri }[];
+  sourceUrl?: string;
   /** Stable identity within a gift: `${kind}:${normalised name}`. Used for merge/replace. */
   key: string;
   kind: RequirementKind;
@@ -71,7 +82,18 @@ export interface Requirement {
   done: boolean;
 }
 
+export const PRODUCT_CATEGORIES = ["board game","electronic toy","camera","robot","sensor","computer","vehicle toy","craft kit","other"] as const;
+export type ProductCategory = typeof PRODUCT_CATEGORIES[number];
+
+export interface BatteryPowerOption { type: string; count: number }
 export interface Gift {
+  visualIdentity?:import("../vision/identity").VisualIdentity;
+  powerChoice?: BatteryPowerOption & { url: string; adapterOwned?: boolean };
+  category?: ProductCategory;
+  atUse?: {heading:string;page:number;text:string;visualReference:boolean;url:string};
+  sourceNotes?: Array<{text: string; url: string}>;
+  publisherUrls?: string[]; missedHosts?: string[];
+  researchFacets?: string[];
   id: string;
   /** User-facing, monotonically increasing, never reused (REMOVE 2). */
   number: number;
@@ -84,8 +106,18 @@ export interface Gift {
   createdByEvent: string;
   /** Online lookup state: "pending" = a lookup was promised and has not been applied yet. Absent = never looked up. */
   lookup?: "pending" | "done";
+  lookupEvent?: string;
+  listingUrl?: string;
+  noPackaging?: boolean;
+  researchIssue?:ResearchIssue;
+  publisherPage?: {appearance?:string;contentsDiagram?:string;marketNote?:string;name:string; url:string};
+  guidePointer?:{label:string;page:number;url:string};
+  editions?: import("./editions").EditionQuestion;
+  proposedIdentity?: { name: string; model: string | null };
+  verifiedAbsences?: Partial<Record<import("./absence").Absence, { quote: string; url: string }>>;
+  optionalAccessories?: string[];
   /** Where researched requirements came from: exact page URL, host and market (from the URL locale, e.g. "US"). */
-  sourcePage?: { url: string; host: string; region: string | null };
+  sourcePage?: { url: string; host: string; region: string | null; kind?: "manufacturer" | "listing"; document?: boolean; sha256?: string };
   /** Private record of the last sandbox CHECK of this gift against its maker page (never published). */
   checked?: { at: number; result: "confirmed" | "updated" | "no_finding" | "conflict"; sha256: string; sessionId: string; mode: "direct" | "transfer"; bytes: number; vmMs: number; url: string };
 }
@@ -108,10 +140,14 @@ export interface EventRecord {
   sentKeys: string[];
 }
 
+export type PhotoIssue = "download" | "format" | "size" | "budget" | "reader" | "unreadable";
+
 export interface HouseholdState {
+  lastPhotoIssue?: PhotoIssue;
   version: 1;
   nextGiftNumber: number;
   gifts: Gift[];
+  focusGiftId?: string;
   /** Owned consumables by normalised name (e.g. "AA": 12). */
   inventory: Record<string, number>;
   ownedTools: string[];
@@ -127,6 +163,16 @@ export interface HouseholdState {
 
 /** Result of an automatic online lookup for one gift. The worker verified the page; the core only applies it. */
 export interface LookupFinding {
+  /** Set by the edition-bound, labeled component power reader. */
+  componentPowerSection?: boolean;
+  atUse?: Omit<NonNullable<Gift["atUse"]>,"url">;
+  demoReplacement?: {type:string;count:number;quote:string};
+  /** Exact maker specification listing excluded batteries and an alternative excluded AC adapter. */
+  powerChoice?: BatteryPowerOption;
+  advice?: string;
+  demoRecommendation?:{count:number;type:string;quote:string};
+  firmwareQuote?: string;
+  manualSha256?: string;
   /** Untrusted until validated: same shape as Extraction (the lookup's own `question_for_user` is ignored). */
   extraction: unknown;
   /**
@@ -140,6 +186,10 @@ export interface LookupFinding {
   canonicalName: string | null;
   /** Exact https URL of the page whose text was checked (manufacturer/listing only). Validated again by the core. */
   url?: string | null;
+  optionalAccessories?: string[];
+  absent?: Partial<Record<import("./absence").Absence, string>>;
+  supplement?: LookupFinding;
+  document?: boolean;
 }
 
 /**
@@ -150,6 +200,7 @@ export type CheckOutcome =
   | {
       ok: true;
       findings: Array<{ type: string; count: number; included: Tri; quote: string }>;
+      operatingEvidence?:string[];
       /** Parser findings the Worker could not confirm in its own copy of the document (dropped). */
       rejected: number;
       identifiers?: { item?: string; upc?: string };
@@ -157,12 +208,22 @@ export type CheckOutcome =
     }
   | { ok: false; reason: "budget" | "limit" | "unavailable" | "timeout" | "document" | "unreadable" };
 
+export type ResearchIssue = "barcode" | "budget" | "service" | "facts" | "edition" | "sources";
+
+export type ConversationIntent =
+  | { kind: "adapter"; giftNumber: number; owned: boolean }
+  | { kind: "battery"; giftNumber: number; battery: BatterySpec }
+  | { kind: "research" | "explain"; giftNumber?: number; noPackaging?: boolean; listingUrl?:string; explainRetry?:boolean }
+  | { kind: "product"; name: string; noPackaging?:boolean; listingUrl?: string; model?: string; correction?: boolean; giftNumber?: number }
+  | { kind: "photo_help" | "clarify" };
+
 export type InboundEvent =
-  | { eventId: string; kind: "text"; text: string }
+  | { eventId:string; kind:"delegated_reply"; message:string }
+  | { eventId: string; kind: "text"; text: string; intent?: ConversationIntent }
   /** Applies the result of a sandbox CHECK for a gift. */
   | { eventId: string; kind: "check"; giftId: string; outcome: CheckOutcome }
   /** Applies (or records the absence of) an online lookup for a gift. `finding: null` = nothing reliable found. */
-  | { eventId: string; kind: "lookup"; giftId: string; finding: LookupFinding | null }
+  | { eventId: string; kind: "lookup"; giftId: string; finding: LookupFinding | null; publisherPage?: {appearance?:string;contentsDiagram?:string;marketNote?:string;name:string;url:string}; issue?: ResearchIssue; guidePointer?:Gift["guidePointer"]; editions?: import("./editions").EditionQuestion; choices?: string[]; publisherUrls?: string[]; missedHosts?: string[]; failure?: "budget" | "unavailable" }
   /** `extraction` is untrusted and is validated by the core before use. */
   | {
       eventId: string;
@@ -170,6 +231,7 @@ export type InboundEvent =
       extraction: unknown;
       /** The photo could not be read because our reader was unavailable (outage, timeout, budget), not because it was unclear. */
       unavailable?: boolean;
+      issue?: PhotoIssue;
     };
 
 export interface HandleResult {
@@ -207,6 +269,7 @@ export interface ShoppingLine {
   toBuy: number;
   /** Gifts whose count or inclusion is unknown; `needed` is then a lower bound. */
   unresolvedGifts: number[];
+  inclusionOpen?: Array<{gift:number;count:number}>;
 }
 
 export interface ToolLine {

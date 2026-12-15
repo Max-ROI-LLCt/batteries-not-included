@@ -1,0 +1,62 @@
+{
+  "category": "Real hosted Luxor execution from a locally invoked candidate executor; public manufacturer guide distributed by Robot Advance",
+  "executedAt": "2026-12-13T23:50:38.257Z",
+  "source": "https://www.robot-advance.com/EN/pj-botley-robot-guide-700.pdf",
+  "sha256": "7459d255aa348935b385efaf56695a5d626e81ba86b50633d9735f16760496dd",
+  "bytes": 1652763,
+  "engine": "pypdf",
+  "parser": "bni-doc-parser/2",
+  "sdkSession": "01a271d0-bd2f-7b3f-bd9c-a043cc8781af",
+  "state": "TERMINATED",
+  "costStatus": "FINAL",
+  "confirmedChargeUsd": "0.000037",
+  "elapsedMs": 3490,
+  "observations": [
+    {
+      "type": "AAA",
+      "count": 3,
+      "included": "unknown",
+      "quote": "Batteries Botley requires (3) three AAA batteries",
+      "confirmedByWorker": "text"
+    },
+    {
+      "type": "AAA",
+      "count": 2,
+      "included": "unknown",
+      "quote": "Remote Programmer requires (2) two AAA batteries",
+      "confirmedByWorker": "text"
+    },
+    {
+      "type": "AAA",
+      "count": 5,
+      "included": "unknown",
+      "quote": "Requires: 5 x 1.5V AAA batteries",
+      "confirmedByWorker": "text"
+    }
+  ],
+  "scope": "Two component counts and their total. Inclusion stayed open in this document. The separate end-to-end consumer CHECK release predates this candidate run.",
+  "delegatedNative": {
+    "category": "Company-controlled delegated job, live Luxor session and customer-initiated Linq clarification",
+    "publisher": "Thames & Kosmos",
+    "title": "Mega Cyborg Hand Experiment Manual",
+    "publisherPage": "https://thamesandkosmos.com/products/mega-cyborg-hand",
+    "source": "https://drive.google.com/file/d/1ijm1F2JDz7vO2ap4xXNYfLFg-y2fUe6-/view?usp=drivesdk",
+    "sha256": "de082b2233b637b796693a20eacb9a350138d9412da1f979fbb1b11954b77f3e",
+    "bytes": 40502804,
+    "pdfPages": 56,
+    "pdfPage": 3,
+    "printedPage": 1,
+    "passage": "You will need: Scissors or diagonal cutters, nail file, Phillips-head screwdriver (PH1 size recommended), ruler, felt-tip marker, plastic cup or mug filled with tap water.",
+    "ordinary": "The Worker received HTTP 429. A separate ordinary fetch returned the publisher page and its instruction link.",
+    "transport": "An independently downloaded, hash-pinned public manual was packaged as a private reference. Lambda streamed the bytes to an offline guest and received bounded passages.",
+    "sdkSession": "01a275e5-b095-733c-8865-c811b1655f28",
+    "state": "TERMINATED",
+    "costStatus": "FINAL",
+    "confirmedChargeUsd": "0.000185",
+    "billedRunningSeconds": 5,
+    "readerElapsedMs": 10195,
+    "outcome": "The original requester recovered newly sourced tools and an inventory-adjusted shopping result. Other preparation fields remained open.",
+    "controlled": true,
+    "payments": 0
+  }
+}

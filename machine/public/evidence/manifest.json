@@ -1,0 +1,31 @@
+{
+  "algorithm": "sha256",
+  "downloadPaths": {
+    "index.html": "inspector-source.txt",
+    "investigations.html": "investigations-source.txt"
+  },
+  "deliveryNote": "The edge may insert scripts in the rendered HTML. The plain-text download preserves its exact original bytes.",
+  "files": {
+    "investigations.html": "7bb0d221991130f8468af4f6f7ae6649b90d8d1e744914651efd0b6226259759",
+    "investigations-source.txt": "7bb0d221991130f8468af4f6f7ae6649b90d8d1e744914651efd0b6226259759",
+    "machine-live.json": "9e623e3ea3ba8ddffaddcc13f1948410812acf4924472c5757f94c1dd4906045",
+    "inspector-source.txt": "53f4164fc0c25997720fa6d283676eac71942f04786ccda1b9d1b1db1956752e",
+    "commercial-local.json": "dacf93109fdd91ec05816949bbac9aa0dcb55152635943c026fa2ad32723241b",
+    "commercial-local-revision.json": "0b2f2a663676961aa4baa04d8816a1645307a25ab945f8e1d0e74d3cc7fd1438",
+    "capabilities.json": "c0c7c42f04afd703dca0c6d686e0f3d173fa083eaa7538e27ddf558b62f8a91a",
+    "consumer-release.json": "22023272933a2c3063f37609e9d4eae958e6d129514c9a2c629859d94210dfea",
+    "linq-field.json": "03a7d55f05b47ce320ca58ece2a113dd373272a41f5a8b35e76cbb998046a167",
+    "shelled-browser.json": "7c91ce29922e11aee6573ea4c241d34c56f6b93afa4278137e29a0fe80890752",
+    "luxor-hosted.json": "851ad73716c65b6d78f716c68e681db25fd66333e8bd9e430f6fcd6f1a0adb61",
+    "native-local.json": "d85248e63d02c27c09c811ff29de4cfaec255471089b0bf6897c6363e95f517c",
+    "research-outcomes.json": "1f398e482950a9c8f546cd2fd792d3a0de593a5652846057a1ed1fc1aee4e76b",
+    "fetch-local.json": "c353e581b1a422d3284cff4dd6bf8b955a003a42a75890956180166c746ebf00",
+    "inspector.css": "52dad1dfaa3b93e20b836b4dff30d3859a93b36362c0f90ca954268e22247bb7",
+    "index.html": "53f4164fc0c25997720fa6d283676eac71942f04786ccda1b9d1b1db1956752e",
+    "commercial-purchase.json": "d9c25b099253411cd14c9d40720e2bf2f62cc84fa3b6f1cfa47da086576143be",
+    "verify-settlement.py": "8e860a254c60eb85d01ec14b1fe571d0a948430d6513f7ece378792e503e7233",
+    "export-delivery.py": "b788d548a1fef0bcb8f28fefb9349c5fb8b07c688204ebc0afa9ef28fdc4de08",
+    "inspector-walkthrough.webm": "b1408f1cb3f2a455ea99dff697bb55d8d457aa777ab58ec760bec4e82ac9e732",
+    "walkthrough.json": "c6c2f591ef48a08c624b68547a9165d4f2421f538763bb43266231112d7074df"
+  }
+}

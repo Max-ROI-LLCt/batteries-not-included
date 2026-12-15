@@ -1,0 +1,9 @@
+{
+  "description": "Product Readiness Intelligence by Kingan Logic. Check editions, sources and household shopping needs. A two-product plan was purchased and recovered on Base. Free inspection is live. General checkout is closed.",
+  "starter_prompts": [
+    "Find the published instructions for 80-548900.",
+    "I have 1 AA and 2 AAA. Prepare a shopping plan for LER2938 and 80-548900.",
+    "What does your readiness service cover and cost?",
+    "Show me the evidence for LER2938."
+  ]
+}

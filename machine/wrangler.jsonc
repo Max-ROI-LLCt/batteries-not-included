@@ -1,0 +1,11 @@
+{
+  "name":"bni-machine-readiness","main":"worker.ts","compatibility_date":"2026-12-01",
+  "version_metadata":{"binding":"RELEASE"},
+  "workers_dev":false,"preview_urls":false,
+  "routes":[{"pattern":"batteries.kinganlogic.com/readiness/*","zone_name":"kinganlogic.com"},{"pattern":"batteries.kinganlogic.com/evidence*","zone_name":"kinganlogic.com"},{"pattern":"batteries.kinganlogic.com/.well-known/mcp.json","zone_name":"kinganlogic.com"}],
+  "assets":{"directory":"./public","binding":"ASSETS","run_worker_first":true},
+  "vars":{"COMMERCIAL_ENABLED":"0","PUBLIC_DELEGATION":"1","HUMAN_ENABLED":"1","LINQ_PUBLIC_NUMBER":"+14152946420"},
+  "durable_objects":{"bindings":[{"name":"ORDERS","class_name":"ReadinessOrders"}]},
+  "services":[{"binding":"PILOT_HUMAN","service":"bni-readiness-pilot","entrypoint":"HumanBridge"}],
+  "migrations":[{"tag":"v1","new_sqlite_classes":["ReadinessOrders"]}]
+}

@@ -1,0 +1,139 @@
+[
+  {
+    "name": "VTech KidiZoom Camera Pix Plus",
+    "model": "80-548900",
+    "aliases": [
+      "KidiZoom Camera Pix Plus"
+    ],
+    "urls": [
+      "https://www.vtechkids.com/product/detail/19905/about_vtech/",
+      "https://m.media-amazon.com/images/I/C1iYuJD1etS.pdf"
+    ],
+    "manual": "https://m.media-amazon.com/images/I/C1iYuJD1etS.pdf",
+    "sha256": "6895a08cad2bcfc97dea45c73fd4a66a10dbe774b7529c01a76ddd73189907a3",
+    "reviewedAt": "2026-12-14T14:26:00Z",
+    "batteries": [
+      {
+        "count": 4,
+        "type": "AA",
+        "included": "no",
+        "evidence": "Batteries 4 X AA (AM-3/LR6) batteries (not included)"
+      }
+    ],
+    "tools": [],
+    "optional": [
+      "microSD card",
+      "micro USB cable"
+    ],
+    "install": "Adult assembly required for battery installation.",
+    "advice": "Open the battery covers on the handles by pressing each trigger down. The memory card expands storage. The USB cable is for computer connection.",
+    "evidence": [
+      {
+        "url": "https://m.media-amazon.com/images/I/C1iYuJD1etS.pdf",
+        "page": 4,
+        "sha256": "6895a08cad2bcfc97dea45c73fd4a66a10dbe774b7529c01a76ddd73189907a3",
+        "quote": "Batteries 4 X AA (AM-3/LR6) batteries (not included)",
+        "role": "publisher manual, distributor copy",
+        "fields": [
+          "battery quantity",
+          "inclusion"
+        ]
+      },
+      {
+        "url": "https://m.media-amazon.com/images/I/C1iYuJD1etS.pdf",
+        "page": 5,
+        "sha256": "6895a08cad2bcfc97dea45c73fd4a66a10dbe774b7529c01a76ddd73189907a3",
+        "quote": "Open the battery covers by separately pressing each trigger downward.",
+        "role": "publisher manual, distributor copy",
+        "fields": [
+          "opening compartment"
+        ]
+      },
+      {
+        "url": "https://m.media-amazon.com/images/I/C1iYuJD1etS.pdf",
+        "page": 6,
+        "sha256": "6895a08cad2bcfc97dea45c73fd4a66a10dbe774b7529c01a76ddd73189907a3",
+        "quote": "Adult assembly required for battery installation.",
+        "role": "publisher manual, distributor copy",
+        "fields": [
+          "installation"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "Learning Resources Botley 2.0 Coding Robot 78-piece activity set",
+    "model": "LER2938",
+    "aliases": [
+      "Botley 2.0 78-piece activity set"
+    ],
+    "urls": [
+      "https://www.learningresources.com/item-botleyr-the-coding-robot-2-activity-set",
+      "https://cdn.robotshop.com/media/L/Ler/RB-Ler-51/pdf/botley-the-coding-robot-activity-guide.pdf"
+    ],
+    "manual": "https://cdn.robotshop.com/media/L/Ler/RB-Ler-51/pdf/botley-the-coding-robot-activity-guide.pdf",
+    "sha256": "7459d255aa348935b385efaf56695a5d626e81ba86b50633d9735f16760496dd",
+    "reviewedAt": "2026-12-14T14:26:00Z",
+    "batteries": [
+      {
+        "count": 3,
+        "type": "AAA",
+        "included": "no",
+        "evidence": "Botley requires (3) three AAA batteries.",
+        "component": "Botley",
+        "inclusion_evidence": "Battery life: runs on 5 AAA batteries (not included)"
+      },
+      {
+        "count": 2,
+        "type": "AAA",
+        "included": "no",
+        "evidence": "The Remote Programmer requires (2) two AAA batteries.",
+        "component": "Remote Programmer",
+        "inclusion_evidence": "Battery life: runs on 5 AAA batteries (not included)"
+      }
+    ],
+    "tools": [
+      {
+        "name": "Phillips screwdriver",
+        "evidence": "To install batteries, first undo the screw with a Phillips screwdriver and remove the battery-compartment door."
+      }
+    ],
+    "optional": [],
+    "install": "Batteries should be installed or replaced by an adult.",
+    "advice": "Install three AAA batteries in the robot and two in the remote programmer using a Phillips screwdriver.",
+    "evidence": [
+      {
+        "url": "https://cdn.robotshop.com/media/L/Ler/RB-Ler-51/pdf/botley-the-coding-robot-activity-guide.pdf",
+        "page": 2,
+        "sha256": "7459d255aa348935b385efaf56695a5d626e81ba86b50633d9735f16760496dd",
+        "quote": "Botley requires (3) three AAA batteries. The Remote Programmer requires (2) two AAA batteries.",
+        "role": "publisher manual, distributor copy",
+        "fields": [
+          "battery quantity",
+          "component allocation"
+        ]
+      },
+      {
+        "url": "https://cdn.robotshop.com/media/L/Ler/RB-Ler-51/pdf/botley-the-coding-robot-activity-guide.pdf",
+        "page": 4,
+        "sha256": "7459d255aa348935b385efaf56695a5d626e81ba86b50633d9735f16760496dd",
+        "quote": "To install batteries, first undo the screw with a Phillips screwdriver and remove the battery-compartment door.",
+        "role": "publisher manual, distributor copy",
+        "fields": [
+          "installation",
+          "tool"
+        ]
+      },
+      {
+        "url": "https://www.robot-advance.com/EN/art-botley-2-the-coding-robot-activity-set-6032.htm",
+        "page": null,
+        "sha256": "efb052a3b073754e066f3af2483a73d04a7c4ef75cb5025485bc05314b72f93a",
+        "role": "retailer, inclusion only",
+        "quote": "Battery life: runs on 5 AAA batteries (not included)",
+        "fields": [
+          "inclusion"
+        ]
+      }
+    ]
+  }
+]

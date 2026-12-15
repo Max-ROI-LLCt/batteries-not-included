@@ -1,0 +1,32 @@
+[
+  {
+    "name": "Xbox Series X Wireless Controller",
+    "source": "https://www.ifixit.com/api/2.0/wikis/CATEGORY/Xbox_Series_X_Wireless_Controller",
+    "sha256": "f31d88f19ac850baf455ed1eeabd540ac3787e41ec556d03149f5d13167227f8"
+  },
+  {
+    "name": "Apple USB SuperDrive",
+    "source": "https://www.ifixit.com/api/2.0/wikis/CATEGORY/Apple_USB_SuperDrive",
+    "sha256": "3238aab9478b1cc4e67c394d10907103c5d9afd2f9edb8c2d11c47f70a0b48aa"
+  },
+  {
+    "name": "Sony WH-1000XM5",
+    "source": "https://www.ifixit.com/api/2.0/wikis/CATEGORY/Sony_WH-1000XM5",
+    "sha256": "3b177034658cc92a5907649cb0fbba808319b7d505c8b3e92e1366acd69a7c2e"
+  },
+  {
+    "name": "Sony WH-1000XM4",
+    "source": "https://www.ifixit.com/api/2.0/wikis/CATEGORY/Sony_WH-1000XM4",
+    "sha256": "afa5a8bc514625f22b644059d86b82bb78109e172ffab6795c1227c32f693d2d"
+  },
+  {
+    "name": "iRobot Roomba 675",
+    "source": "https://www.ifixit.com/api/2.0/wikis/CATEGORY/iRobot_Roomba_675",
+    "sha256": "47f6f10b6132434defa81d8a58459a988bdec18beaccad84601989c3209ee26c"
+  },
+  {
+    "name": "iRobot Roomba 694",
+    "source": "https://www.ifixit.com/api/2.0/wikis/CATEGORY/iRobot_Roomba_694",
+    "sha256": "82e4529aa851e98cfe4cce932662ddf23d3e17b41aceda687f5a6e74f1c21a45"
+  }
+]

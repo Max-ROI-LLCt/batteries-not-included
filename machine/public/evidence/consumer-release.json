@@ -1,0 +1,62 @@
+{
+  "category": "Production deployment with seeded diagnostic state; genuine user report recorded separately in aggregate",
+  "sourceCommit": "c342328b4ede3de513a2532eae6ce6986d74e43b",
+  "rollout": "2026-12-14T09:51:03.043869Z",
+  "allocation": [
+    {
+      "version_id": "3de5015f-5e87-4ea6-927a-58aac8106673",
+      "percentage": 100
+    }
+  ],
+  "rollback": "c4584cfb-ba63-4bb3-8cac-2228df8bf764",
+  "checked": "2026-12-14T09:53:29.182Z",
+  "hosts": [
+    {
+      "host": "https://batteries.kinganlogic.com",
+      "http": 200,
+      "health": {
+        "ok": true,
+        "service": "batteries-not-included",
+        "version": "0.11.6",
+        "storage": "ok"
+      },
+      "reply": "I couldn't retrieve that attachment. Nothing was added from that photo. You can send the gift name or model instead, such as “It’s Hasbro Operation.”"
+    },
+    {
+      "host": "https://batteries-not-included.t-logandavis.workers.dev",
+      "http": 200,
+      "health": {
+        "ok": true,
+        "service": "batteries-not-included",
+        "version": "0.11.6",
+        "storage": "ok"
+      },
+      "reply": "I couldn't retrieve that attachment. Nothing was added from that photo. You can send the gift name or model instead, such as “It’s Hasbro Operation.”"
+    }
+  ],
+  "liveMessagesCreated": 0,
+  "signedWebhookRegression": {
+    "revision": "c342328b4ede3de513a2532eae6ce6986d74e43b",
+    "verifiedChecks": 61,
+    "providerEgress": "intercepted Linq, Azure and Luxor",
+    "checks": [
+      "PASS  duplicate delivery of the same event_id sends nothing more  [outcome=queued]",
+      "PASS  the name fallback obtains the source-checked battery reply",
+      "PASS  redelivery keeps one lookup for the new gift"
+    ],
+    "logSha256": "07b153ed4c24ac58476ca801cf39efa80441eb14abaeb95b4fe90ea5e928960c"
+  },
+  "outsideVerificationAfterDeployment": "none observed",
+  "connectionRelease": {
+    "release": "0.11.8",
+    "sourceCommit": "855a23860c21afd45795beaeb07dfd328eba4a77",
+    "deployedWorker": "0af97695-91d9-43d5-9f19-5b075eed93fd",
+    "rollbackWorker": "3de5015f-5e87-4ea6-927a-58aac8106673",
+    "behavior": "Customer starts a text from a scoped job reference, reviews the field and confirms one answer. STOP and DELETE revoke the connection.",
+    "revocationRepair": {
+      "sourceCommit": "f8190501e9fe242948f903ad28f90980b12c1a8f",
+      "deployedWorker": "2b965268-9b41-40fd-ad29-23122e819bd4",
+      "behavior": "Revocation takes effect even when the opt-out acknowledgment requires delivery retry."
+    }
+  }
+}

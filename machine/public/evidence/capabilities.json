@@ -1,0 +1,163 @@
+{
+  "date": "2026-12-15",
+  "production": {
+    "version": "0.11.12",
+    "commit": "93a40d7130cce7229ef32c3b224fe89509cf08fb",
+    "workerVersion": "366fd7e9-d3aa-44fa-b017-6a5717086f58"
+  },
+  "competition": {
+    "version": 12,
+    "realUsers": 8,
+    "peerReviewsGiven": 0,
+    "peerReviewsReceived": 1,
+    "linkedChanges": 1
+  },
+  "claims": [
+    {
+      "claim": "Linq gift intake",
+      "category": "Live consumer use",
+      "outcome": "Native iMessage and Android RCS reached BNI. Photo processing failed in some reported journeys. The historic failure stage is unknown.",
+      "receipt": "linq-field.json"
+    },
+    {
+      "claim": "Shelled household demonstration",
+      "category": "Live implementation",
+      "outcome": "Three household journeys render calculations from the shared engine. The recovered UI passed 64 independent local browser checks.",
+      "receipt": "shelled-browser.json"
+    },
+    {
+      "claim": "Luxor manual verification",
+      "category": "Hosted execution and final provider bill",
+      "outcome": "A controlled delegated job recovered edition-matched preparation tools from a 40.5 MB manufacturer manual in a disposable offline VM. Final charge $0.000185.",
+      "receipt": "luxor-hosted.json"
+    },
+    {
+      "claim": "Machine readiness plan",
+      "category": "Local Workerd + SQLite",
+      "outcome": "Two source-backed gifts, stock deductions, tool ownership and duplicate-safe delivery. Gateway signing and the consenting participant were simulated.",
+      "receipt": "commercial-local-revision.json"
+    },
+    {
+      "claim": "Unfamiliar-product research",
+      "category": "Fresh discovery and captured-source replay",
+      "outcome": "Four new names across consumer categories. Zero complete first answers or recoveries. The keyboard power source and the thermometer cell specification reached SHOP.",
+      "receipt": "research-outcomes.json"
+    },
+    {
+      "claim": "Outside adoption",
+      "category": "Official competition aggregate",
+      "outcome": "Eight outside users in the December 15 competition readback. One peer tester is listed separately."
+    },
+    {
+      "claim": "Commercial plan fulfillment",
+      "category": "Finalized Base transfer, seller order and buyer-attested free recovery",
+      "outcome": "A separately operated buyer paid 0.01 USDC. The quoted and delivered plan hash matched after checkout closed. The project owner attests that the buyer used personal funds. Public checkout is closed.",
+      "receipt": "commercial-purchase.json"
+    },
+    {
+      "claim": "Fetch shopping decision",
+      "category": "Hosted Fetch and owner UI acceptance",
+      "outcome": "A signed caller recovered a two-product preflight. The owner verified the exact Botley battery and installation evidence in ASI:One."
+    },
+    {
+      "claim": "Public delegated readiness and human consent",
+      "category": "Live free service and company-controlled acceptance",
+      "outcome": "A requester obtained a shopping plan and a customer initiated one Android RCS clarification. The original signer recovered the adjusted result and native research on the same job.",
+      "receipt": "luxor-hosted.json"
+    },
+    {
+      "claim": "Supplies-only shopping helper",
+      "category": "Deployed consumer release; local two-participant webhook acceptance",
+      "outcome": "A parent can forward an expiring invitation. The helper can report what they find. The parent can confirm receipt, mark supplies available or revoke access. A two-phone handset test remains outstanding."
+    }
+  ],
+  "chronology": [
+    [
+      "2026-12-12",
+      "v1",
+      "First consumer gift intake, SHOP and evening preparation views."
+    ],
+    [
+      "2026-12-13",
+      "v2",
+      "Luxor CHECK independently reads a publisher document."
+    ],
+    [
+      "2026-12-13",
+      "v3",
+      "Private Shelled Christmas Eve Board."
+    ],
+    [
+      "2026-12-13",
+      "v4",
+      "Retrospective records stock-aware shopping, Board security, diagnostics and the public household demo."
+    ],
+    [
+      "2026-12-14",
+      "v5",
+      "Retry-safe genuine usage reporting."
+    ],
+    [
+      "2026-12-14",
+      "v6",
+      "Contextual photo failure recovery and product-name fallback."
+    ],
+    [
+      "2026-12-14",
+      "private candidate",
+      "Machine commercial origin and native public-document recovery tested locally."
+    ],
+    [
+      "2026-12-14",
+      "v7 and v8",
+      "Live machine evidence inspector, official MCP Registry entry and hosted Fetch discovery."
+    ],
+    [
+      "2026-12-14",
+      "consumer 0.11.8",
+      "Public delegated jobs can connect a consenting customer through the verified Linq line. A controlled native research run added requirements to the same job."
+    ],
+    [
+      "2026-12-14",
+      "Commercial fulfillment",
+      "A separately operated purchasing agent paid for a two-product plan. Seller and buyer checked the committed result. The buyer recovered it after the window closed."
+    ],
+    [
+      "2026-12-15",
+      "consumer 0.11.9 / Merry Shipmas v10",
+      "Four AA now carry across the three demo paths. An installation from separate supplies covers the camera without adding stock. Linked to received peer feedback."
+    ],
+    [
+      "2026-12-15",
+      "consumer 0.11.11 / Merry Shipmas v11",
+      "A timed household plan separates hands-on work from charging. The private Board prints a full guide or a supplies-only battery sheet. Both live consumer hosts returned the new release."
+    ],
+    [
+      "2026-12-15",
+      "consumer 0.11.12 / Merry Shipmas v12",
+      "A helper can privately join a four-hour battery shopping trip. Found, received and available quantities update separately. Both hosts verified."
+    ]
+  ],
+  "judging": [
+    {
+      "criterion": "Progress during the hackathon",
+      "weight": 40,
+      "evidence": "Twelve published competition versions and dated production receipts. Progress breaks ties."
+    },
+    {
+      "criterion": "Functioning product and challenge proof",
+      "weight": 20,
+      "evidence": "Live Linq intake, three Shelled household journeys and a terminated Luxor session with source and charge."
+    },
+    {
+      "criterion": "Verified outside-user adoption",
+      "weight": 20,
+      "evidence": "Eight outside users, one received review, zero reviews given and one feedback-linked improvement in the December 15 competition readback."
+    },
+    {
+      "criterion": "Craft and memorability",
+      "weight": 20,
+      "evidence": "Try the public household journeys. Inspect stock deductions, tool ownership and the evening checklist."
+    }
+  ]
+}

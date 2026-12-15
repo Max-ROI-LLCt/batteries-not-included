@@ -1,0 +1,51 @@
+"""Offline independent verification of both public deliveries, evidence claims and the wallet-free inspector."""
+import hashlib,json,re
+from html.parser import HTMLParser
+from pathlib import Path
+from urllib.parse import urlsplit
+root=Path(__file__).parent/"public"/"evidence"
+def load(name):
+    return json.loads((root/name).read_bytes())
+def verify(value,message):
+    if not value:raise ValueError(message)
+manifest=load("manifest.json")["files"]
+verify(set(manifest)=={f.name for f in root.iterdir() if f.name!="manifest.json"},"Asset inventory differs")
+for name,digest in manifest.items():
+    verify(re.fullmatch(r"[a-z][a-z0-9.-]*",name) and hashlib.sha256((root/name).read_bytes()).hexdigest()==digest,name)
+for name in ("commercial-local.json","commercial-local-revision.json"):
+    r=load(name);result=r["result"]
+    wire=json.dumps(result,separators=(",",":"),ensure_ascii=False).encode()
+    verify(hashlib.sha256(wire).hexdigest()==r["resultSha256"],name+" result hash")
+    cells=[(i["item"],i["needed"],i["owned"],i["toBuy"]) for i in result["plan"]["shopping"] if not i["estimated"]]
+    verify(cells==[("AA",4,1,3),("AAA",5,2,3)] and len(result["plan"]["shopping"])==2,name+" arithmetic")
+    verify(any(x["name"]=="phillips screwdriver" and not x["owned"] for x in result["plan"]["tools"]),name+" tool")
+    verify(r["settlement"] is None and r["adoption"] is False,name+" evidence category")
+    verify(set(r["input"]["products"])=={s["model"] for s in result["evidence"]},name+" edition mismatch")
+    for g in result["evidence"]:
+        for source in g["sources"]:
+            verify(source["url"].startswith("https://") and re.fullmatch(r"[a-f0-9]{64}",source["sha256"]) and len(source["quote"])>15,"Source reference")
+class Links(HTMLParser):
+    def handle_starttag(self,tag,attrs):
+        values=dict(attrs)
+        if tag=="a" and values.get("href"):
+            target=values["href"]
+            if not target.startswith(("#","/")) and not urlsplit(target).scheme:verify(target in manifest or target=="manifest.json","Broken local link "+target)
+Links().feed((root/"index.html").read_text())
+viewer=(root/"investigations.html").read_text()
+Links().feed(viewer)
+verify((root/"investigations-source.txt").read_bytes()==(root/"investigations.html").read_bytes(),"Viewer download differs")
+verify("PDF page 3 · printed page 1" in viewer and "Recorded Luxor session" in viewer and "<script" not in viewer and "TERMINATED" in viewer,"Unexpected investigation evidence")
+from html import unescape
+for record in [load("luxor-hosted.json"),load("luxor-hosted.json")["delegatedNative"]]:
+    verify(record["sdkSession"] not in viewer and record["confirmedChargeUsd"] in viewer,"Redaction or provider charge changed")
+verify(load("luxor-hosted.json")["delegatedNative"]["passage"] in unescape(viewer),"Quoted native evidence drift")
+for claim in load("capabilities.json")["claims"]:
+    if "receipt" in claim:verify(claim["receipt"] in manifest,claim["claim"])
+luxor=load("luxor-hosted.json")
+verify(luxor["state"]=="TERMINATED" and luxor["costStatus"]=="FINAL" and luxor["confirmedChargeUsd"]=="0.000037","Luxor finality")
+combined=luxor["delegatedNative"]
+verify(combined["state"]=="TERMINATED" and combined["costStatus"]=="FINAL" and 0<float(combined["confirmedChargeUsd"])<=0.05,"Delegated session billing")
+verify(combined["bytes"]>32*1024**2 and combined["pdfPage"]==3 and "ruler" in combined["passage"],"Streamed native readiness evidence")
+verify(load("native-local.json")["hostedSessions"]==0,"Simulated executor label")
+verify(all(c["passed"] for browser in load("shelled-browser.json")["browsers"] for c in browser["checks"]),"Live Shelled acceptance")
+print(f"Verified {len(manifest)} public artifacts, both delivery digests, household arithmetic, local evidence links and sponsor receipt boundaries.")
