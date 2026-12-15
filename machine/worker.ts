@@ -1,31 +1,50 @@
 import {offerPreview} from "./offer-preview";
 import { publishedOffers } from "./public-offers";
+import {acceptingOffers,offerInstructions} from "./availability";
+import {offerContracts} from "./offer-contract";
+import {inspectAuthorization} from "./quote-payment";
+import {selectedOffer,qualificationOpen,servicePolicy} from "./offers";
 import {DurableObject,WorkerEntrypoint} from "cloudflare:workers";
 import {publicImage} from "./image";
 import {Orders,policy,json} from "./orders";
-import {coverage,instructions,manifest,openapi,registry,rpc} from "./contract";
+import {coverage,instructions,manifest,registry,rpc} from "./contract";
 import {ORIGIN,PREFIX,sha,verifyPayment,purchaseEnabled,type GatewayAuthorization} from "./payment";
 import policies from "./policies.json";
 import sourceLock from "./source-lock.json";
 import publicEvidence from "./public/evidence/manifest.json";
-interface Bindings {RELEASE?:{id:string};ASSETS?:Fetcher;ORDERS:DurableObjectNamespace<ReadinessOrders>;COMMERCIAL_ENABLED?:string;QUALIFICATION_JOB_ID?:string;HUMAN_ENABLED?:string;DELEGATION_PILOT_SECRET?:string;PUBLIC_DELEGATION?:string;PILOT_HUMAN?:{respond(chat:string,text:string):Promise<string>;revoke(chat:string):Promise<void>}}
+interface Bindings {SETTLEMENT_MODE?:string;QUALIFICATION_OWNER_SHA256?:string;ENABLED_PAID_OFFERS?:string;GATEWAY_BOUND_OFFERS?:string;RELEASE?:{id:string};ASSETS?:Fetcher;ORDERS:DurableObjectNamespace<ReadinessOrders>;COMMERCIAL_ENABLED?:string;QUALIFICATION_JOB_ID?:string;EXTRA_CHECKOUT?:string;QUALIFICATION_OFFER?:string;EXTRA_JOB_ID?:string;HUMAN_ENABLED?:string;DELEGATION_PILOT_SECRET?:string;PUBLIC_DELEGATION?:string;PILOT_HUMAN?:{respond(chat:string,text:string):Promise<string>;revoke(chat:string):Promise<void>}}
 export class ReadinessOrders extends DurableObject<Bindings>{
  private orders=new Orders(this.ctx.storage,this.env as unknown as Record<string,string|undefined>);
  async execute(action:string,owner:string,data:unknown,auth?:GatewayAuthorization){
-  const answer=await this.orders.execute(action,owner,data,auth);
-  if(action==="delegate" && this.orders.pendingResearch())await this.ctx.storage.setAlarm(Date.now());
-  else if((action==="preflight" || action==="research" || action==="delegate") && await this.ctx.storage.getAlarm()===null)await this.ctx.storage.setAlarm(Date.now()+900000);
+  // Install a wake-up before any operation that can create a durable order or watch.
+  if(["preflight","delegate","research"].includes(action) || auth)await this.wake(Date.now()+30000);
+  const execution=this.orders.execute(action,owner,data,auth);
+  if(action==="recover-research" || auth)this.ctx.waitUntil(execution.then(()=>{}));
+  const answer=await execution;
+  if(action==="preflight" && this.env.SETTLEMENT_MODE==="finalized-base-v1" && answer.ok){
+   const q=await answer.clone().json() as {id:string;purchasable?:boolean;status?:string};
+   if(q.purchasable){
+    if(q.status!=="offer_quote")return json({...q,purchasable:false,action:"Include offer and payer to prepare a nonce-bound quote."});
+    try{await this.orders.arm(q.id);}catch{return json({error:"settlement_observer_unavailable"},503);}
+   }
+  }
+  if(auth && this.orders.nextWatch()!==null)await this.wake(Date.now()+100);
+  if(action==="delegate" && this.orders.pendingResearch())await this.wake(Date.now());
   return answer;
  }
+ private async wake(at:number){const current=await this.ctx.storage.getAlarm();if(current===null || current>at)await this.ctx.storage.setAlarm(at);}
  override async alarm(){
+   await this.ctx.storage.setAlarm(Date.now()+30000);
    this.orders.clean();
+   await this.orders.advanceSettlement();
    await this.orders.advanceResearch();
-   if(this.orders.pendingResearch())await this.ctx.storage.setAlarm(Date.now());
-   else{
-     const r=this.ctx.storage.sql.exec("SELECT min(expires) AS next FROM (SELECT expires FROM orders UNION ALL SELECT expires FROM research)").one();
-     if(typeof r.next==="number")await this.ctx.storage.setAlarm(r.next);
-   }
+   const row=this.ctx.storage.sql.exec("SELECT min(expires) AS expiry FROM (SELECT expires FROM orders WHERE expires>? UNION ALL SELECT expires FROM research WHERE expires>?)",Date.now(),Date.now()).one();
+   const times=[row.expiry,this.orders.nextWatch(),this.orders.pendingResearch()?Date.now():null].filter((v):v is number=>typeof v==="number");
+   // An execute request can interleave while an RPC read is pending. Recompute from durable rows here.
+   if(times.length)await this.ctx.storage.setAlarm(Math.max(Date.now()+100,Math.min(...times)));
+   else await this.ctx.storage.deleteAlarm();
  }
+ totals(){return this.orders.publicTotals();}
  human(chat:string,text:string){return this.orders.human(chat,text);}
  revoke(chat:string){this.orders.revoke(chat);}
  reconcile(id:string,tx:string){this.orders.reconcile(id,tx);}
@@ -46,8 +65,13 @@ async function body(req:Request){
 }
 export default {async fetch(req:Request,env:Bindings){
  const u=new URL(req.url);
+ // The documented fixed JWT identifies the operation and price. It does not identify the
+ // EIP-3009 authorization. There is no qualified origin adapter for the additional offers yet.
+ const hasBoundOfferTransport=env.SETTLEMENT_MODE==="finalized-base-v1";
+ const sale=hasBoundOfferTransport?acceptingOffers(env):[];
+ const discover=sale.length?{...manifest,accepting:sale}:manifest;
  if(u.origin===ORIGIN && !u.search && ["GET","HEAD"].includes(req.method)){
-   if(u.pathname==="/.well-known/mcp.json")return json(manifest);
+   if(u.pathname==="/.well-known/mcp.json")return json(discover);
    if(u.pathname==="/evidence/manifest.json"){
      // Serve the exact deployment's reviewed file hashes even while static assets propagate.
      const body=req.method==="HEAD"?null:JSON.stringify(publicEvidence,null,2)+"\n";
@@ -63,8 +87,10 @@ export default {async fetch(req:Request,env:Bindings){
  if(u.origin!==ORIGIN || !u.pathname.startsWith(PREFIX+"/") || u.search || u.hash || (req.headers.get("origin") && req.headers.get("origin")!==ORIGIN))return json({error:"unknown_origin"},404);
  const path=u.pathname.slice(PREFIX.length);
  if(req.method==="GET" || req.method==="HEAD"){
-  const known:Record<string,unknown>={"/.well-known/mcp.json":manifest,"/.well-known/mcp-server.json":registry,"/openapi.json":openapi,"/pricing":{...coverage,offers:publishedOffers(env.COMMERCIAL_ENABLED),checkoutEnabled:env.COMMERCIAL_ENABLED==="1",qualificationOnly:env.COMMERCIAL_ENABLED==="qualification"},"/legal":policies,"/version":{version:registry.version,service:registry.name,sourceSha256:sourceLock.sha256,workerVersionId:env.RELEASE?.id??null}};
-  if(path==="/llms.txt")return new Response(req.method==="HEAD"?null:instructions,{headers:{"content-type":"text/plain; charset=utf-8"}});
+  if(path==="/settlement-summary"){const data=await env.ORDERS.getByName("v1").totals();return req.method==="HEAD"?new Response(null,{headers:json(data).headers}):json(data);}
+  const planMode=hasBoundOfferTransport?env.COMMERCIAL_ENABLED:"0";
+  const known:Record<string,unknown>={"/.well-known/mcp.json":discover,"/.well-known/mcp-server.json":registry,"/openapi.json":offerContracts(sale),"/pricing":{...coverage,offers:publishedOffers(planMode,sale),checkoutEnabled:planMode==="1" || sale.length>0,qualificationOnly:planMode==="qualification"},"/legal":policies,"/version":{version:registry.version,service:registry.name,sourceSha256:sourceLock.sha256,workerVersionId:env.RELEASE?.id??null}};
+  if(path==="/llms.txt")return new Response(req.method==="HEAD"?null:instructions+offerInstructions(sale),{headers:{"content-type":"text/plain; charset=utf-8"}});
   if(Object.hasOwn(known,path)){
     const response=json(known[path]);
     return req.method==="HEAD"?new Response(null,{headers:response.headers}):response;
@@ -72,13 +98,16 @@ export default {async fetch(req:Request,env:Bindings){
  }
  if(req.method!=="POST")return json({error:"method"},405);
  if(path==="/api/v1/identify-image"){const r=await publicImage(req);return json(r.value,r.status);}
+ const offer=selectedOffer(req.url,req.method);
+ // An unconfigured route has the same public behavior as an unknown path.
+ if(offer && offer!=="plan" && !sale.some(row=>row.id===offer) && env.EXTRA_CHECKOUT!=="qualification")return json({error:"unknown_path"},404);
  let value;try{value=await body(req);}catch{return json({error:"invalid_json_or_size"},400);}
- if(path==="/mcp")return rpc(value);
- const action=/^\/api\/v1\/(delegate|research|recover-research|preflight|plan|status|result|clarify|share-result|shared-result)$/.exec(path)?.[1];if(!action)return json({error:"unknown_path"},404);
+ if(path==="/mcp")return rpc(value,sale);
+ const action=offer??/^\/api\/v1\/(delegate|research|recover-research|preflight|status|result|delivery-observation|clarify|share-result|shared-result)$/.exec(path)?.[1];if(!action)return json({error:"unknown_path"},404);
  const bearer=/^Bearer ([0-9a-f]{64})$/.exec(req.headers.get("authorization")??"")?.[1];if(!bearer)return json({error:"purchase_scoped_key_required"},401);
- if(action==="preflight" && value.offer!==undefined){
-   const preview=offerPreview(value,Date.now());
-   if(preview)return json(preview.body,preview.code);
+ if(action==="preflight" && value.offer && value.offer!=="plan" && !sale.some(row=>row.id===value.offer) &&
+    !(env.EXTRA_CHECKOUT==="qualification" && env.QUALIFICATION_OFFER===value.offer && env.QUALIFICATION_OWNER_SHA256===await sha(bearer))){
+   const preview=offerPreview(value,Date.now());if(preview)return json(preview.body,preview.code);
  }
  if(action==="delegate" && env.PUBLIC_DELEGATION!=="1"){
    const pilot=env.DELEGATION_PILOT_SECRET;
@@ -87,16 +116,37 @@ export default {async fetch(req:Request,env:Bindings){
  }
  if(action==="clarify" && env.HUMAN_ENABLED!=="1")return json({error:"clarification_unavailable"},503);
  let authorization:GatewayAuthorization|undefined;
+ if(offer && offer!=="plan"){
+   if(!sale.some(row=>row.id===offer) && !qualificationOpen(env.EXTRA_CHECKOUT,env.QUALIFICATION_OFFER,env.EXTRA_JOB_ID,offer,value.id))return json({error:"checkout_disabled"},503);
+   if(req.headers.get("bni-policy")!==servicePolicy(offer))return json({error:"terms_acceptance_required"},428);
+   try{authorization=await verifyPayment(req,undefined,offer);}catch{return json({error:"signing_keys_unavailable"},503);}
+   if(!authorization)return json({error:"gateway_authorization_required"},402);
+   authorization.buyer=await inspectAuthorization(req,offer);
+   if(!authorization.buyer)return json({error:"scoped_buyer_authorization_required"},403);
+   if(!hasBoundOfferTransport && (!authorization.verifiedBuyerCommitment || authorization.verifiedBuyerCommitment!==authorization.buyer.commitment))
+     return json({error:"gateway_authorization_binding_unavailable"},503);
+ }
  if(action==="plan"){
+   if(!hasBoundOfferTransport)return json({error:"automatic_settlement_required"},503);
    if(!purchaseEnabled(env.COMMERCIAL_ENABLED,env.QUALIFICATION_JOB_ID,value.id))return json({error:"checkout_disabled"},503);
-   if(req.headers.get("bni-policy")!==policy)return json({error:"terms_acceptance_required"},428);
+   if(req.headers.get("bni-policy")!==(hasBoundOfferTransport?servicePolicy("plan"):policy))return json({error:"terms_acceptance_required"},428);
    try{authorization=await verifyPayment(req);}catch{return json({error:"signing_keys_unavailable"},503);}
    if(!authorization)return json({error:"gateway_authorization_required"},402);
+   if(hasBoundOfferTransport){
+    authorization.buyer=await inspectAuthorization(req,"plan");
+    if(!authorization.buyer)return json({error:"scoped_buyer_authorization_required"},403);
+   }
    const commitment=req.headers.get("BNI-Authorization-Commitment");
-   if(commitment!==null || env.COMMERCIAL_ENABLED==="qualification"){
+   if(!hasBoundOfferTransport && (commitment!==null || env.COMMERCIAL_ENABLED==="qualification")){
     if(!commitment || !/^[a-f0-9]{64}$/.test(commitment))return json({error:"buyer_commitment_required"},428);
     authorization.buyerCommitment=commitment;
    }
  }
- return env.ORDERS.getByName("v1").execute(action,await sha(bearer),value,authorization);
+ const response=await env.ORDERS.getByName("v1").execute(action,await sha(bearer),value,authorization);
+ if(!hasBoundOfferTransport && (action==="preflight" || action==="status") && response.ok){
+   const projection=await response.clone().json() as {offer?:string;terms?:{id?:string};purchasable?:boolean};
+   if(projection.purchasable)
+     return json({...projection,purchasable:false});
+ }
+ return response;
 }};

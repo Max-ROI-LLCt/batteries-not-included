@@ -1,4 +1,5 @@
 import * as schemas from "./response-schemas";
+import type {PublicOffer} from "./availability";
 import registry from "./registry-server.json";
 import {delegationView,identify,supported} from "./plan";
 import {ATOMIC,BASE,PAID} from "./payment";
@@ -10,6 +11,7 @@ const object=(properties:Record<string,unknown>,required:string[]=Object.keys(pr
 const payer={type:"string",pattern:"^0x[0-9a-fA-F]{40}$"};
 const models=(minItems:number,maxItems:number)=>({type:"array",items:string,minItems,maxItems,uniqueItems:true});
 const previewInputs=[
+ object({offer:{const:"plan"},...planSchema.properties,payer},["offer","products","payer"]),
  object({offer:{const:"fit"},product:string,accessory:string,payer},["offer","product","accessory"]),
  object({offer:{const:"manual"},product:string,payer},["offer","product"]),
  object({offer:{const:"cart"},...planSchema.properties,products:{...planSchema.properties.products,maxItems:10},payer},["offer","products"]),
@@ -23,16 +25,16 @@ export const tools=[
 ];
 import editions from "./editions.json";
 const commercialEvidence="https://batteries.kinganlogic.com/evidence/commercial-purchase.json";
-export const coverage={commercialEvidence,supported,reusableTools:[...new Set(editions.flatMap(row=>row.tools.map(t=>t.name.toLowerCase())))],scope:"Edition-specific power, inclusion, installation tools and shared inventory",protocol:"x402 v2",amount:ATOMIC,asset:"USDC",preflight:BASE+"/api/v1/preflight",execution:PAID,policy};
-export const manifest={name:registry.name,version:registry.version,mcp:BASE+"/mcp",transport:"streamable-http",openapi:BASE+"/openapi.json",pricing:BASE+"/pricing",policy:BASE+"/legal",instructions:BASE+"/llms.txt",tools:tools.map(t=>t.name),commercialEvidence,paid_execution:"REST only"};
-export function toolValue(name:string,args:Record<string,unknown>){
- if(name==="readiness_coverage"&&!Object.keys(args).length)return coverage;
+export const coverage={purchasedResult:{schemaVersion:"bni-purchased-result-1",success:"HTTP 200 application/json includes the entire original result. Verify the quote digest, provenance and scope. Acknowledge only after durable buyer capture.",recovery:BASE+"/api/v1/result",retentionSeconds:86400,observation:BASE+"/api/v1/delivery-observation"},commercialEvidence,supported,reusableTools:[...new Set(editions.flatMap(row=>row.tools.map(t=>t.name.toLowerCase())))],scope:"Edition-specific power, inclusion, installation tools and shared inventory",protocol:"x402 v2",amount:ATOMIC,asset:"USDC",preflight:BASE+"/api/v1/preflight",execution:PAID,policy};
+export const manifest={name:registry.name,version:registry.version,mcp:BASE+"/mcp",transport:"streamable-http",openapi:BASE+"/openapi.json",pricing:BASE+"/pricing",policy:BASE+"/legal",instructions:BASE+"/llms.txt",tools:tools.map(t=>t.name),commercialEvidence,paid_execution:"REST only",purchasedResult:coverage.purchasedResult};
+export function toolValue(name:string,args:Record<string,unknown>,sale:PublicOffer[] = []){
+ if(name==="readiness_coverage"&&!Object.keys(args).length)return sale.length?{...coverage,accepting:sale}:coverage;
  if(typeof args.product!=="string" || args.product.length>220 || Object.keys(args).length!==1)return;
  const id=identify(args.product);
  if(name==="identify_product")return id;
  if(name==="inspect_evidence")return editions.find(r=>r.model===id.model)?.evidence??{identity:id,available:false};
 }
-export function rpc(body:Record<string,unknown>){
+export function rpc(body:Record<string,unknown>,sale:PublicOffer[] = []){
  const fail=(code:number,message:string)=>json({jsonrpc:"2.0",id:body.id??null,error:{code,message}});
  if(body.jsonrpc!=="2.0" || typeof body.method!=="string")return fail(-32600,"Invalid request");
  if(body.method==="notifications/initialized" && body.id===undefined)return new Response(null,{status:202});
@@ -45,7 +47,7 @@ export function rpc(body:Record<string,unknown>){
  case "tools/list":result={tools};break;
  case "tools/call":{
    const args=params?.arguments??{};if(typeof args!=="object"||Array.isArray(args))return fail(-32602,"Invalid arguments");
-   const value=toolValue(params?.name??"",args);if(value===undefined)return fail(-32602,"Unknown tool or arguments");
+   const value=toolValue(params?.name??"",args,sale);if(value===undefined)return fail(-32602,"Unknown tool or arguments");
    result={content:[{type:"text",text:JSON.stringify(value)}]};break;
  }
  default:return fail(-32601,"Method not supported");
@@ -66,37 +68,38 @@ const response=(description:string,properties:Record<string,unknown>,required:st
 const status=response("Current purchase state",{id:jobId,status:string,settlement:string,purchasable:{type:"boolean"},resultSha256:{type:"string"},policy:string,expiresAt:{type:"integer"}},["id","status","settlement"]);
 const receipt=response("Immutable origin result with source passages, household plan and digest",{
  resultSha256:{type:"string",pattern:"^[a-f0-9]{64}$"},result:{type:"object",required:["plan","evidence","scope","meters"]},
- settlement:string,deliveryToken:string
+ schemaVersion:string,operation:string,id:jobId,provenance:string,recovery:{type:"object"},limitations:{type:"array",items:string},settlement:string,deliveryToken:string
 },["result","resultSha256"]);
 const preflight=response("Coverage decision. Only a purchasable intent may begin checkout.",{
- eligible:{type:"boolean"},purchasable:{type:"boolean"},requestedOffer:{enum:["fit","manual","cart","resolve","catalog"]},terms:{type:"object"},id:jobId,price:{type:"object"},scope:string,limitations:{type:"array",items:string},resultSha256:{type:"string",pattern:"^[0-9a-f]{64}$"},expiresAt:{type:"integer"}
+ eligible:{type:"boolean"},purchasable:{type:"boolean"},id:jobId,price:{type:"object"},scope:string,limitations:{type:"array",items:string},resultSha256:{type:"string",pattern:"^[0-9a-f]{64}$"},expiresAt:{type:"integer"}
 },["eligible","purchasable"]);
 const actions=[
  ["delegate",planSchema,info("Free self-service readiness job. Save id and recover using the original bearer.",schemas.delegated)],
  ["research",object({url:{type:"string",format:"uri",maxLength:450}}),info("Verified evidence or explicit unresolved state",schemas.research)],
- ["recover-research",object({}),info("Original and assisted findings where configured",schemas.recovery)],
- ["preflight",{oneOf:[planSchema,...previewInputs]},preflight],["plan",job,receipt],["status",job,info("Delegated progress or quote state",{oneOf:[schemas.delegated,{...status.content["application/json"].schema,required:["id","settlement","purchasable","policy","expiresAt"]}]})],["result",recover,info("Delegated job progress and partial or completed source-backed plan, or a purchased execution receipt",{oneOf:[schemas.delegated,receipt.content["application/json"].schema]})],
+ ["recover-research",{oneOf:[object({}),object({id:jobId,publisher:{type:"string",format:"uri"},document:{type:"string",format:"uri"},edition:{type:"string",maxLength:90},model:{type:"string",maxLength:24}})]},info("Recovered ordinary research or the original delegated job with validated manual evidence",{oneOf:[schemas.recovery,schemas.delegated]})],
+ ["preflight",{oneOf:[planSchema,...previewInputs]},preflight],["plan",job,info("Complete synchronous Plan delivery. Recovery supports the original historical receipt.",{...receipt.content["application/json"].schema,required:["schemaVersion","id","offer","operation","releaseRevision","result","resultSha256","provenance","limitations","recovery","deliveryToken"]})],["status",job,info("Delegated progress or quote state",{oneOf:[schemas.delegated,{...status.content["application/json"].schema,required:["id","settlement","purchasable","policy","expiresAt"]}]})],["result",recover,info("Delegated job progress and partial or completed source-backed plan, or a purchased execution receipt",{oneOf:[schemas.delegated,receipt.content["application/json"].schema]})],
+ ["delivery-observation",object({id:jobId,resultSha256:{type:"string",pattern:"^[a-f0-9]{64}$"},observation:{enum:["BUYER_DELIVERY_CONFIRMED","DELIVERY_RECOVERED","DELIVERY_EXCEPTION"]},publishQualification:{type:"boolean"}},["id","resultSha256","observation"]),info("Private buyer observation and independent financial state")],
  ["clarify",object({id:jobId,field:string,deliveryToken:string},["id","field"]),info("Customer-initiated text link and expiry for one open field",schemas.clarification)],
  ["share-result",recover,info("Expiring read-only grant for the original result",schemas.share)],
  ["shared-result",object({}),info("Original result and digest for this expiring share",schemas.shared)]
 ] as const;
 const exampleJob="00000000-0000-4000-8000-000000000001";
 const exampleScope={products:["LER2938","80-548900"],inventory:{AA:1,AAA:2},tools:[]};
-const sampleRequest:Record<string,unknown>={delegate:exampleScope,preflight:exampleScope,status:{id:exampleJob},result:{id:exampleJob},plan:{id:exampleJob},research:{url:"https://thamesandkosmos.com/products/mega-cyborg-hand"},"recover-research":{},clarify:{id:exampleJob,field:"AA"},"share-result":{id:exampleJob},"shared-result":{}};
+const sampleRequest:Record<string,unknown>={"delivery-observation":{id:exampleJob,resultSha256:"0".repeat(64),observation:"DELIVERY_RECOVERED"},delegate:exampleScope,preflight:exampleScope,status:{id:exampleJob},result:{id:exampleJob},plan:{id:exampleJob},research:{url:"https://thamesandkosmos.com/products/mega-cyborg-hand"},"recover-research":{},clarify:{id:exampleJob,field:"AA"},"share-result":{id:exampleJob},"shared-result":{}};
 const examples:Record<string,unknown>={
   delegate:{id:exampleJob,status:"complete_within_scope",expiresAt:Date.parse("2026-12-16T12:00:00Z"),result:delegationView(exampleScope,{},Date.parse("2026-12-15T12:00:00Z")),issues:[],openHouseholdField:null,settlement:"none",scope:"delegated product readiness"},
   preflight:{eligible:false,purchasable:false,reason:"Edition or reviewed preparation coverage is incomplete.",identities:[]},
   research:{state:"unresolved",source:"https://thamesandkosmos.com/products/mega-cyborg-hand",billable:false},
   status:{id:exampleJob,status:"eligible",purchasable:false,settlement:"unverified",policy,expiresAt:1797355200000},
 };
-const message:Record<string,string>={delegate:"Same random bearer and normalized scope recover one free 24-hour job. Unsupported products can return partial or unresolved evidence.",research:"One allowed public publisher URL per intent, up to two ordinary requests and a 5.5-second acquisition budget. Retained for 15 minutes.","recover-research":"Start with ordinary research under this same intent. Hosted recovery depends on configuration and bounded execution capacity.",preflight:"Free. A scoped quote expires within 15 minutes. Both eligible and purchasable must be true before a buyer considers checkout.",plan:"Fixed-price x402 v2 at the exact canonical POST operation. An unsigned 402 supplies terms; it cannot prove settlement or delivery. Recover an ambiguous attempt for free.",status:"Recover the original free job or quote state using its own bearer and ID.",result:"Recover the original job without payment. For an interrupted paid delivery use the original bearer, job ID and delivery token if available.",clarify:"Request one open field. The actual customer must initiate the SMS link and confirm one answer. Invite expires after 15 minutes. STOP or DELETE revokes it. Requests cannot enroll a phone number.","share-result":"Create a 15-minute read-only grant for a delivered result. A replacement grant invalidates its predecessor.","shared-result":"Only the bearer holding the explicit share grant can retrieve the original purchased result. It cannot see the household conversation or revised result."};
+const message:Record<string,string>={"delivery-observation":"Submit the private buyer observation after verifying the committed content.",delegate:"Same random bearer and normalized scope recover one free 24-hour job. Unsupported products can return partial or unresolved evidence.",research:"One allowed public publisher URL per intent, up to two ordinary requests and a 5.5-second acquisition budget. Retained for 15 minutes.","recover-research":"With an empty body, recover ordinary research under this intent where available. For a delegated job with an unresolved supported publisher URL, submit its id, publisher, linked public PDF document URL, edition title and printed model. Use the original bearer. The result is recoverable on status and result. Exact retries recover the original outcome. A confirmed transient failure before VM creation can resume once next UTC day, before job expiry. One bounded hosted read per UTC day across jobs, through December 20 07:59 UTC, 12 MiB maximum.",preflight:"Free. A scoped quote expires within 15 minutes. Both eligible and purchasable must be true before a buyer considers checkout.",plan:"Fixed-price x402 v2 at the exact canonical POST operation. An unsigned 402 supplies terms; it cannot prove settlement or delivery. Recover an ambiguous attempt for free.",status:"Recover the original free job or quote state using its own bearer and ID.",result:"Recover the original job without payment. For an interrupted paid delivery use the original bearer, job ID and delivery token if available.",clarify:"Request one open field. The actual customer must initiate the SMS link and confirm one answer. Invite expires after 15 minutes. STOP or DELETE revokes it. Requests cannot enroll a phone number.","share-result":"Create a 15-minute read-only grant for a delivered result. A replacement grant invalidates its predecessor.","shared-result":"Only the bearer holding the explicit share grant can retrieve the original purchased result. It cannot see the household conversation or revised result."};
 const jsonBody=(schema:unknown)=>({required:true,content:{"application/json":{schema}}});
 const paths:Record<string,unknown>={};
 for(const [action,schema,success] of actions){
  const paid=action==="plan";
  paths["/api/v1/"+action]={post:{operationId:action,security:[{RecoveryKey:[]}],
   description:message[action],externalDocs:{url:BASE+"/legal"},
-  ...(paid?{parameters:[{in:"header",name:"BNI-Policy",required:true,schema:{type:"string",const:policy}},{in:"header",name:"BNI-Authorization-Commitment",required:false,description:"Required for a qualification job. Binds the buyer nonce to the frozen result for reconciliation.",schema:{type:"string",pattern:"^[a-f0-9]{64}$"}}]}:{}),
+  ...(paid?{parameters:[{in:"header",name:"BNI-Policy",required:true,schema:{type:"string",const:"bni-plan-1"}}]}:{}),
   requestBody:{required:true,content:{"application/json":{schema,example:sampleRequest[action]}}},responses:{"200":paid?{...success,headers:{"BNI-Delivery-Token":{description:"Private recovery credential for this purchased job",schema:string}}}:examples[action]?{...success,content:{"application/json":{...success.content["application/json"],example:examples[action]}}}:success,"202":info("Pending evidence or delivery proof",schemas.pending),"400":info("Malformed JSON, invalid scope or oversized JSON",schemas.serviceError),"403":info("Insufficient pilot permission",schemas.serviceError),"410":info("Connection revoked",schemas.serviceError),"429":info("Bounded service at capacity",schemas.serviceError),"401":info("Missing scoped credential",schemas.serviceError),
     ...(paid?{"402":{...info("Unsigned gateway challenge or origin authorization failure",schemas.serviceError),headers:{"PAYMENT-REQUIRED":{description:"Base64 encoded x402 v2 challenge from the gateway when applicable",schema:string}}},"428":info("Policy acceptance required",schemas.serviceError)} :{}),
     "404":info("Job or grant unavailable",schemas.serviceError),"409":info("Duplicate or conflicting intent",schemas.serviceError),"422":info("Unsupported field or edition",schemas.serviceError),"503":info("Capability currently unavailable",schemas.serviceError)}
@@ -106,7 +109,7 @@ paths["/api/v1/identify-image"]={post:{operationId:"identifyPublicReference",des
  requestBody:{required:true,content:Object.fromEntries(["image/jpeg","image/png","image/webp"].map(m=>[m,{schema:{type:"string",format:"binary"}}]))},
  responses:{"200":info("Public reference match or unresolved",schemas.image),"400":info("Empty image",schemas.serviceError),"413":info("Image too large",schemas.serviceError),"415":info("Unsupported representation",schemas.serviceError)}}};
 paths["/mcp"]={post:{operationId:"invokeMcp",requestBody:jsonBody(schemas.rpcRequest),responses:{"200":info("JSON-RPC method result or error",schemas.rpcResponse),"202":{description:"Notification accepted"}}}};
-for(const [path,operationId] of [["/.well-known/mcp.json","machineDiscovery"],["/.well-known/mcp-server.json","registryManifest"],["/version","serviceVersion"],["/pricing","pricing"],["/legal","policies"],["/openapi.json","openapi"]]){
+for(const [path,operationId] of [["/.well-known/mcp.json","machineDiscovery"],["/.well-known/mcp-server.json","registryManifest"],["/settlement-summary","publicSettlementSummary"],["/version","serviceVersion"],["/pricing","pricing"],["/legal","policies"],["/openapi.json","openapi"]]){
  paths[path!]={get:{operationId,responses:{"200":info("Public service information")}}};
 }
 paths["/llms.txt"]={get:{operationId:"machineInstructions",responses:{"200":{description:"Machine instructions",content:{"text/plain":{schema:string}}}}}};

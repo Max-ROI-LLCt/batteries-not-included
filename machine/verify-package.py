@@ -9,9 +9,19 @@ def load(name):
 def verify(value,message):
     if not value:raise ValueError(message)
 manifest=load("manifest.json")["files"]
-verify(set(manifest)=={f.name for f in root.iterdir() if f.name!="manifest.json"},"Asset inventory differs")
+verify(set(manifest)=={f.relative_to(root).as_posix() for f in root.rglob("*") if f.is_file() and f!=root/"manifest.json"},"Asset inventory differs")
 for name,digest in manifest.items():
-    verify(re.fullmatch(r"[a-z][a-z0-9.-]*",name) and hashlib.sha256((root/name).read_bytes()).hexdigest()==digest,name)
+    verify((re.fullmatch(r"[a-z][a-z0-9.-]*",name) or re.fullmatch(r"qualifications/(fit|manual|cart|resolve|catalog)-0x[0-9a-f]{64}\.json",name)) and not (root/name).is_symlink() and hashlib.sha256((root/name).read_bytes()).hexdigest()==digest,name)
+# A certificate can reference only a matching, reviewed public receipt. Block private fields.
+for offer,cert in json.loads((root.parent.parent/"qualification-index.json").read_bytes()).items():
+    path="qualifications/"+offer+"-"+cert["transaction"]+".json"
+    verify(manifest.get(path)==cert["proofSha256"] and path in manifest,"Unpublished certificate")
+    record=load(path)
+    shared=("verifiedAt","policy","operation","amount","asset","network","transaction","transferLogIndex",
+            "resultSha256","freeRecoverySha256","finality","sourceSha256","releaseRevision")
+    verify(set(record)==set(shared)|{"offer","blockNumber","chainId"} and record["offer"]==offer and
+           type(record["blockNumber"]) is int and record["blockNumber"]>0 and record["chainId"]==8453 and
+           all(record[key]==cert[key] for key in shared),"Release or evidence mismatch")
 for name in ("commercial-local.json","commercial-local-revision.json"):
     r=load(name);result=r["result"]
     wire=json.dumps(result,separators=(",",":"),ensure_ascii=False).encode()

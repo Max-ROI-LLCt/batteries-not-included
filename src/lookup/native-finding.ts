@@ -1,7 +1,7 @@
 // The source graph and a printed cover must agree before any household mutation.
 import type {LookupFinding} from "../core/types";
 import type {NativeReading} from "../luxor/native";
-import {readLiteral} from "./facts";
+import {pageFacts,readLiteral} from "./facts";
 
 const words=(s:string)=>s.toLowerCase().normalize("NFKC").replace(/[^a-z0-9]+/g," ").trim();
 export function nativeFinding(name:string,model:string|null,edition:string,url:string,reading:NativeReading):LookupFinding|undefined {
@@ -35,8 +35,20 @@ export function nativeFinding(name:string,model:string|null,edition:string,url:s
         return [{name:item.replace(/Phillips[- ]head/i,"Phillips"),evidence}];
       });
       findings.push({source:"manufacturer",url,host:new URL(url).hostname,manualSha256:reading.sha256,document:true,canonicalName:null,
-        advice:"Manual p. "+row.page+". "+evidence,extraction:{identified:true,product_name:name,model_or_identifier_if_visible:model,batteries:[],tools,other_items:[],
+        advice:"PDF page "+row.page+". "+evidence,extraction:{identified:true,product_name:name,model_or_identifier_if_visible:model,batteries:[],tools,other_items:[],
           charge_needed:"unknown",account_or_app_setup:"unknown",assembly:"unknown",estimated_prep_minutes:null,question_for_user:null}});
+    } else if (row.facet==="power" && /^(?:(?:the )?(?:robot|remote(?: programmer)?|controller|camera|sensor|transmitter|receiver) )?requires? /i.test(row.text)) {
+      // The independent cover supplied identity. Only this physical passage may supply facts.
+      const identity=model??edition;
+      const power=pageFacts(name,model,{url,text:identity+". "+row.text,editionName:edition,editionBound:true,pdf:true},true);
+      if(power) findings.push({...power,document:true,manualSha256:reading.sha256,
+        advice:["PDF page "+row.page+". "+row.text,power.advice].filter(Boolean).join(" ")});
+    } else if (row.facet === "setup" && /^(?:this|the) (?:game|device|product|system) requires (?:the |an? )?[\w®™ -]{1,65} app (?:to (?:play|operate|set up)|for (?:setup|operation))\.$/i.test(row.text)) {
+      findings.push({source:"manufacturer", url, host:new URL(url).hostname, document:true, manualSha256:reading.sha256, canonicalName:null,
+        advice:"PDF page "+row.page+". "+row.text,
+        extraction:{identified:true,product_name:name,model_or_identifier_if_visible:model,batteries:[],tools:[],other_items:[],
+          charge_needed:"unknown",assembly:"unknown",account_or_app_setup:"yes",prep_evidence:{setup:row.text},
+          estimated_prep_minutes:null,question_for_user:null}});
     } else {
       // A conditional power route is not a mandatory battery quantity. Preserve it as advice.
       const conditional=row.text.match(/(?:^|\n)(Use \d{1,2} (?:AA|AAA|AAAA|C|D|9V) batteries when operating (?:the )?[^.\n]{2,80} on battery power\.)/i);

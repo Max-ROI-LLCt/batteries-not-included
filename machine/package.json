@@ -1,1 +1,1 @@
-{"name":"bni-readiness-origin","private":true,"version":"0.1.0","type":"module","dependencies":{"jose":"6.2.2"}}
+{"name":"bni-readiness-origin","private":true,"version":"0.1.0","type":"module","dependencies":{"jose":"6.2.2","viem":"2.58.13"}}

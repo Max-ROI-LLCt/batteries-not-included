@@ -12,7 +12,7 @@ export function pageFacts(name: string, sku: string | null, source: ResearchDocu
   const body = source.text.replace(/\s+/g, " ");
   // Only literal specification clauses. One count is either a whole-product total or attached to a named component.
   const batteries = [];
-  const pattern = /\b(?:(robot|remote(?: programmer)?|controller|camera|transmitter|receiver)\s+(?:requires?|uses?|takes?)\s+)?(?:requires?\s+)?(\d{1,2}|one|two|three|four|five|six)\s*(?:[x×]\s*)?(?:1[.,]5\s*v\s*)?(?:pre[- ]installed\s+)?(?:alkaline\s+)?[“"‘']?(AAAA|AAA|AA|C|D|9V|CR\d{4})[”"’']?(?:\/(?:LR|R)\d{1,2})?\s*(?:\((?:LR|R)\d{1,2}\)\s*)?(?:size\s+)?(?:alkaline\s+)?batter(?:y|ies)\b(?:\s+(?:are\s+)?required(?:\s+and(?= (?:not included|included)))?)?(?:[.,;: ]*\(?(?:(?:batteries\s+)?(?:are\s+)?(?:not included|included|sold separately|pre[- ]installed))\)?)?/gi;
+  const pattern = /\b(?:(robot|remote(?: programmer)?|controller|camera|sensor|transmitter|receiver)\s+(?:requires?|uses?|takes?)\s+)?(?:requires?\s+)?(\d{1,2}|one|two|three|four|five|six)\s*(?:[x×]\s*)?(?:1[.,]5\s*v\s*)?(?:pre[- ]installed\s+)?(?:alkaline\s+)?[“"‘']?(AAAA|AAA|AA|C|D|9V|CR\d{4})[”"’']?(?:\/(?:LR|R)\d{1,2})?\s*(?:\((?:LR|R)\d{1,2}\)\s*)?(?:size\s+)?(?:alkaline\s+)?batter(?:y|ies)\b(?:\s+(?:are\s+)?required(?:\s+and(?= (?:not included|included)))?)?(?:[.,;: ]*\(?(?:(?:batteries\s+)?(?:are\s+)?(?:not included|included|sold separately|pre[- ]installed))\)?)?/gi;
   for (const match of body.matchAll(pattern)) {
     if (batteries.length >= 12) break;
     const count = Number(match[2]) || ["zero","one","two","three","four","five","six"].indexOf(match[2]!.toLowerCase());

@@ -13,5 +13,12 @@
     "inspect_evidence"
   ],
   "commercialEvidence": "https://batteries.kinganlogic.com/evidence/commercial-purchase.json",
-  "paid_execution": "REST only"
+  "paid_execution": "REST only",
+  "purchasedResult": {
+    "schemaVersion": "bni-purchased-result-1",
+    "success": "HTTP 200 application/json includes the entire original result. Verify the quote digest, provenance and scope. Acknowledge only after durable buyer capture.",
+    "recovery": "https://batteries.kinganlogic.com/readiness/api/v1/result",
+    "retentionSeconds": 86400,
+    "observation": "https://batteries.kinganlogic.com/readiness/api/v1/delivery-observation"
+  }
 }

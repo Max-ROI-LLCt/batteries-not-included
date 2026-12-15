@@ -4,7 +4,7 @@ import {SignJWT,generateKeyPair,exportJWK} from "jose";
 import {randomBytes,createHash} from "node:crypto";
 import {readFileSync,writeFileSync,existsSync} from "node:fs";
 import assert from "node:assert/strict";
-const [bundle,out]=process.argv.slice(2);
+const [bundle,out,historical]=process.argv.slice(2);
 if(!out||existsSync(out))throw Error("Pass dry-built Worker and new output file");
 const origin="https://batteries.kinganlogic.com/readiness",key=randomBytes(32).toString("hex");
 const digest=s=>createHash("sha256").update(s).digest("hex");
@@ -31,6 +31,15 @@ try{
  const input={products:["80-548900","LER2938"],inventory:{AA:1,AAA:2},tools:[]};
  const quote=await call("/api/v1/preflight",input);check("Exact editions eligible",quote.value.eligible);
  const id=quote.value.id,b={id},terms={"bni-policy":quote.value.policy};
+ if(historical!=="--historical"){
+  check("An unsigned legacy intent cannot open a paid route on the new seller",(await call("/api/v1/plan",b,terms)).value.error==="automatic_settlement_required");
+  const ns=await mf.getDurableObjectNamespace("ORDERS");
+  await assert.rejects(ns.getByName("v1").reconcile(id,"0x"+"ab".repeat(32)));
+  check("An internal transaction claim cannot grant free result recovery",(await call("/api/v1/result",b)).code===409);
+  const preview=await call("/api/v1/preflight",{offer:"manual",product:"CGV42"},{},randomBytes(32).toString("hex"));
+  check("Public preview is eligible and has no paid reservation",preview.value.eligible && preview.value.purchasable===false && !preview.value.id);
+  writeFileSync(out,JSON.stringify({category:"actual closed Worker, current free scope and legacy migration checks",recordedAt:new Date().toISOString(),implementationSha256:digest(readFileSync(bundle)),sourceSha256:release.sourceSha256,checks})+"\n");
+ }else{
  const retry=(await call("/api/v1/preflight",input)).value;
  check("Preflight retry preserves job",retry.id===id);
  check("Preflight commits to one digest and discloses scope limitations",/^[a-f0-9]{64}$/.test(retry.resultSha256) && retry.resultSha256===quote.value.resultSha256 && retry.limitations.length>0);
@@ -94,4 +103,5 @@ try{
  check("Simulated private settlement reconciliation permits free interrupted-response recovery",(await call("/api/v1/result",b)).value.resultSha256===receipt.resultSha256);
  const record={category:"local Workerd and SQLite with simulated gateway signing",recordedAt:new Date().toISOString(),implementationSha256:digest(readFileSync(bundle)),sourceSha256:release.sourceSha256,version:"0.1.0",input,result,resultSha256:receipt.resultSha256,checks,settlement:null,adoption:false,liveMessages:0,hostedLuxor:0};
  writeFileSync(out,JSON.stringify(record,null,2)+"\n");
+ }
 }finally{await mf.dispose();}

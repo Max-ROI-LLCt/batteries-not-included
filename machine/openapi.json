@@ -1642,7 +1642,7 @@
             "RecoveryKey": []
           }
         ],
-        "description": "Start with ordinary research under this same intent. Hosted recovery depends on configuration and bounded execution capacity.",
+        "description": "With an empty body, recover ordinary research under this intent where available. For a delegated job with an unresolved supported publisher URL, submit its id, publisher, linked public PDF document URL, edition title and printed model. Use the original bearer. The result is recoverable on status and result. Exact retries recover the original outcome. A confirmed transient failure before VM creation can resume once next UTC day, before job expiry. One bounded hosted read per UTC day across jobs, through December 20 07:59 UTC, 12 MiB maximum.",
         "externalDocs": {
           "url": "https://batteries.kinganlogic.com/readiness/legal"
         },
@@ -1651,10 +1651,47 @@
           "content": {
             "application/json": {
               "schema": {
-                "type": "object",
-                "properties": {},
-                "required": [],
-                "additionalProperties": false
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {},
+                    "required": [],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "publisher": {
+                        "type": "string",
+                        "format": "uri"
+                      },
+                      "document": {
+                        "type": "string",
+                        "format": "uri"
+                      },
+                      "edition": {
+                        "type": "string",
+                        "maxLength": 90
+                      },
+                      "model": {
+                        "type": "string",
+                        "maxLength": 24
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "publisher",
+                      "document",
+                      "edition",
+                      "model"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
               },
               "example": {}
             }
@@ -1662,11 +1699,18 @@
         },
         "responses": {
           "200": {
-            "description": "Original and assisted findings where configured",
+            "description": "Recovered ordinary research or the original delegated job with validated manual evidence",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ResearchRecovery"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/ResearchRecovery"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DelegatedJob"
+                    }
+                  ]
                 }
               }
             }
@@ -1794,6 +1838,56 @@
                 "oneOf": [
                   {
                     "$ref": "#/components/schemas/PlanInput"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "offer": {
+                        "const": "plan"
+                      },
+                      "products": {
+                        "type": "array",
+                        "minItems": 1,
+                        "maxItems": 8,
+                        "items": {
+                          "type": "string",
+                          "minLength": 2,
+                          "maxLength": 220
+                        }
+                      },
+                      "inventory": {
+                        "type": "object",
+                        "maxProperties": 20,
+                        "propertyNames": {
+                          "pattern": "^(AAAA|AAA|AA|C|D|9V|CR[0-9]{4})$"
+                        },
+                        "additionalProperties": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 99
+                        }
+                      },
+                      "tools": {
+                        "type": "array",
+                        "maxItems": 12,
+                        "items": {
+                          "type": "string",
+                          "minLength": 2,
+                          "maxLength": 50,
+                          "pattern": "^[a-zA-Z][a-zA-Z -]{1,49}$"
+                        }
+                      },
+                      "payer": {
+                        "type": "string",
+                        "pattern": "^0x[0-9a-fA-F]{40}$"
+                      }
+                    },
+                    "required": [
+                      "offer",
+                      "products",
+                      "payer"
+                    ],
+                    "additionalProperties": false
                   },
                   {
                     "type": "object",
@@ -1978,18 +2072,6 @@
                     "purchasable": {
                       "type": "boolean"
                     },
-                    "requestedOffer": {
-                      "enum": [
-                        "fit",
-                        "manual",
-                        "cart",
-                        "resolve",
-                        "catalog"
-                      ]
-                    },
-                    "terms": {
-                      "type": "object"
-                    },
                     "id": {
                       "type": "string",
                       "format": "uuid"
@@ -2151,17 +2233,7 @@
             "required": true,
             "schema": {
               "type": "string",
-              "const": "bni-readiness-pilot-2"
-            }
-          },
-          {
-            "in": "header",
-            "name": "BNI-Authorization-Commitment",
-            "required": false,
-            "description": "Required for a qualification job. Binds the buyer nonce to the frozen result for reconciliation.",
-            "schema": {
-              "type": "string",
-              "pattern": "^[a-f0-9]{64}$"
+              "const": "bni-plan-1"
             }
           }
         ],
@@ -2180,7 +2252,7 @@
         },
         "responses": {
           "200": {
-            "description": "Immutable origin result with source passages, household plan and digest",
+            "description": "Complete synchronous Plan delivery. Recovery supports the original historical receipt.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2199,6 +2271,28 @@
                         "meters"
                       ]
                     },
+                    "schemaVersion": {
+                      "type": "string"
+                    },
+                    "operation": {
+                      "type": "string"
+                    },
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "provenance": {
+                      "type": "string"
+                    },
+                    "recovery": {
+                      "type": "object"
+                    },
+                    "limitations": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
                     "settlement": {
                       "type": "string"
                     },
@@ -2207,8 +2301,17 @@
                     }
                   },
                   "required": [
+                    "schemaVersion",
+                    "id",
+                    "offer",
+                    "operation",
+                    "releaseRevision",
                     "result",
-                    "resultSha256"
+                    "resultSha256",
+                    "provenance",
+                    "limitations",
+                    "recovery",
+                    "deliveryToken"
                   ],
                   "additionalProperties": true
                 }
@@ -2385,9 +2488,48 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "oneOf": [
+                  "anyOf": [
                     {
-                      "$ref": "#/components/schemas/DelegatedJob"
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/DelegatedJob"
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "format": "uuid"
+                            },
+                            "status": {
+                              "type": "string"
+                            },
+                            "settlement": {
+                              "type": "string"
+                            },
+                            "purchasable": {
+                              "type": "boolean"
+                            },
+                            "resultSha256": {
+                              "type": "string"
+                            },
+                            "policy": {
+                              "type": "string"
+                            },
+                            "expiresAt": {
+                              "type": "integer"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "settlement",
+                            "purchasable",
+                            "policy",
+                            "expiresAt"
+                          ],
+                          "additionalProperties": true
+                        }
+                      ]
                     },
                     {
                       "type": "object",
@@ -2399,30 +2541,89 @@
                         "status": {
                           "type": "string"
                         },
-                        "settlement": {
-                          "type": "string"
-                        },
                         "purchasable": {
                           "type": "boolean"
                         },
                         "resultSha256": {
-                          "type": "string"
+                          "type": "string",
+                          "pattern": "^[a-f0-9]{64}$"
                         },
-                        "policy": {
-                          "type": "string"
+                        "authorization": {
+                          "enum": [
+                            "AUTHORIZED",
+                            null
+                          ]
                         },
-                        "expiresAt": {
-                          "type": "integer"
+                        "execution": {
+                          "enum": [
+                            "ORIGIN_EXECUTED",
+                            null
+                          ]
+                        },
+                        "financial": {
+                          "enum": [
+                            "SETTLEMENT_VERIFIED",
+                            "SETTLEMENT_PENDING"
+                          ]
+                        },
+                        "delivery": {
+                          "enum": [
+                            "BUYER_DELIVERY_CONFIRMED",
+                            "DELIVERY_RECOVERED",
+                            "DELIVERY_EXCEPTION",
+                            null
+                          ]
                         }
                       },
                       "required": [
                         "id",
-                        "settlement",
+                        "status",
                         "purchasable",
-                        "policy",
+                        "resultSha256",
+                        "authorization",
+                        "execution",
+                        "financial",
+                        "delivery"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "status": {
+                          "const": "offer_quote"
+                        },
+                        "purchasable": {
+                          "type": "boolean"
+                        },
+                        "offer": {
+                          "enum": []
+                        },
+                        "scopeSha256": {
+                          "type": "string",
+                          "pattern": "^[a-f0-9]{64}$"
+                        },
+                        "resultSha256": {
+                          "type": "string",
+                          "pattern": "^[a-f0-9]{64}$"
+                        },
+                        "expiresAt": {
+                          "type": "integer",
+                          "minimum": 0
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "status",
+                        "purchasable",
+                        "offer",
+                        "scopeSha256",
+                        "resultSha256",
                         "expiresAt"
-                      ],
-                      "additionalProperties": true
+                      ]
                     }
                   ]
                 },
@@ -2571,40 +2772,1852 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "oneOf": [
+                  "anyOf": [
                     {
-                      "$ref": "#/components/schemas/DelegatedJob"
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/DelegatedJob"
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "resultSha256": {
+                              "type": "string",
+                              "pattern": "^[a-f0-9]{64}$"
+                            },
+                            "result": {
+                              "type": "object",
+                              "required": [
+                                "plan",
+                                "evidence",
+                                "scope",
+                                "meters"
+                              ]
+                            },
+                            "schemaVersion": {
+                              "type": "string"
+                            },
+                            "operation": {
+                              "type": "string"
+                            },
+                            "id": {
+                              "type": "string",
+                              "format": "uuid"
+                            },
+                            "provenance": {
+                              "type": "string"
+                            },
+                            "recovery": {
+                              "type": "object"
+                            },
+                            "limitations": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "settlement": {
+                              "type": "string"
+                            },
+                            "deliveryToken": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "result",
+                            "resultSha256"
+                          ],
+                          "additionalProperties": true
+                        }
+                      ]
                     },
                     {
                       "type": "object",
                       "properties": {
+                        "schemaVersion": {
+                          "const": "bni-purchased-result-1"
+                        },
+                        "operation": {
+                          "const": "https://batteries.kinganlogic.com/readiness/api/v1/fit"
+                        },
+                        "provenance": {
+                          "type": "string"
+                        },
+                        "limitations": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "recovery": {
+                          "type": "object",
+                          "properties": {
+                            "method": {
+                              "const": "POST"
+                            },
+                            "url": {
+                              "type": "string",
+                              "format": "uri"
+                            },
+                            "body": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "format": "uuid"
+                                }
+                              },
+                              "required": [
+                                "id"
+                              ]
+                            },
+                            "authorization": {
+                              "type": "string"
+                            },
+                            "retentionSeconds": {
+                              "const": 86400
+                            }
+                          },
+                          "required": [
+                            "method",
+                            "url",
+                            "body",
+                            "authorization",
+                            "retentionSeconds"
+                          ]
+                        },
+                        "id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "offer": {
+                          "const": "fit"
+                        },
+                        "policy": {
+                          "const": "bni-fit-1"
+                        },
+                        "purchaseTerms": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "const": "fit"
+                            },
+                            "name": {
+                              "const": "Fit check"
+                            },
+                            "operation": {
+                              "const": "https://batteries.kinganlogic.com/readiness/api/v1/fit"
+                            },
+                            "scope": {
+                              "const": "One documented product and accessory pair"
+                            },
+                            "price": {
+                              "const": {
+                                "scheme": "exact",
+                                "asset": "USDC",
+                                "network": "eip155:8453",
+                                "amount": "50000",
+                                "decimal": "0.05"
+                              }
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "name",
+                            "operation",
+                            "scope",
+                            "price"
+                          ]
+                        },
+                        "scopeSha256": {
+                          "type": "string",
+                          "pattern": "^[a-f0-9]{64}$"
+                        },
+                        "executedAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "release": {
+                          "type": "string"
+                        },
+                        "releaseRevision": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "sourceSha256": {
+                          "type": "string",
+                          "pattern": "^[a-f0-9]{64}$"
+                        },
+                        "quotedSourceSha256": {
+                          "type": "string",
+                          "pattern": "^[a-f0-9]{64}$"
+                        },
                         "resultSha256": {
                           "type": "string",
                           "pattern": "^[a-f0-9]{64}$"
                         },
-                        "result": {
-                          "type": "object",
-                          "required": [
-                            "plan",
-                            "evidence",
-                            "scope",
-                            "meters"
-                          ]
+                        "originAuthorization": {
+                          "const": "verified"
+                        },
+                        "buyerAuthorizationCommitment": {
+                          "type": "string",
+                          "pattern": "^[a-f0-9]{64}$"
                         },
                         "settlement": {
-                          "type": "string"
+                          "enum": [
+                            "unverified",
+                            "seller_verified"
+                          ]
                         },
-                        "deliveryToken": {
-                          "type": "string"
+                        "result": {
+                          "type": "object",
+                          "properties": {
+                            "scope": {
+                              "const": "One documented product and accessory pair"
+                            },
+                            "limitations": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "meters": {
+                              "type": "object",
+                              "properties": {
+                                "modelCalls": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                },
+                                "searchCalls": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                },
+                                "hostedSessions": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                },
+                                "marginalProviderCharge": {
+                                  "type": [
+                                    "number",
+                                    "null"
+                                  ]
+                                },
+                                "sourceCurationCost": {
+                                  "type": [
+                                    "number",
+                                    "null"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "modelCalls",
+                                "searchCalls",
+                                "hostedSessions",
+                                "marginalProviderCharge",
+                                "sourceCurationCost"
+                              ]
+                            },
+                            "product": {
+                              "type": "string"
+                            },
+                            "accessory": {
+                              "type": "string"
+                            },
+                            "decision": {
+                              "enum": [
+                                "matches_documented_cell_specification",
+                                "blocking_mismatch"
+                              ]
+                            },
+                            "requirement": {
+                              "type": "object",
+                              "properties": {
+                                "designation": {
+                                  "type": "string"
+                                },
+                                "quantity": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                }
+                              },
+                              "required": [
+                                "designation",
+                                "quantity"
+                              ]
+                            },
+                            "accessoryDesignation": {
+                              "type": "string"
+                            },
+                            "evidence": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "source": {
+                                    "type": "string",
+                                    "format": "uri"
+                                  },
+                                  "sha256": {
+                                    "type": "string",
+                                    "pattern": "^[a-f0-9]{64}$"
+                                  },
+                                  "page": {
+                                    "type": "integer",
+                                    "minimum": 1
+                                  },
+                                  "quote": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "source",
+                                  "sha256",
+                                  "page",
+                                  "quote"
+                                ]
+                              },
+                              "minItems": 2,
+                              "maxItems": 2
+                            }
+                          },
+                          "required": [
+                            "scope",
+                            "limitations",
+                            "meters",
+                            "product",
+                            "accessory",
+                            "decision",
+                            "requirement",
+                            "accessoryDesignation",
+                            "evidence"
+                          ]
+                        },
+                        "adjusted": {
+                          "type": "null"
                         }
                       },
                       "required": [
+                        "schemaVersion",
+                        "operation",
+                        "provenance",
+                        "limitations",
+                        "recovery",
+                        "id",
+                        "offer",
+                        "policy",
+                        "purchaseTerms",
+                        "scopeSha256",
+                        "executedAt",
+                        "release",
+                        "releaseRevision",
+                        "sourceSha256",
+                        "quotedSourceSha256",
+                        "resultSha256",
+                        "originAuthorization",
+                        "buyerAuthorizationCommitment",
+                        "settlement",
                         "result",
-                        "resultSha256"
-                      ],
-                      "additionalProperties": true
+                        "adjusted"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "schemaVersion": {
+                          "const": "bni-purchased-result-1"
+                        },
+                        "operation": {
+                          "const": "https://batteries.kinganlogic.com/readiness/api/v1/manual"
+                        },
+                        "provenance": {
+                          "type": "string"
+                        },
+                        "limitations": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "recovery": {
+                          "type": "object",
+                          "properties": {
+                            "method": {
+                              "const": "POST"
+                            },
+                            "url": {
+                              "type": "string",
+                              "format": "uri"
+                            },
+                            "body": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "format": "uuid"
+                                }
+                              },
+                              "required": [
+                                "id"
+                              ]
+                            },
+                            "authorization": {
+                              "type": "string"
+                            },
+                            "retentionSeconds": {
+                              "const": 86400
+                            }
+                          },
+                          "required": [
+                            "method",
+                            "url",
+                            "body",
+                            "authorization",
+                            "retentionSeconds"
+                          ]
+                        },
+                        "id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "offer": {
+                          "const": "manual"
+                        },
+                        "policy": {
+                          "const": "bni-manual-1"
+                        },
+                        "purchaseTerms": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "const": "manual"
+                            },
+                            "name": {
+                              "const": "Manual brief"
+                            },
+                            "operation": {
+                              "const": "https://batteries.kinganlogic.com/readiness/api/v1/manual"
+                            },
+                            "scope": {
+                              "const": "One exact edition and one public instruction manual, at most 30 pages"
+                            },
+                            "price": {
+                              "const": {
+                                "scheme": "exact",
+                                "asset": "USDC",
+                                "network": "eip155:8453",
+                                "amount": "100000",
+                                "decimal": "0.10"
+                              }
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "name",
+                            "operation",
+                            "scope",
+                            "price"
+                          ]
+                        },
+                        "scopeSha256": {
+                          "type": "string",
+                          "pattern": "^[a-f0-9]{64}$"
+                        },
+                        "executedAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "release": {
+                          "type": "string"
+                        },
+                        "releaseRevision": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "sourceSha256": {
+                          "type": "string",
+                          "pattern": "^[a-f0-9]{64}$"
+                        },
+                        "quotedSourceSha256": {
+                          "type": "string",
+                          "pattern": "^[a-f0-9]{64}$"
+                        },
+                        "resultSha256": {
+                          "type": "string",
+                          "pattern": "^[a-f0-9]{64}$"
+                        },
+                        "originAuthorization": {
+                          "const": "verified"
+                        },
+                        "buyerAuthorizationCommitment": {
+                          "type": "string",
+                          "pattern": "^[a-f0-9]{64}$"
+                        },
+                        "settlement": {
+                          "enum": [
+                            "unverified",
+                            "seller_verified"
+                          ]
+                        },
+                        "result": {
+                          "type": "object",
+                          "properties": {
+                            "scope": {
+                              "const": "One exact edition and one public instruction manual, at most 30 pages"
+                            },
+                            "limitations": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "meters": {
+                              "type": "object",
+                              "properties": {
+                                "modelCalls": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                },
+                                "searchCalls": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                },
+                                "hostedSessions": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                },
+                                "marginalProviderCharge": {
+                                  "type": [
+                                    "number",
+                                    "null"
+                                  ]
+                                },
+                                "sourceCurationCost": {
+                                  "type": [
+                                    "number",
+                                    "null"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "modelCalls",
+                                "searchCalls",
+                                "hostedSessions",
+                                "marginalProviderCharge",
+                                "sourceCurationCost"
+                              ]
+                            },
+                            "record": {
+                              "type": "object",
+                              "properties": {
+                                "model": {
+                                  "type": "string"
+                                },
+                                "source": {
+                                  "type": "string",
+                                  "format": "uri"
+                                },
+                                "sha256": {
+                                  "type": "string",
+                                  "pattern": "^[a-f0-9]{64}$"
+                                },
+                                "pages": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 30
+                                },
+                                "reviewedAt": {
+                                  "type": "string",
+                                  "format": "date-time"
+                                },
+                                "power": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "component": {
+                                        "type": "string"
+                                      },
+                                      "size": {
+                                        "type": "string"
+                                      },
+                                      "quantity": {
+                                        "type": "integer",
+                                        "minimum": 0
+                                      },
+                                      "included": {
+                                        "enum": [
+                                          "yes",
+                                          "no"
+                                        ]
+                                      },
+                                      "standard": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "component",
+                                      "size",
+                                      "quantity",
+                                      "included",
+                                      "standard"
+                                    ]
+                                  }
+                                },
+                                "tools": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  }
+                                },
+                                "setup": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "page": {
+                                        "type": "integer",
+                                        "minimum": 1
+                                      },
+                                      "quote": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "page",
+                                      "quote"
+                                    ]
+                                  }
+                                },
+                                "evidence": {
+                                  "type": "object",
+                                  "additionalProperties": {
+                                    "type": "object",
+                                    "properties": {
+                                      "page": {
+                                        "type": "integer",
+                                        "minimum": 1
+                                      },
+                                      "quote": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "page",
+                                      "quote"
+                                    ]
+                                  }
+                                },
+                                "missing": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  }
+                                }
+                              },
+                              "required": [
+                                "model",
+                                "source",
+                                "sha256",
+                                "pages",
+                                "reviewedAt",
+                                "power",
+                                "tools",
+                                "setup",
+                                "evidence",
+                                "missing"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "scope",
+                            "limitations",
+                            "meters",
+                            "record"
+                          ]
+                        },
+                        "adjusted": {
+                          "type": "null"
+                        }
+                      },
+                      "required": [
+                        "schemaVersion",
+                        "operation",
+                        "provenance",
+                        "limitations",
+                        "recovery",
+                        "id",
+                        "offer",
+                        "policy",
+                        "purchaseTerms",
+                        "scopeSha256",
+                        "executedAt",
+                        "release",
+                        "releaseRevision",
+                        "sourceSha256",
+                        "quotedSourceSha256",
+                        "resultSha256",
+                        "originAuthorization",
+                        "buyerAuthorizationCommitment",
+                        "settlement",
+                        "result",
+                        "adjusted"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "schemaVersion": {
+                          "const": "bni-purchased-result-1"
+                        },
+                        "operation": {
+                          "const": "https://batteries.kinganlogic.com/readiness/api/v1/cart"
+                        },
+                        "provenance": {
+                          "type": "string"
+                        },
+                        "limitations": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "recovery": {
+                          "type": "object",
+                          "properties": {
+                            "method": {
+                              "const": "POST"
+                            },
+                            "url": {
+                              "type": "string",
+                              "format": "uri"
+                            },
+                            "body": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "format": "uuid"
+                                }
+                              },
+                              "required": [
+                                "id"
+                              ]
+                            },
+                            "authorization": {
+                              "type": "string"
+                            },
+                            "retentionSeconds": {
+                              "const": 86400
+                            }
+                          },
+                          "required": [
+                            "method",
+                            "url",
+                            "body",
+                            "authorization",
+                            "retentionSeconds"
+                          ]
+                        },
+                        "id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "offer": {
+                          "const": "cart"
+                        },
+                        "policy": {
+                          "const": "bni-cart-1"
+                        },
+                        "purchaseTerms": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "const": "cart"
+                            },
+                            "name": {
+                              "const": "Cart audit"
+                            },
+                            "operation": {
+                              "const": "https://batteries.kinganlogic.com/readiness/api/v1/cart"
+                            },
+                            "scope": {
+                              "const": "Consolidate up to ten covered product lines and reconcile inventory once"
+                            },
+                            "price": {
+                              "const": {
+                                "scheme": "exact",
+                                "asset": "USDC",
+                                "network": "eip155:8453",
+                                "amount": "200000",
+                                "decimal": "0.20"
+                              }
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "name",
+                            "operation",
+                            "scope",
+                            "price"
+                          ]
+                        },
+                        "scopeSha256": {
+                          "type": "string",
+                          "pattern": "^[a-f0-9]{64}$"
+                        },
+                        "executedAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "release": {
+                          "type": "string"
+                        },
+                        "releaseRevision": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "sourceSha256": {
+                          "type": "string",
+                          "pattern": "^[a-f0-9]{64}$"
+                        },
+                        "quotedSourceSha256": {
+                          "type": "string",
+                          "pattern": "^[a-f0-9]{64}$"
+                        },
+                        "resultSha256": {
+                          "type": "string",
+                          "pattern": "^[a-f0-9]{64}$"
+                        },
+                        "originAuthorization": {
+                          "const": "verified"
+                        },
+                        "buyerAuthorizationCommitment": {
+                          "type": "string",
+                          "pattern": "^[a-f0-9]{64}$"
+                        },
+                        "settlement": {
+                          "enum": [
+                            "unverified",
+                            "seller_verified"
+                          ]
+                        },
+                        "result": {
+                          "type": "object",
+                          "properties": {
+                            "scope": {
+                              "const": "Consolidate up to ten covered product lines and reconcile inventory once"
+                            },
+                            "limitations": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "meters": {
+                              "type": "object",
+                              "properties": {
+                                "modelCalls": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                },
+                                "searchCalls": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                },
+                                "hostedSessions": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                },
+                                "marginalProviderCharge": {
+                                  "type": [
+                                    "number",
+                                    "null"
+                                  ]
+                                },
+                                "sourceCurationCost": {
+                                  "type": [
+                                    "number",
+                                    "null"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "modelCalls",
+                                "searchCalls",
+                                "hostedSessions",
+                                "marginalProviderCharge",
+                                "sourceCurationCost"
+                              ]
+                            },
+                            "plan": {
+                              "$ref": "#/components/schemas/HouseholdPlan"
+                            },
+                            "evidence": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "model": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "model"
+                                ]
+                              }
+                            },
+                            "duplicateLines": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "setupOrder": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "installation": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "model": {
+                                    "type": "string"
+                                  },
+                                  "steps": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "page": {
+                                          "type": "integer",
+                                          "minimum": 1
+                                        },
+                                        "quote": {
+                                          "type": "string"
+                                        }
+                                      },
+                                      "required": [
+                                        "page",
+                                        "quote"
+                                      ]
+                                    }
+                                  }
+                                },
+                                "required": [
+                                  "model",
+                                  "steps"
+                                ]
+                              }
+                            }
+                          },
+                          "required": [
+                            "scope",
+                            "limitations",
+                            "meters",
+                            "plan",
+                            "evidence",
+                            "duplicateLines",
+                            "setupOrder",
+                            "installation"
+                          ]
+                        },
+                        "adjusted": {
+                          "type": "null"
+                        }
+                      },
+                      "required": [
+                        "schemaVersion",
+                        "operation",
+                        "provenance",
+                        "limitations",
+                        "recovery",
+                        "id",
+                        "offer",
+                        "policy",
+                        "purchaseTerms",
+                        "scopeSha256",
+                        "executedAt",
+                        "release",
+                        "releaseRevision",
+                        "sourceSha256",
+                        "quotedSourceSha256",
+                        "resultSha256",
+                        "originAuthorization",
+                        "buyerAuthorizationCommitment",
+                        "settlement",
+                        "result",
+                        "adjusted"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "schemaVersion": {
+                          "const": "bni-purchased-result-1"
+                        },
+                        "operation": {
+                          "const": "https://batteries.kinganlogic.com/readiness/api/v1/resolve"
+                        },
+                        "provenance": {
+                          "type": "string"
+                        },
+                        "limitations": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "recovery": {
+                          "type": "object",
+                          "properties": {
+                            "method": {
+                              "const": "POST"
+                            },
+                            "url": {
+                              "type": "string",
+                              "format": "uri"
+                            },
+                            "body": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "format": "uuid"
+                                }
+                              },
+                              "required": [
+                                "id"
+                              ]
+                            },
+                            "authorization": {
+                              "type": "string"
+                            },
+                            "retentionSeconds": {
+                              "const": 86400
+                            }
+                          },
+                          "required": [
+                            "method",
+                            "url",
+                            "body",
+                            "authorization",
+                            "retentionSeconds"
+                          ]
+                        },
+                        "id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "offer": {
+                          "const": "resolve"
+                        },
+                        "policy": {
+                          "const": "bni-resolve-1"
+                        },
+                        "purchaseTerms": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "const": "resolve"
+                            },
+                            "name": {
+                              "const": "Conflict review"
+                            },
+                            "operation": {
+                              "const": "https://batteries.kinganlogic.com/readiness/api/v1/resolve"
+                            },
+                            "scope": {
+                              "const": "Compare one disputed claim using two or three public sources, at most 60 pages"
+                            },
+                            "price": {
+                              "const": {
+                                "scheme": "exact",
+                                "asset": "USDC",
+                                "network": "eip155:8453",
+                                "amount": "390000",
+                                "decimal": "0.39"
+                              }
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "name",
+                            "operation",
+                            "scope",
+                            "price"
+                          ]
+                        },
+                        "scopeSha256": {
+                          "type": "string",
+                          "pattern": "^[a-f0-9]{64}$"
+                        },
+                        "executedAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "release": {
+                          "type": "string"
+                        },
+                        "releaseRevision": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "sourceSha256": {
+                          "type": "string",
+                          "pattern": "^[a-f0-9]{64}$"
+                        },
+                        "quotedSourceSha256": {
+                          "type": "string",
+                          "pattern": "^[a-f0-9]{64}$"
+                        },
+                        "resultSha256": {
+                          "type": "string",
+                          "pattern": "^[a-f0-9]{64}$"
+                        },
+                        "originAuthorization": {
+                          "const": "verified"
+                        },
+                        "buyerAuthorizationCommitment": {
+                          "type": "string",
+                          "pattern": "^[a-f0-9]{64}$"
+                        },
+                        "settlement": {
+                          "enum": [
+                            "unverified",
+                            "seller_verified"
+                          ]
+                        },
+                        "result": {
+                          "type": "object",
+                          "properties": {
+                            "scope": {
+                              "const": "Compare one disputed claim using two or three public sources, at most 60 pages"
+                            },
+                            "limitations": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "meters": {
+                              "type": "object",
+                              "properties": {
+                                "modelCalls": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                },
+                                "searchCalls": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                },
+                                "hostedSessions": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                },
+                                "marginalProviderCharge": {
+                                  "type": [
+                                    "number",
+                                    "null"
+                                  ]
+                                },
+                                "sourceCurationCost": {
+                                  "type": [
+                                    "number",
+                                    "null"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "modelCalls",
+                                "searchCalls",
+                                "hostedSessions",
+                                "marginalProviderCharge",
+                                "sourceCurationCost"
+                              ]
+                            },
+                            "family": {
+                              "type": "string"
+                            },
+                            "claim": {
+                              "const": "battery_size"
+                            },
+                            "decision": {
+                              "enum": [
+                                "common_requirement",
+                                "depends_on_edition"
+                              ]
+                            },
+                            "findings": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "edition": {
+                                    "type": "string"
+                                  },
+                                  "requirement": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "component": {
+                                          "type": "string"
+                                        },
+                                        "size": {
+                                          "type": "string"
+                                        },
+                                        "quantity": {
+                                          "type": "integer",
+                                          "minimum": 0
+                                        }
+                                      },
+                                      "required": [
+                                        "component",
+                                        "size",
+                                        "quantity"
+                                      ]
+                                    }
+                                  },
+                                  "source": {
+                                    "type": "string",
+                                    "format": "uri"
+                                  },
+                                  "sha256": {
+                                    "type": "string",
+                                    "pattern": "^[a-f0-9]{64}$"
+                                  },
+                                  "page": {
+                                    "type": "integer",
+                                    "minimum": 1
+                                  },
+                                  "quote": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "edition",
+                                  "requirement",
+                                  "source",
+                                  "sha256",
+                                  "page",
+                                  "quote"
+                                ]
+                              },
+                              "minItems": 2,
+                              "maxItems": 3
+                            },
+                            "question": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "scope",
+                            "limitations",
+                            "meters",
+                            "family",
+                            "claim",
+                            "decision",
+                            "findings",
+                            "question"
+                          ]
+                        },
+                        "adjusted": {
+                          "type": "null"
+                        }
+                      },
+                      "required": [
+                        "schemaVersion",
+                        "operation",
+                        "provenance",
+                        "limitations",
+                        "recovery",
+                        "id",
+                        "offer",
+                        "policy",
+                        "purchaseTerms",
+                        "scopeSha256",
+                        "executedAt",
+                        "release",
+                        "releaseRevision",
+                        "sourceSha256",
+                        "quotedSourceSha256",
+                        "resultSha256",
+                        "originAuthorization",
+                        "buyerAuthorizationCommitment",
+                        "settlement",
+                        "result",
+                        "adjusted"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "schemaVersion": {
+                          "const": "bni-purchased-result-1"
+                        },
+                        "operation": {
+                          "const": "https://batteries.kinganlogic.com/readiness/api/v1/catalog"
+                        },
+                        "provenance": {
+                          "type": "string"
+                        },
+                        "limitations": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "recovery": {
+                          "type": "object",
+                          "properties": {
+                            "method": {
+                              "const": "POST"
+                            },
+                            "url": {
+                              "type": "string",
+                              "format": "uri"
+                            },
+                            "body": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "format": "uuid"
+                                }
+                              },
+                              "required": [
+                                "id"
+                              ]
+                            },
+                            "authorization": {
+                              "type": "string"
+                            },
+                            "retentionSeconds": {
+                              "const": 86400
+                            }
+                          },
+                          "required": [
+                            "method",
+                            "url",
+                            "body",
+                            "authorization",
+                            "retentionSeconds"
+                          ]
+                        },
+                        "id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "offer": {
+                          "const": "catalog"
+                        },
+                        "policy": {
+                          "const": "bni-catalog-1"
+                        },
+                        "purchaseTerms": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "const": "catalog"
+                            },
+                            "name": {
+                              "const": "Catalog batch"
+                            },
+                            "operation": {
+                              "const": "https://batteries.kinganlogic.com/readiness/api/v1/catalog"
+                            },
+                            "scope": {
+                              "const": "Exactly 25 distinct complete manual briefs, JSON and CSV, saves 0.50 USDC"
+                            },
+                            "price": {
+                              "const": {
+                                "scheme": "exact",
+                                "asset": "USDC",
+                                "network": "eip155:8453",
+                                "amount": "2000000",
+                                "decimal": "2.00"
+                              }
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "name",
+                            "operation",
+                            "scope",
+                            "price"
+                          ]
+                        },
+                        "scopeSha256": {
+                          "type": "string",
+                          "pattern": "^[a-f0-9]{64}$"
+                        },
+                        "executedAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "release": {
+                          "type": "string"
+                        },
+                        "releaseRevision": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "sourceSha256": {
+                          "type": "string",
+                          "pattern": "^[a-f0-9]{64}$"
+                        },
+                        "quotedSourceSha256": {
+                          "type": "string",
+                          "pattern": "^[a-f0-9]{64}$"
+                        },
+                        "resultSha256": {
+                          "type": "string",
+                          "pattern": "^[a-f0-9]{64}$"
+                        },
+                        "originAuthorization": {
+                          "const": "verified"
+                        },
+                        "buyerAuthorizationCommitment": {
+                          "type": "string",
+                          "pattern": "^[a-f0-9]{64}$"
+                        },
+                        "settlement": {
+                          "enum": [
+                            "unverified",
+                            "seller_verified"
+                          ]
+                        },
+                        "result": {
+                          "type": "object",
+                          "properties": {
+                            "scope": {
+                              "const": "Exactly 25 distinct complete manual briefs, JSON and CSV, saves 0.50 USDC"
+                            },
+                            "limitations": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "meters": {
+                              "type": "object",
+                              "properties": {
+                                "modelCalls": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                },
+                                "searchCalls": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                },
+                                "hostedSessions": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                },
+                                "marginalProviderCharge": {
+                                  "type": [
+                                    "number",
+                                    "null"
+                                  ]
+                                },
+                                "sourceCurationCost": {
+                                  "type": [
+                                    "number",
+                                    "null"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "modelCalls",
+                                "searchCalls",
+                                "hostedSessions",
+                                "marginalProviderCharge",
+                                "sourceCurationCost"
+                              ]
+                            },
+                            "records": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "model": {
+                                    "type": "string"
+                                  },
+                                  "source": {
+                                    "type": "string",
+                                    "format": "uri"
+                                  },
+                                  "sha256": {
+                                    "type": "string",
+                                    "pattern": "^[a-f0-9]{64}$"
+                                  },
+                                  "pages": {
+                                    "type": "integer",
+                                    "minimum": 1,
+                                    "maximum": 30
+                                  },
+                                  "reviewedAt": {
+                                    "type": "string",
+                                    "format": "date-time"
+                                  },
+                                  "power": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "component": {
+                                          "type": "string"
+                                        },
+                                        "size": {
+                                          "type": "string"
+                                        },
+                                        "quantity": {
+                                          "type": "integer",
+                                          "minimum": 0
+                                        },
+                                        "included": {
+                                          "enum": [
+                                            "yes",
+                                            "no"
+                                          ]
+                                        },
+                                        "standard": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "component",
+                                        "size",
+                                        "quantity",
+                                        "included",
+                                        "standard"
+                                      ]
+                                    }
+                                  },
+                                  "tools": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "setup": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "page": {
+                                          "type": "integer",
+                                          "minimum": 1
+                                        },
+                                        "quote": {
+                                          "type": "string"
+                                        }
+                                      },
+                                      "required": [
+                                        "page",
+                                        "quote"
+                                      ]
+                                    }
+                                  },
+                                  "evidence": {
+                                    "type": "object",
+                                    "additionalProperties": {
+                                      "type": "object",
+                                      "properties": {
+                                        "page": {
+                                          "type": "integer",
+                                          "minimum": 1
+                                        },
+                                        "quote": {
+                                          "type": "string"
+                                        }
+                                      },
+                                      "required": [
+                                        "page",
+                                        "quote"
+                                      ]
+                                    }
+                                  },
+                                  "missing": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  }
+                                },
+                                "required": [
+                                  "model",
+                                  "source",
+                                  "sha256",
+                                  "pages",
+                                  "reviewedAt",
+                                  "power",
+                                  "tools",
+                                  "setup",
+                                  "evidence",
+                                  "missing"
+                                ]
+                              },
+                              "minItems": 25,
+                              "maxItems": 25
+                            },
+                            "csv": {
+                              "type": "string"
+                            },
+                            "singlePrice": {
+                              "const": "0.10"
+                            },
+                            "total": {
+                              "const": "2.00"
+                            },
+                            "saving": {
+                              "const": "0.50"
+                            },
+                            "reviewQueue": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "model": {
+                                    "type": "string"
+                                  },
+                                  "open": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  }
+                                },
+                                "required": [
+                                  "model",
+                                  "open"
+                                ]
+                              },
+                              "minItems": 25,
+                              "maxItems": 25
+                            }
+                          },
+                          "required": [
+                            "scope",
+                            "limitations",
+                            "meters",
+                            "records",
+                            "csv",
+                            "singlePrice",
+                            "total",
+                            "saving",
+                            "reviewQueue"
+                          ]
+                        },
+                        "adjusted": {
+                          "type": "null"
+                        }
+                      },
+                      "required": [
+                        "schemaVersion",
+                        "operation",
+                        "provenance",
+                        "limitations",
+                        "recovery",
+                        "id",
+                        "offer",
+                        "policy",
+                        "purchaseTerms",
+                        "scopeSha256",
+                        "executedAt",
+                        "release",
+                        "releaseRevision",
+                        "sourceSha256",
+                        "quotedSourceSha256",
+                        "resultSha256",
+                        "originAuthorization",
+                        "buyerAuthorizationCommitment",
+                        "settlement",
+                        "result",
+                        "adjusted"
+                      ]
                     }
                   ]
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Pending evidence or delivery proof",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Pending"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed JSON, invalid scope or oversized JSON",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing scoped credential",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient pilot permission",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Job or grant unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Duplicate or conflicting intent",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceError"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Connection revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unsupported field or edition",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Bounded service at capacity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Capability currently unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/delivery-observation": {
+      "post": {
+        "operationId": "delivery-observation",
+        "security": [
+          {
+            "RecoveryKey": []
+          }
+        ],
+        "description": "Submit the private buyer observation after verifying the committed content.",
+        "externalDocs": {
+          "url": "https://batteries.kinganlogic.com/readiness/legal"
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "resultSha256": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$"
+                  },
+                  "observation": {
+                    "enum": [
+                      "BUYER_DELIVERY_CONFIRMED",
+                      "DELIVERY_RECOVERED",
+                      "DELIVERY_EXCEPTION"
+                    ]
+                  },
+                  "publishQualification": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "id",
+                  "resultSha256",
+                  "observation"
+                ],
+                "additionalProperties": false
+              },
+              "example": {
+                "id": "00000000-0000-4000-8000-000000000001",
+                "resultSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                "observation": "DELIVERY_RECOVERED"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Private buyer observation and independent financial state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
                 }
               }
             }
@@ -3040,7 +5053,884 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SharedResult"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/SharedResult"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "scope": {
+                          "const": "original purchased result only"
+                        },
+                        "result": {
+                          "type": "object",
+                          "properties": {
+                            "scope": {
+                              "const": "One documented product and accessory pair"
+                            },
+                            "limitations": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "meters": {
+                              "type": "object",
+                              "properties": {
+                                "modelCalls": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                },
+                                "searchCalls": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                },
+                                "hostedSessions": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                },
+                                "marginalProviderCharge": {
+                                  "type": [
+                                    "number",
+                                    "null"
+                                  ]
+                                },
+                                "sourceCurationCost": {
+                                  "type": [
+                                    "number",
+                                    "null"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "modelCalls",
+                                "searchCalls",
+                                "hostedSessions",
+                                "marginalProviderCharge",
+                                "sourceCurationCost"
+                              ]
+                            },
+                            "product": {
+                              "type": "string"
+                            },
+                            "accessory": {
+                              "type": "string"
+                            },
+                            "decision": {
+                              "enum": [
+                                "matches_documented_cell_specification",
+                                "blocking_mismatch"
+                              ]
+                            },
+                            "requirement": {
+                              "type": "object",
+                              "properties": {
+                                "designation": {
+                                  "type": "string"
+                                },
+                                "quantity": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                }
+                              },
+                              "required": [
+                                "designation",
+                                "quantity"
+                              ]
+                            },
+                            "accessoryDesignation": {
+                              "type": "string"
+                            },
+                            "evidence": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "source": {
+                                    "type": "string",
+                                    "format": "uri"
+                                  },
+                                  "sha256": {
+                                    "type": "string",
+                                    "pattern": "^[a-f0-9]{64}$"
+                                  },
+                                  "page": {
+                                    "type": "integer",
+                                    "minimum": 1
+                                  },
+                                  "quote": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "source",
+                                  "sha256",
+                                  "page",
+                                  "quote"
+                                ]
+                              },
+                              "minItems": 2,
+                              "maxItems": 2
+                            }
+                          },
+                          "required": [
+                            "scope",
+                            "limitations",
+                            "meters",
+                            "product",
+                            "accessory",
+                            "decision",
+                            "requirement",
+                            "accessoryDesignation",
+                            "evidence"
+                          ]
+                        },
+                        "resultSha256": {
+                          "type": "string",
+                          "pattern": "^[a-f0-9]{64}$"
+                        }
+                      },
+                      "required": [
+                        "scope",
+                        "result",
+                        "resultSha256"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "scope": {
+                          "const": "original purchased result only"
+                        },
+                        "result": {
+                          "type": "object",
+                          "properties": {
+                            "scope": {
+                              "const": "One exact edition and one public instruction manual, at most 30 pages"
+                            },
+                            "limitations": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "meters": {
+                              "type": "object",
+                              "properties": {
+                                "modelCalls": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                },
+                                "searchCalls": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                },
+                                "hostedSessions": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                },
+                                "marginalProviderCharge": {
+                                  "type": [
+                                    "number",
+                                    "null"
+                                  ]
+                                },
+                                "sourceCurationCost": {
+                                  "type": [
+                                    "number",
+                                    "null"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "modelCalls",
+                                "searchCalls",
+                                "hostedSessions",
+                                "marginalProviderCharge",
+                                "sourceCurationCost"
+                              ]
+                            },
+                            "record": {
+                              "type": "object",
+                              "properties": {
+                                "model": {
+                                  "type": "string"
+                                },
+                                "source": {
+                                  "type": "string",
+                                  "format": "uri"
+                                },
+                                "sha256": {
+                                  "type": "string",
+                                  "pattern": "^[a-f0-9]{64}$"
+                                },
+                                "pages": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 30
+                                },
+                                "reviewedAt": {
+                                  "type": "string",
+                                  "format": "date-time"
+                                },
+                                "power": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "component": {
+                                        "type": "string"
+                                      },
+                                      "size": {
+                                        "type": "string"
+                                      },
+                                      "quantity": {
+                                        "type": "integer",
+                                        "minimum": 0
+                                      },
+                                      "included": {
+                                        "enum": [
+                                          "yes",
+                                          "no"
+                                        ]
+                                      },
+                                      "standard": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "component",
+                                      "size",
+                                      "quantity",
+                                      "included",
+                                      "standard"
+                                    ]
+                                  }
+                                },
+                                "tools": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  }
+                                },
+                                "setup": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "page": {
+                                        "type": "integer",
+                                        "minimum": 1
+                                      },
+                                      "quote": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "page",
+                                      "quote"
+                                    ]
+                                  }
+                                },
+                                "evidence": {
+                                  "type": "object",
+                                  "additionalProperties": {
+                                    "type": "object",
+                                    "properties": {
+                                      "page": {
+                                        "type": "integer",
+                                        "minimum": 1
+                                      },
+                                      "quote": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "page",
+                                      "quote"
+                                    ]
+                                  }
+                                },
+                                "missing": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  }
+                                }
+                              },
+                              "required": [
+                                "model",
+                                "source",
+                                "sha256",
+                                "pages",
+                                "reviewedAt",
+                                "power",
+                                "tools",
+                                "setup",
+                                "evidence",
+                                "missing"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "scope",
+                            "limitations",
+                            "meters",
+                            "record"
+                          ]
+                        },
+                        "resultSha256": {
+                          "type": "string",
+                          "pattern": "^[a-f0-9]{64}$"
+                        }
+                      },
+                      "required": [
+                        "scope",
+                        "result",
+                        "resultSha256"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "scope": {
+                          "const": "original purchased result only"
+                        },
+                        "result": {
+                          "type": "object",
+                          "properties": {
+                            "scope": {
+                              "const": "Consolidate up to ten covered product lines and reconcile inventory once"
+                            },
+                            "limitations": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "meters": {
+                              "type": "object",
+                              "properties": {
+                                "modelCalls": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                },
+                                "searchCalls": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                },
+                                "hostedSessions": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                },
+                                "marginalProviderCharge": {
+                                  "type": [
+                                    "number",
+                                    "null"
+                                  ]
+                                },
+                                "sourceCurationCost": {
+                                  "type": [
+                                    "number",
+                                    "null"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "modelCalls",
+                                "searchCalls",
+                                "hostedSessions",
+                                "marginalProviderCharge",
+                                "sourceCurationCost"
+                              ]
+                            },
+                            "plan": {
+                              "$ref": "#/components/schemas/HouseholdPlan"
+                            },
+                            "evidence": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "model": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "model"
+                                ]
+                              }
+                            },
+                            "duplicateLines": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "setupOrder": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "installation": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "model": {
+                                    "type": "string"
+                                  },
+                                  "steps": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "page": {
+                                          "type": "integer",
+                                          "minimum": 1
+                                        },
+                                        "quote": {
+                                          "type": "string"
+                                        }
+                                      },
+                                      "required": [
+                                        "page",
+                                        "quote"
+                                      ]
+                                    }
+                                  }
+                                },
+                                "required": [
+                                  "model",
+                                  "steps"
+                                ]
+                              }
+                            }
+                          },
+                          "required": [
+                            "scope",
+                            "limitations",
+                            "meters",
+                            "plan",
+                            "evidence",
+                            "duplicateLines",
+                            "setupOrder",
+                            "installation"
+                          ]
+                        },
+                        "resultSha256": {
+                          "type": "string",
+                          "pattern": "^[a-f0-9]{64}$"
+                        }
+                      },
+                      "required": [
+                        "scope",
+                        "result",
+                        "resultSha256"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "scope": {
+                          "const": "original purchased result only"
+                        },
+                        "result": {
+                          "type": "object",
+                          "properties": {
+                            "scope": {
+                              "const": "Compare one disputed claim using two or three public sources, at most 60 pages"
+                            },
+                            "limitations": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "meters": {
+                              "type": "object",
+                              "properties": {
+                                "modelCalls": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                },
+                                "searchCalls": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                },
+                                "hostedSessions": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                },
+                                "marginalProviderCharge": {
+                                  "type": [
+                                    "number",
+                                    "null"
+                                  ]
+                                },
+                                "sourceCurationCost": {
+                                  "type": [
+                                    "number",
+                                    "null"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "modelCalls",
+                                "searchCalls",
+                                "hostedSessions",
+                                "marginalProviderCharge",
+                                "sourceCurationCost"
+                              ]
+                            },
+                            "family": {
+                              "type": "string"
+                            },
+                            "claim": {
+                              "const": "battery_size"
+                            },
+                            "decision": {
+                              "enum": [
+                                "common_requirement",
+                                "depends_on_edition"
+                              ]
+                            },
+                            "findings": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "edition": {
+                                    "type": "string"
+                                  },
+                                  "requirement": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "component": {
+                                          "type": "string"
+                                        },
+                                        "size": {
+                                          "type": "string"
+                                        },
+                                        "quantity": {
+                                          "type": "integer",
+                                          "minimum": 0
+                                        }
+                                      },
+                                      "required": [
+                                        "component",
+                                        "size",
+                                        "quantity"
+                                      ]
+                                    }
+                                  },
+                                  "source": {
+                                    "type": "string",
+                                    "format": "uri"
+                                  },
+                                  "sha256": {
+                                    "type": "string",
+                                    "pattern": "^[a-f0-9]{64}$"
+                                  },
+                                  "page": {
+                                    "type": "integer",
+                                    "minimum": 1
+                                  },
+                                  "quote": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "edition",
+                                  "requirement",
+                                  "source",
+                                  "sha256",
+                                  "page",
+                                  "quote"
+                                ]
+                              },
+                              "minItems": 2,
+                              "maxItems": 3
+                            },
+                            "question": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "scope",
+                            "limitations",
+                            "meters",
+                            "family",
+                            "claim",
+                            "decision",
+                            "findings",
+                            "question"
+                          ]
+                        },
+                        "resultSha256": {
+                          "type": "string",
+                          "pattern": "^[a-f0-9]{64}$"
+                        }
+                      },
+                      "required": [
+                        "scope",
+                        "result",
+                        "resultSha256"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "scope": {
+                          "const": "original purchased result only"
+                        },
+                        "result": {
+                          "type": "object",
+                          "properties": {
+                            "scope": {
+                              "const": "Exactly 25 distinct complete manual briefs, JSON and CSV, saves 0.50 USDC"
+                            },
+                            "limitations": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "meters": {
+                              "type": "object",
+                              "properties": {
+                                "modelCalls": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                },
+                                "searchCalls": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                },
+                                "hostedSessions": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                },
+                                "marginalProviderCharge": {
+                                  "type": [
+                                    "number",
+                                    "null"
+                                  ]
+                                },
+                                "sourceCurationCost": {
+                                  "type": [
+                                    "number",
+                                    "null"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "modelCalls",
+                                "searchCalls",
+                                "hostedSessions",
+                                "marginalProviderCharge",
+                                "sourceCurationCost"
+                              ]
+                            },
+                            "records": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "model": {
+                                    "type": "string"
+                                  },
+                                  "source": {
+                                    "type": "string",
+                                    "format": "uri"
+                                  },
+                                  "sha256": {
+                                    "type": "string",
+                                    "pattern": "^[a-f0-9]{64}$"
+                                  },
+                                  "pages": {
+                                    "type": "integer",
+                                    "minimum": 1,
+                                    "maximum": 30
+                                  },
+                                  "reviewedAt": {
+                                    "type": "string",
+                                    "format": "date-time"
+                                  },
+                                  "power": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "component": {
+                                          "type": "string"
+                                        },
+                                        "size": {
+                                          "type": "string"
+                                        },
+                                        "quantity": {
+                                          "type": "integer",
+                                          "minimum": 0
+                                        },
+                                        "included": {
+                                          "enum": [
+                                            "yes",
+                                            "no"
+                                          ]
+                                        },
+                                        "standard": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "component",
+                                        "size",
+                                        "quantity",
+                                        "included",
+                                        "standard"
+                                      ]
+                                    }
+                                  },
+                                  "tools": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "setup": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "page": {
+                                          "type": "integer",
+                                          "minimum": 1
+                                        },
+                                        "quote": {
+                                          "type": "string"
+                                        }
+                                      },
+                                      "required": [
+                                        "page",
+                                        "quote"
+                                      ]
+                                    }
+                                  },
+                                  "evidence": {
+                                    "type": "object",
+                                    "additionalProperties": {
+                                      "type": "object",
+                                      "properties": {
+                                        "page": {
+                                          "type": "integer",
+                                          "minimum": 1
+                                        },
+                                        "quote": {
+                                          "type": "string"
+                                        }
+                                      },
+                                      "required": [
+                                        "page",
+                                        "quote"
+                                      ]
+                                    }
+                                  },
+                                  "missing": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  }
+                                },
+                                "required": [
+                                  "model",
+                                  "source",
+                                  "sha256",
+                                  "pages",
+                                  "reviewedAt",
+                                  "power",
+                                  "tools",
+                                  "setup",
+                                  "evidence",
+                                  "missing"
+                                ]
+                              },
+                              "minItems": 25,
+                              "maxItems": 25
+                            },
+                            "csv": {
+                              "type": "string"
+                            },
+                            "singlePrice": {
+                              "const": "0.10"
+                            },
+                            "total": {
+                              "const": "2.00"
+                            },
+                            "saving": {
+                              "const": "0.50"
+                            },
+                            "reviewQueue": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "model": {
+                                    "type": "string"
+                                  },
+                                  "open": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  }
+                                },
+                                "required": [
+                                  "model",
+                                  "open"
+                                ]
+                              },
+                              "minItems": 25,
+                              "maxItems": 25
+                            }
+                          },
+                          "required": [
+                            "scope",
+                            "limitations",
+                            "meters",
+                            "records",
+                            "csv",
+                            "singlePrice",
+                            "total",
+                            "saving",
+                            "reviewQueue"
+                          ]
+                        },
+                        "resultSha256": {
+                          "type": "string",
+                          "pattern": "^[a-f0-9]{64}$"
+                        }
+                      },
+                      "required": [
+                        "scope",
+                        "result",
+                        "resultSha256"
+                      ]
+                    }
+                  ]
                 }
               }
             }
@@ -3285,6 +6175,24 @@
         }
       }
     },
+    "/settlement-summary": {
+      "get": {
+        "operationId": "publicSettlementSummary",
+        "responses": {
+          "200": {
+            "description": "Public service information",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/version": {
       "get": {
         "operationId": "serviceVersion",
@@ -3374,5 +6282,6 @@
         }
       }
     }
-  }
+  },
+  "x-offer-coverage": {}
 }

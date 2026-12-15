@@ -163,6 +163,8 @@ export interface HouseholdState {
 
 /** Result of an automatic online lookup for one gift. The worker verified the page; the core only applies it. */
 export interface LookupFinding {
+  /** Printed edition and model independently checked against the publisher-linked document. */
+  verifiedDocumentModel?: string;
   /** Set by the edition-bound, labeled component power reader. */
   componentPowerSection?: boolean;
   atUse?: Omit<NonNullable<Gift["atUse"]>,"url">;

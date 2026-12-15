@@ -3,9 +3,11 @@
 Read-only JSON-RPC. No wallet keys, signing, transaction submission or third-party lookup of household inputs.
 """
 import argparse
-from datetime import datetime
+from datetime import datetime, timezone
 import hashlib
 import json
+import os
+import tempfile
 import re
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -46,7 +48,7 @@ def verify(record, rpc, receiver):
     require(delivery["buyerAuthorizationCommitment"] == buyer_commitment(record["jobId"],digest,payer,record["authorizationNonce"]), "Origin and buyer authorization commitments differ")
     return {**verify_transfer(rpc,tx,payer,receiver,record["authorizationNonce"].lower()),"resultSha256":digest,"jobId":record["jobId"]}
 
-def verify_transfer(rpc,tx,payer,receiver,nonce):
+def verify_transfer(rpc,tx,payer,receiver,nonce,atomic=10000):
     require(re.fullmatch("0x[0-9a-f]{64}",tx) and all(re.fullmatch("0x[0-9a-f]{40}",a) for a in (payer,receiver)), "Invalid settlement references")
     require(int(rpc("eth_chainId", []), 16) == 8453, "Wrong chain")
     receipt = rpc("eth_getTransactionReceipt", [tx])
@@ -57,14 +59,76 @@ def verify_transfer(rpc,tx,payer,receiver,nonce):
             int(block["number"],16) <= int(finalized["number"],16), "Canonical finalized inclusion missing")
     topics = [TRANSFER, "0x"+payer[2:].rjust(64,"0"), "0x"+receiver[2:].rjust(64,"0")]
     transfers = [log for log in receipt["logs"] if not log.get("removed") and log["address"].lower()==USDC
-                 and [t.lower() for t in log["topics"]] == topics and int(log["data"],16)==10000]
+                 and [t.lower() for t in log["topics"]] == topics and int(log["data"],16)==atomic]
     require(len(transfers)==1, "Expected one matching USDC transfer")
     require(re.fullmatch("0x[0-9a-f]{64}", nonce), "Missing buyer authorization nonce")
     used = [log for log in receipt["logs"] if not log.get("removed") and log["address"].lower()==USDC
             and [t.lower() for t in log["topics"]]==[USED, topics[1], nonce]]
     require(len(used)==1, "This transfer did not consume the original buyer authorization")
-    return {"transaction":tx,"blockHash":block["hash"],"finalizedBlock":finalized["number"],
+    payer_logs=[log for log in receipt["logs"] if log["address"].lower()==USDC and len(log["topics"])>=2 and log["topics"][1].lower()==topics[1]]
+    require(sum(log["topics"][0].lower()==USED for log in payer_logs)==1 and sum(log["topics"][0].lower()==TRANSFER for log in payer_logs)==1 and
+            int(used[0]["logIndex"],16)+1==int(transfers[0]["logIndex"],16), "Ambiguous USDC authorization and debit")
+    return {"transaction":tx,"blockNumber":int(block["number"],16),"blockHash":block["hash"],"finalizedBlock":finalized["number"],
             "transferLogIndex":transfers[0]["logIndex"],"authorizationLogIndex":used[0]["logIndex"]}
+
+def verify_offer(record, rpc, receiver):
+    offers = json.loads(Path(__file__).with_name("offers.json").read_text())
+    offer = record.get("offer")
+    require(offer in offers and offer != "plan", "Unexpected qualification offer")
+    origin, original, paid, recovered = (record[k] for k in ("origin", "quote", "settlement", "recovery"))
+    terms = original["terms"]
+    amount = offers[offer]["atomic"]
+    operation = OPERATION.rsplit("/", 1)[0] + "/" + offer
+    require(terms["operation"] == operation and terms["id"] == offer and terms["price"] == {
+        "scheme":"exact","asset":"USDC","network":"eip155:8453","amount":amount,"decimal":offers[offer]["decimal"]}, "Offer or amount mismatch")
+    require(terms == origin["purchaseTerms"] and original["id"] == origin["id"] == recovered["id"] and
+            original["policy"] == origin["policy"] == "bni-"+offer+"-1", "Fulfillment identity mismatch")
+    digest = hashlib.sha256(json.dumps(origin["result"], ensure_ascii=False, separators=(",",":")).encode()).hexdigest()
+    recovered_digest = hashlib.sha256(json.dumps(recovered["result"], ensure_ascii=False, separators=(",",":")).encode()).hexdigest()
+    require(digest == original["resultSha256"] == origin["resultSha256"] == recovered_digest == recovered["resultSha256"], "Delivery or free recovery mismatch")
+    payer, nonce = record["payer"].lower(), original["authorizationNonce"].lower()
+    commitment = hashlib.sha256(json.dumps([payer, nonce], separators=(",",":")).encode()).hexdigest()
+    require(paid.get("success") is True and paid["network"] == "eip155:8453" and
+            (not paid.get("payer") or paid["payer"].lower() == payer) and origin["buyerAuthorizationCommitment"] == commitment, "Settlement or authorization mismatch")
+    require(original["scopeSha256"] == origin["scopeSha256"] and origin["originAuthorization"] == "verified", "Scope or origin authorization mismatch")
+    # Independently recompute the same immutable quote nonce as the origin's quoteNonce.
+    require(payer!=receiver.lower() and re.fullmatch("0x[0-9a-f]{40}",payer),"Invalid payer roles")
+    row=offers[offer]
+    expected_terms={"id":offer,"name":row["name"],"operation":operation,"scope":row["scope"],"price":{
+        "scheme":"exact","asset":"USDC","network":"eip155:8453","amount":amount,"decimal":row["decimal"]}}
+    require(terms==expected_terms and isinstance(original["expiresAt"],int),"Noncanonical quote")
+    scope_digest=original["scopeSha256"]
+    require(re.fullmatch("[0-9a-f]{64}",scope_digest),"Invalid scope digest")
+    encoded=json.dumps(["bni-payment-v1",original["id"],scope_digest,digest,payer,expected_terms,original["expiresAt"],"0x22cf7241E3e24ed0d22d710C86a497084da625cd"],ensure_ascii=False,separators=(",",":")).encode()
+    require(receiver.lower()=="0x22cf7241e3e24ed0d22d710c86a497084da625cd" and nonce=="0x"+hashlib.sha256(encoded).hexdigest(),"Quote-to-signed-nonce binding mismatch")
+    require(re.fullmatch("[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}",record["machineRevision"]) and re.fullmatch("[0-9a-f]{64}",origin["sourceSha256"]), "Missing deployment correspondence")
+    require(origin.get("releaseRevision")==record["machineRevision"] and recovered.get("releaseRevision")==record["machineRevision"], "Origin release and recovery revision mismatch")
+    return {**verify_transfer(rpc,paid["transaction"].lower(),payer,receiver.lower(),nonce,int(amount)),
+            "offer":offer,"operation":operation,"atomicAmount":amount,"chainId":8453,"token":USDC,"recipient":receiver,
+            "jobId":original["id"],"policy":original["policy"],"resultSha256":digest,"machineRevision":record["machineRevision"],
+            "sourceSha256":origin["sourceSha256"],"machineVersion":origin["release"],"scopeSha256":scope_digest,"authorizationCommitment":commitment,
+            "verifiedAt":datetime.now(timezone.utc).isoformat(),"explorer":"https://basescan.org/tx/"+paid["transaction"].lower()}
+
+def journal_proof(directory, proof):
+    """Atomically preserve one verified settlement. Call only after real chain and delivery verification."""
+    directory=Path(directory).absolute()
+    require(directory.is_dir() and not directory.is_symlink() and directory.stat().st_uid==os.getuid()
+            and directory.stat().st_mode & 0o077==0,"Use a private owner-only evidence directory")
+    require(re.fullmatch("0x[0-9a-f]{64}",proof["transaction"]),"Invalid transaction identifier")
+    target=directory/(proof["transaction"]+".json")
+    content=(json.dumps(proof,sort_keys=True,indent=2)+"\n").encode()
+    with tempfile.NamedTemporaryFile(dir=directory,delete=False) as temp:
+        try:
+            os.fchmod(temp.fileno(),0o400)
+            temp.write(content)
+            temp.flush()
+            os.fsync(temp.fileno())
+            os.link(temp.name,target)
+            fd=os.open(directory,os.O_RDONLY)
+            try:os.fsync(fd)
+            finally:os.close(fd)
+        finally:os.unlink(temp.name)
+    return target
 
 def verify_public(record, rpc, receiver):
     """Recompute the seller delivery and check public chain events. Recovery is a buyer observation."""
@@ -86,6 +150,7 @@ def verify_public(record, rpc, receiver):
 if __name__ == "__main__":
     p=argparse.ArgumentParser()
     p.add_argument("receipt",type=Path,help="Public delivery record, or private durable buyer attempt when --interrupted-tx is supplied");p.add_argument("--interrupted-tx",help="Verify only the original nonce and final transfer for seller reconciliation");p.add_argument("--base-rpc",required=True);p.add_argument("--expected-receiver",required=True)
+    p.add_argument("--journal-dir",type=Path,help="Private existing 0700 directory for one immutable verified offer receipt per transaction")
     a=p.parse_args()
     endpoint=urlsplit(a.base_rpc)
     require(endpoint.scheme=="https" and endpoint.hostname and not endpoint.username and not endpoint.password,"Use a trusted HTTPS Base RPC")
@@ -98,8 +163,13 @@ if __name__ == "__main__":
         require(record["commitment"]==buyer_commitment(record["job"],record["resultSha256"],record["payer"],record["nonce"]), "Buyer journal mismatch")
         proof=verify_transfer(rpc,a.interrupted_tx.lower(),record["payer"].lower(),a.expected_receiver.lower(),record["nonce"].lower())
         output={"category":"finalized transfer for seller reconciliation; gateway receipt and delivery unproven","jobId":record["job"],"quotedResultSha256":record["resultSha256"],"buyerAuthorizationCommitment":record["commitment"],**proof}
+    elif record.get("format") == "bni-offer-qualification-1":
+        output=verify_offer(record,rpc,a.expected_receiver)
     elif record.get("format") == "bni-public-purchase-1":
         output=verify_public(record,rpc,a.expected_receiver)
     else:
         output=verify(record,rpc,a.expected_receiver)
+    if a.journal_dir:
+        require(record.get("format")=="bni-offer-qualification-1" and not a.interrupted_tx,"Journal only a fully verified offer qualification")
+        journal_proof(a.journal_dir,output)
     print(json.dumps(output,indent=2))

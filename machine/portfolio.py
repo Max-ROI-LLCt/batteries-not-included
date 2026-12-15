@@ -1,5 +1,5 @@
 """Build a wallet-free inspector from the reviewed, public allowlist of evidence files."""
-import hashlib, html, json, runpy
+import hashlib, html, json, re, runpy
 from pathlib import Path
 root=Path(__file__).parent/"public"/"evidence"
 def read(file):return json.loads((root/file).read_text())
@@ -40,4 +40,16 @@ for script in (root.parents[1]/"verify-settlement.py",root.parents[1]/"buyer"/"e
     (root/script.name).write_bytes(script.read_bytes())
     files.append(script.name)
 if walkthrough:files+=["inspector-walkthrough.webm","walkthrough.json"]
+# Preserve prior reviewed qualifications in later manifests, including after an offer closes.
+old_files=read("manifest.json")["files"]
+for name,digest in old_files.items():
+    if name.startswith("qualifications/"):
+        assert sha(root/name)==digest, "Historical qualification changed"
+        files.append(name)
+for offer,cert in json.loads((root.parent.parent/"qualification-index.json").read_text()).items():
+    assert offer in {"fit","manual","cart","resolve","catalog"}
+    assert re.fullmatch(r"0x[a-f0-9]{64}",cert["transaction"])
+    name="qualifications/"+offer+"-"+cert["transaction"]+".json"
+    assert sha(root/name)==cert["proofSha256"]
+    if name not in files:files.append(name)
 (root/"manifest.json").write_text(json.dumps({"algorithm":"sha256","downloadPaths":{"index.html":"inspector-source.txt","investigations.html":"investigations-source.txt"},"deliveryNote":"The edge may insert scripts in the rendered HTML. The plain-text download preserves its exact original bytes.","files":{f:sha(root/f) for f in files}},indent=2)+"\n")

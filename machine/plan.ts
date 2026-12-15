@@ -65,10 +65,12 @@ export function delegationView(input:PlanInput, sources:Record<string,LookupFind
     if(r)return {name:r.name,model:r.model,identified:true,identity:identify(query),findings:[reviewedFinding(r)],sources:r.evidence,scope:"reviewed_power_and_installation"};
     const findings=Object.hasOwn(sources,query)?sources[query]!:[];
     const match=identify(query);
-    const sourceName=findings.find(f=>f.canonicalName)?.canonicalName;
+    const documentModels=new Set(findings.flatMap(f=>f.verifiedDocumentModel?[f.verifiedDocumentModel]:[]));
+    const model=documentModels.size===1?[...documentModels][0]!:null;
+    const sourceName=(model && findings.find(f=>f.verifiedDocumentModel===model)?.canonicalName) || findings.find(f=>f.canonicalName)?.canonicalName;
     const name=sourceName??(match.state==="catalog_match"?match.candidates?.[0]?.name:undefined)??researchLabel(query);
-    return {name,model:null,identified:!!sourceName || match.state==="catalog_match",
-      identity:sourceName && match.state==="unresolved"?{state:"source_name",name:sourceName,edition:"unresolved"}:match,
+    return {name,model,identified:!!sourceName || match.state==="catalog_match",
+      identity:model?{state:"verified_document",name,model}:sourceName && match.state==="unresolved"?{state:"source_name",name:sourceName,edition:"unresolved"}:match,
       findings,sources:findings.map(f=>({
       url:f.url,documentSha256:f.manualSha256,passage:f.advice,requirements:f.extraction})),scope:findings.length?"partial":"unresolved"};
   });
