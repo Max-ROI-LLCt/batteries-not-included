@@ -2,3 +2,5 @@
 pre{white-space:pre-wrap;overflow-wrap:anywhere}
 
 article code{overflow-wrap:anywhere}blockquote{margin-inline:clamp(.5rem,4vw,2rem)}
+
+:root{background:#001410;color:#fff6dc;font-family:ui-rounded,system-ui,sans-serif}body{margin:0}header{color:#fff6dc;border-color:#315047}header small{display:block}a{color:#32f4c1}h1,h2{font-family:ui-rounded,system-ui,sans-serif;color:#fff6dc}article,details{background:#0c2922;color:#fff6dc;border-color:#375249}.intro,small,summary,.category{color:#ffd376}thead th,tbody th,td{color:inherit}header nav a{display:inline-flex;align-items:center;min-height:44px}:focus-visible{outline:3px solid #ffd376}

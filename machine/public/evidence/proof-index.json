@@ -1,0 +1,26 @@
+{
+  "historicalManifest": {
+    "local": "archive-manifest-61f7ba912dc58903.json",
+    "sha256": "61f7ba912dc58903d59adc2ad230d57da2d6a3a1a000ea854516245f4fb01cc2",
+    "archiveBase": "https://raw.githubusercontent.com/Max-ROI-LLCt/batteries-not-included/f95714e279fb983cc543be3d5a5474a587e4cc32/machine/public/evidence/"
+  },
+  "proofs": [
+    {
+      "service": "plan",
+      "contract": "https://batteries.kinganlogic.com/readiness/api/v1/plan",
+      "policy": "bni-readiness-pilot-2",
+      "network": "eip155:8453",
+      "asset": "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+      "amountAtomic": "10000",
+      "transaction": "0x18af7e848c3ea9c84bbe0d51948f26265defcc0cdf13ca756cbb39df3d9b8af4",
+      "verifiedAt": "2026-12-14T21:48:55.106243+00:00",
+      "resultSha256": "602266992231bd025ab9f2b553177f2b513521f374061b087327e25eb4f3af05",
+      "recovery": {
+        "http": 200,
+        "at": "2026-12-14T21:34:25Z"
+      },
+      "record": "commercial-purchase.json",
+      "availability": "https://batteries.kinganlogic.com/readiness/pricing"
+    }
+  ]
+}

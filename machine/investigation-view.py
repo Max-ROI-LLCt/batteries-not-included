@@ -29,7 +29,7 @@ def execution(record, elapsed):
 
 html = f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>What the manual added · Batteries Not Included</title><link rel="stylesheet" href="/evidence/inspector.css"></head>
-<body><main><header><a href="/evidence/">Batteries Not Included · Evidence</a><span>Kingan Logic</span></header>
+<body><main><header><a href="/evidence/">Batteries Not Included · Evidence</a><nav aria-label="Main"><a href="/">Human</a><a href="/capabilities/machines">Machine</a><a href="/try/">Try the demo</a><a href="/privacy">Privacy</a></nav></header>
 <h1>What the manual added</h1>
 <p class="intro">A family preparing the Mega Cyborg Hand needs tools the first lookup missed. Follow the finding from the manufacturer’s instructions to the original requester.</p>
 <article><h2>Mega Cyborg Hand</h2><p>{value(native,"ordinary")}</p>

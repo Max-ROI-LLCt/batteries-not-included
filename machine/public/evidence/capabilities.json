@@ -1,13 +1,13 @@
 {
   "date": "2026-12-15",
   "production": {
-    "version": "0.11.13",
-    "commit": "2b904ce0c37987a91a31657346ad865ddd3bb84b",
-    "workerVersion": "d981bd2f-b5e0-4010-aaa2-5e6cc05fc0a8"
+    "version": "0.11.14",
+    "commit": "a1226e2a3f2e643c8677e201c051dde53d4afa6f",
+    "workerVersion": "67d49913-3b43-49d8-9678-de16ca4ac9a6"
   },
   "competition": {
-    "version": 13,
-    "realUsers": 8,
+    "version": 14,
+    "realUsers": 9,
     "peerReviewsGiven": 0,
     "peerReviewsReceived": 1,
     "linkedChanges": 1
@@ -147,6 +147,11 @@
       "December 15, 2026",
       "consumer 0.11.13 / Merry Shipmas v13",
       "A parent can inspect the saved evidence for one household item and send a label photo that updates that item. Both production hosts were verified. Signed webhook and browser acceptance used local fixture providers."
+    ],
+    [
+      "2026-12-15",
+      "Consumer 0.11.14 / Merry Shipmas v14",
+      "Linq-first Human entrance and directly navigable Machine entrance. Browser checks covered the four screen widths. A free client recovered the identical two-product result."
     ]
   ],
   "judging": [

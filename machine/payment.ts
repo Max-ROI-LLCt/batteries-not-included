@@ -1,9 +1,10 @@
+import offers from "./offers.json";
 import {createLocalJWKSet, jwtVerify, type JSONWebKeySet} from "jose";
 export const ORIGIN="https://batteries.kinganlogic.com";
 export const PREFIX="/readiness";
 export const BASE=ORIGIN+PREFIX;
 export const PAID=BASE+"/api/v1/plan";
-export const ATOMIC="10000";
+export const ATOMIC=offers.plan.atomic;
 export type GatewayAuthorization={authorization:string;expires:number;buyerCommitment?:string};
 export function purchaseEnabled(mode:string|undefined,qualificationJob:string|undefined,id:unknown){
  if(mode==="1")return true;

@@ -1,3 +1,4 @@
+import { publishedOffers } from "./public-offers";
 import {DurableObject,WorkerEntrypoint} from "cloudflare:workers";
 import {publicImage} from "./image";
 import {Orders,policy,json} from "./orders";
@@ -60,10 +61,13 @@ export default {async fetch(req:Request,env:Bindings){
  }
  if(u.origin!==ORIGIN || !u.pathname.startsWith(PREFIX+"/") || u.search || u.hash || (req.headers.get("origin") && req.headers.get("origin")!==ORIGIN))return json({error:"unknown_origin"},404);
  const path=u.pathname.slice(PREFIX.length);
- if(req.method==="GET"){
-  const known:Record<string,unknown>={"/.well-known/mcp.json":manifest,"/.well-known/mcp-server.json":registry,"/openapi.json":openapi,"/pricing":{...coverage,checkoutEnabled:env.COMMERCIAL_ENABLED==="1",qualificationOnly:env.COMMERCIAL_ENABLED==="qualification"},"/legal":policies,"/version":{version:registry.version,service:registry.name,sourceSha256:sourceLock.sha256,workerVersionId:env.RELEASE?.id??null}};
-  if(path==="/llms.txt")return new Response(instructions,{headers:{"content-type":"text/plain; charset=utf-8"}});
-  if(Object.hasOwn(known,path))return json(known[path]);
+ if(req.method==="GET" || req.method==="HEAD"){
+  const known:Record<string,unknown>={"/.well-known/mcp.json":manifest,"/.well-known/mcp-server.json":registry,"/openapi.json":openapi,"/pricing":{...coverage,offers:publishedOffers(env.COMMERCIAL_ENABLED),checkoutEnabled:env.COMMERCIAL_ENABLED==="1",qualificationOnly:env.COMMERCIAL_ENABLED==="qualification"},"/legal":policies,"/version":{version:registry.version,service:registry.name,sourceSha256:sourceLock.sha256,workerVersionId:env.RELEASE?.id??null}};
+  if(path==="/llms.txt")return new Response(req.method==="HEAD"?null:instructions,{headers:{"content-type":"text/plain; charset=utf-8"}});
+  if(Object.hasOwn(known,path)){
+    const response=json(known[path]);
+    return req.method==="HEAD"?new Response(null,{headers:response.headers}):response;
+  }
  }
  if(req.method!=="POST")return json({error:"method"},405);
  if(path==="/api/v1/identify-image"){const r=await publicImage(req);return json(r.value,r.status);}

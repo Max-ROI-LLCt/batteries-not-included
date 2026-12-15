@@ -1,7 +1,13 @@
-# Batteries Not Included · Product Readiness Intelligence
+# Batteries Not Included
 
-This release branch reproduces the dedicated BNI machine Worker and its public evidence inspector. The consumer application has its own release branch. Text START to +1 415 294 6420 to use the household service.
+**Everything you need. Before you need it.** Text a product name or a box photo. BNI finds first-use requirements, reconciles what you own and gives you a shopping and preparation plan.
 
-Install dependencies with `npm ci` and `npm ci --prefix machine`. Run `python3 machine/verify-package.py`, then `npx wrangler deploy --config machine/wrangler.jsonc --dry-run --outdir /tmp/bni-machine-build`. The three free MCP tools, OpenAPI contract and recorded evidence are available without a wallet. Commercial checkout is closed. The original completed one-cent purchase remains independently verifiable.
+[Text START](sms:+14152946420?&body=START) · [Try the demo](https://batteries.kinganlogic.com/try/) · [Machine services](https://batteries.kinganlogic.com/capabilities/machines) · [Privacy](https://batteries.kinganlogic.com/privacy)
 
-[Use the machine service](https://batteries.kinganlogic.com/readiness/llms.txt) · [Inspect the manufacturer research](https://batteries.kinganlogic.com/evidence/investigations) · [Verify the original commercial delivery](https://batteries.kinganlogic.com/evidence/) · [Consumer release 0.11.12](https://github.com/Max-ROI-LLCt/batteries-not-included/tree/release/0.11.12-shopping-helper)
+## Machine release 0.1.0
+
+The official MCP provides free identification, coverage and evidence inspection. A separate free REST job accepts a product list, inventory and tools. Keep the same job-scoped bearer to recover the result. The hosted Fetch agent uses BNI’s service. Check current per-job availability and the published terms before considering an eligible commercial assessment.
+
+Run `npm ci`, `npm ci --prefix machine`, `node machine/contract-files.mjs --check`, `node machine/source-lock.mjs --check` and `python3 machine/verify-package.py` from this release branch. Build the Worker with `npx wrangler deploy --dry-run --config machine/wrangler.jsonc --outdir /tmp/bni-machine`. Use `node machine/acceptance.mjs /tmp/bni-machine/worker.js /tmp/bni-local-acceptance.json` for local Workerd and SQLite checks. This uses a simulated signing key locally.
+
+[Machine instructions](https://batteries.kinganlogic.com/readiness/llms.txt) · [OpenAPI](https://batteries.kinganlogic.com/readiness/openapi.json) · [Evidence and verifiers](https://batteries.kinganlogic.com/evidence/) · [Consumer release](https://github.com/Max-ROI-LLCt/batteries-not-included/tree/release/0.11.14-human-machine)

@@ -1,0 +1,44 @@
+{
+  "plan": {
+    "name": "Plan",
+    "decimal": "0.01",
+    "atomic": "10000",
+    "scope": "Covered household power and installation assessment",
+    "limit": 2
+  },
+  "fit": {
+    "name": "Fit check",
+    "decimal": "0.05",
+    "atomic": "50000",
+    "scope": "One documented product and accessory pair",
+    "limit": 1
+  },
+  "manual": {
+    "name": "Manual brief",
+    "decimal": "0.10",
+    "atomic": "100000",
+    "scope": "One exact edition and one public instruction manual, at most 30 pages",
+    "limit": 1
+  },
+  "cart": {
+    "name": "Cart audit",
+    "decimal": "0.20",
+    "atomic": "200000",
+    "scope": "Consolidate up to ten covered product lines and reconcile inventory once",
+    "limit": 10
+  },
+  "resolve": {
+    "name": "Conflict review",
+    "decimal": "0.39",
+    "atomic": "390000",
+    "scope": "Compare one disputed claim using two or three public sources, at most 60 pages",
+    "limit": 1
+  },
+  "catalog": {
+    "name": "Catalog batch",
+    "decimal": "2.00",
+    "atomic": "2000000",
+    "scope": "Exactly 25 distinct complete manual briefs, JSON and CSV, saves 0.50 USDC",
+    "limit": 25
+  }
+}

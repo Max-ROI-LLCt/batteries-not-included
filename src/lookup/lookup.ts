@@ -31,7 +31,7 @@ export interface ResearchDocument { editionModel?:string; powerRows?:import("./s
 type Usage = { inputTokens: number; outputTokens: number; searchCalls: number | null };
 export type LookupOutcome = (
   | { ok: true; finding: LookupFinding | null; ms: number; why: string; document?: ResearchDocument }
-  | { ok: false; retryable: boolean; ms: number; why: string }) & { identity?: import("./metadata").PublisherIdentity; publisherUrls?: string[]; missedHosts?: string[]; guidePointer?:import("./catalog").SourceLead["guidePointer"]; editions?: import("../core/editions").EditionQuestion; choices?: string[]; usage?: Usage; attempts?: number; reservedBasicCredits?:number; triedHost?: string; stages?: string[] };
+  | { ok: false; retryable: boolean; ms: number; why: string }) & { identity?: import("./metadata").PublisherIdentity; publisherUrls?: string[]; missedHosts?: string[]; guidePointer?: {label: string; page: number; url: string}; editions?: import("../core/editions").EditionQuestion; choices?: string[]; usage?: Usage; attempts?: number; reservedBasicCredits?:number; triedHost?: string; stages?: string[] };
 
 const norm = (s: string) =>
   s.toLowerCase().replace(/[×✕✖]/g, "x").replace(/[^a-z0-9]+/g, " ").replace(/\b(\d+) x (\d+)\b/g, "$1 x $2").trim();

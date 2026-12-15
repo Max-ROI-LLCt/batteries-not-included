@@ -2,7 +2,11 @@
   "openapi": "3.1.0",
   "info": {
     "title": "BNI delegated product readiness",
-    "version": "0.1.0"
+    "version": "0.1.0",
+    "termsOfService": "https://batteries.kinganlogic.com/readiness/legal"
+  },
+  "externalDocs": {
+    "url": "https://batteries.kinganlogic.com/readiness/llms.txt"
   },
   "servers": [
     {
@@ -10,6 +14,1027 @@
     }
   ],
   "components": {
+    "schemas": {
+      "HouseholdPlan": {
+        "type": "object",
+        "required": [
+          "gifts",
+          "shopping",
+          "inventory",
+          "tools",
+          "tonight",
+          "counts"
+        ],
+        "properties": {
+          "gifts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "number",
+                "name",
+                "requirements"
+              ],
+              "properties": {
+                "number": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "name": {
+                  "type": "string"
+                },
+                "identifier": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "question": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "requirements": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "key",
+                      "kind",
+                      "state",
+                      "source",
+                      "resolution"
+                    ],
+                    "properties": {
+                      "key": {
+                        "type": "string"
+                      },
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "battery",
+                          "tool",
+                          "supply",
+                          "prep"
+                        ]
+                      },
+                      "label": {
+                        "type": "string"
+                      },
+                      "count": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ]
+                      },
+                      "state": {
+                        "type": "string"
+                      },
+                      "detail": {
+                        "type": "string"
+                      },
+                      "source": {
+                        "type": "string"
+                      },
+                      "resolution": {
+                        "type": "string"
+                      },
+                      "done": {
+                        "type": "boolean"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "shopping": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "kind",
+                "item",
+                "label",
+                "needed",
+                "owned",
+                "toBuy",
+                "estimated",
+                "unresolvedGifts"
+              ],
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "battery",
+                    "supply"
+                  ]
+                },
+                "item": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string"
+                },
+                "needed": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "owned": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "toBuy": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "estimated": {
+                  "type": "boolean"
+                },
+                "unresolvedGifts": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "inventory": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "tools": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "name",
+                "giftNumbers",
+                "owned"
+              ],
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "giftNumbers": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                },
+                "owned": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "tonight": {
+            "type": "object",
+            "required": [
+              "jobs",
+              "openCount",
+              "estimatedMinutes"
+            ],
+            "properties": {
+              "jobs": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "giftNumber",
+                    "giftName",
+                    "job",
+                    "label",
+                    "done"
+                  ],
+                  "properties": {
+                    "giftNumber": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "giftName": {
+                      "type": "string"
+                    },
+                    "job": {
+                      "type": "string"
+                    },
+                    "label": {
+                      "type": "string"
+                    },
+                    "done": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              },
+              "openCount": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "estimatedMinutes": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          },
+          "counts": {
+            "type": "object",
+            "required": [
+              "ready",
+              "needsAction",
+              "unresolved"
+            ],
+            "properties": {
+              "ready": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "needsAction": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "unresolved": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          }
+        }
+      },
+      "DelegatedJob": {
+        "type": "object",
+        "required": [
+          "id",
+          "status",
+          "expiresAt",
+          "result",
+          "issues",
+          "openHouseholdField",
+          "settlement",
+          "scope"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "accepted",
+              "researching",
+              "awaiting_external_research",
+              "interrupted",
+              "awaiting_household_input",
+              "failed",
+              "unresolved",
+              "partial",
+              "complete_within_scope"
+            ]
+          },
+          "expiresAt": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "result": {
+            "type": "object",
+            "required": [
+              "plan",
+              "evidence",
+              "unresolved",
+              "limitations"
+            ],
+            "properties": {
+              "plan": {
+                "$ref": "#/components/schemas/HouseholdPlan"
+              },
+              "evidence": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "name",
+                    "sources"
+                  ],
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "model": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "identified": {
+                      "type": "boolean"
+                    },
+                    "sources": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "url"
+                        ],
+                        "properties": {
+                          "url": {
+                            "type": "string",
+                            "format": "uri"
+                          },
+                          "quote": {
+                            "type": "string"
+                          },
+                          "sha256": {
+                            "type": "string",
+                            "pattern": "^[a-f0-9]{64}$"
+                          },
+                          "page": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ]
+                          },
+                          "role": {
+                            "type": "string"
+                          },
+                          "fields": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "scope": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "unresolved": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "limitations": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "issues": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "openHouseholdField": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "settlement": {
+            "const": "none"
+          },
+          "scope": {
+            "type": "string"
+          }
+        }
+      },
+      "Research": {
+        "type": "object",
+        "required": [
+          "state",
+          "source",
+          "billable"
+        ],
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "partial_evidence",
+              "unresolved"
+            ]
+          },
+          "source": {
+            "type": "string",
+            "format": "uri"
+          },
+          "facts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "source",
+                "role",
+                "requirements"
+              ],
+              "properties": {
+                "source": {
+                  "type": "string",
+                  "format": "uri"
+                },
+                "role": {
+                  "type": "string"
+                },
+                "requirements": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "stages": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "requests": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "ms": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "modelCalls": {
+            "const": 0
+          },
+          "nativeAttempted": {
+            "type": "boolean"
+          },
+          "billable": {
+            "const": false
+          }
+        }
+      },
+      "ResearchRecovery": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/Research"
+          },
+          {
+            "type": "object",
+            "required": [
+              "ordinary",
+              "assisted",
+              "billable"
+            ],
+            "properties": {
+              "ordinary": {
+                "$ref": "#/components/schemas/Research"
+              },
+              "assisted": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/Research"
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "state",
+                      "reason"
+                    ],
+                    "properties": {
+                      "state": {
+                        "const": "unresolved"
+                      },
+                      "reason": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                ]
+              },
+              "billable": {
+                "const": false
+              }
+            }
+          }
+        ]
+      },
+      "Clarification": {
+        "type": "object",
+        "required": [
+          "job",
+          "field",
+          "expiresAt",
+          "reference"
+        ],
+        "properties": {
+          "job": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "field": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "reference": {
+            "type": "string"
+          },
+          "smsUrl": {
+            "type": "string",
+            "format": "uri"
+          },
+          "scope": {
+            "type": "string"
+          }
+        }
+      },
+      "ShareGrant": {
+        "type": "object",
+        "required": [
+          "token",
+          "expiresAt",
+          "scope"
+        ],
+        "properties": {
+          "token": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "expiresAt": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "scope": {
+            "type": "string"
+          }
+        }
+      },
+      "SharedResult": {
+        "type": "object",
+        "required": [
+          "scope",
+          "result",
+          "resultSha256"
+        ],
+        "properties": {
+          "scope": {
+            "const": "original purchased result only"
+          },
+          "result": {
+            "type": "object",
+            "required": [
+              "plan",
+              "evidence",
+              "scope",
+              "limitations"
+            ],
+            "properties": {
+              "plan": {
+                "$ref": "#/components/schemas/HouseholdPlan"
+              },
+              "evidence": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "model",
+                    "sources"
+                  ],
+                  "properties": {
+                    "model": {
+                      "type": "string"
+                    },
+                    "sources": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "url"
+                        ],
+                        "properties": {
+                          "url": {
+                            "type": "string",
+                            "format": "uri"
+                          },
+                          "quote": {
+                            "type": "string"
+                          },
+                          "sha256": {
+                            "type": "string",
+                            "pattern": "^[a-f0-9]{64}$"
+                          },
+                          "page": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ]
+                          },
+                          "role": {
+                            "type": "string"
+                          },
+                          "fields": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "scope": {
+                "type": "string"
+              },
+              "limitations": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "resultSha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          }
+        }
+      },
+      "ImageIdentity": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "state",
+              "name",
+              "source",
+              "method",
+              "requirements"
+            ],
+            "properties": {
+              "state": {
+                "const": "public_reference_match"
+              },
+              "name": {
+                "type": "string"
+              },
+              "source": {
+                "type": "string",
+                "format": "uri"
+              },
+              "method": {
+                "const": "identical_image_bytes"
+              },
+              "requirements": {
+                "const": "unverified"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "state",
+              "method",
+              "next",
+              "requirements"
+            ],
+            "properties": {
+              "state": {
+                "const": "unresolved"
+              },
+              "method": {
+                "const": "public_reference_fingerprint"
+              },
+              "next": {
+                "type": "string"
+              },
+              "requirements": {
+                "const": "unverified"
+              }
+            }
+          }
+        ]
+      },
+      "RpcRequest": {
+        "type": "object",
+        "required": [
+          "jsonrpc",
+          "method"
+        ],
+        "properties": {
+          "jsonrpc": {
+            "const": "2.0"
+          },
+          "method": {
+            "type": "string"
+          },
+          "id": {
+            "type": [
+              "integer",
+              "string",
+              "null"
+            ]
+          },
+          "params": {
+            "type": "object"
+          }
+        }
+      },
+      "RpcResponse": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "jsonrpc",
+              "id",
+              "result"
+            ],
+            "properties": {
+              "jsonrpc": {
+                "const": "2.0"
+              },
+              "id": {
+                "type": [
+                  "integer",
+                  "string",
+                  "null"
+                ]
+              },
+              "result": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "required": [
+                      "protocolVersion",
+                      "capabilities",
+                      "serverInfo"
+                    ],
+                    "properties": {
+                      "protocolVersion": {
+                        "type": "string"
+                      },
+                      "capabilities": {
+                        "type": "object"
+                      },
+                      "serverInfo": {
+                        "type": "object",
+                        "required": [
+                          "name",
+                          "version"
+                        ],
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "version": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "tools"
+                    ],
+                    "properties": {
+                      "tools": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "required": [
+                            "name",
+                            "description",
+                            "inputSchema"
+                          ],
+                          "properties": {
+                            "name": {
+                              "type": "string"
+                            },
+                            "description": {
+                              "type": "string"
+                            },
+                            "inputSchema": {
+                              "type": "object"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "content"
+                    ],
+                    "properties": {
+                      "content": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "required": [
+                            "type",
+                            "text"
+                          ],
+                          "properties": {
+                            "type": {
+                              "const": "text"
+                            },
+                            "text": {
+                              "type": "string"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "type": "object",
+                    "maxProperties": 0
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "jsonrpc",
+              "id",
+              "error"
+            ],
+            "properties": {
+              "jsonrpc": {
+                "const": "2.0"
+              },
+              "id": {
+                "type": [
+                  "integer",
+                  "string",
+                  "null"
+                ]
+              },
+              "error": {
+                "type": "object",
+                "required": [
+                  "code",
+                  "message"
+                ],
+                "properties": {
+                  "code": {
+                    "type": "integer"
+                  },
+                  "message": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      "ServiceError": {
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string"
+          },
+          "ordinary": {
+            "$ref": "#/components/schemas/Research"
+          }
+        },
+        "examples": [
+          {
+            "error": "unknown_job"
+          },
+          {
+            "error": "invalid_json_or_size"
+          }
+        ]
+      },
+      "Pending": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "state"
+            ],
+            "properties": {
+              "state": {
+                "const": "reading"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "id",
+              "status",
+              "recovery"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "status": {
+                "const": "awaiting_delivery_proof"
+              },
+              "recovery": {
+                "type": "string"
+              }
+            }
+          }
+        ]
+      },
+      "PlanInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "products"
+        ],
+        "properties": {
+          "products": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 8,
+            "items": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 220
+            }
+          },
+          "inventory": {
+            "type": "object",
+            "maxProperties": 20,
+            "propertyNames": {
+              "pattern": "^(AAAA|AAA|AA|C|D|9V|CR[0-9]{4})$"
+            },
+            "additionalProperties": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 99
+            }
+          },
+          "tools": {
+            "type": "array",
+            "maxItems": 12,
+            "items": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 50,
+              "pattern": "^[a-zA-Z][a-zA-Z -]{1,49}$"
+            }
+          }
+        }
+      },
+      "JobReference": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "RecoveryRequest": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "deliveryToken": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      }
+    },
     "securitySchemes": {
       "RecoveryKey": {
         "type": "http",
@@ -27,48 +1052,27 @@
             "RecoveryKey": []
           }
         ],
-        "description": "Free scoped operation.",
+        "description": "Same random bearer and normalized scope recover one free 24-hour job. Unsupported products can return partial or unresolved evidence.",
+        "externalDocs": {
+          "url": "https://batteries.kinganlogic.com/readiness/legal"
+        },
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
-                "type": "object",
-                "additionalProperties": false,
-                "required": [
-                  "products"
+                "$ref": "#/components/schemas/PlanInput"
+              },
+              "example": {
+                "products": [
+                  "LER2938",
+                  "80-548900"
                 ],
-                "properties": {
-                  "products": {
-                    "type": "array",
-                    "minItems": 1,
-                    "maxItems": 8,
-                    "items": {
-                      "type": "string",
-                      "minLength": 2,
-                      "maxLength": 220
-                    }
-                  },
-                  "inventory": {
-                    "type": "object",
-                    "propertyNames": {
-                      "pattern": "^(AAAA|AAA|AA|C|D|9V|CR[0-9]{4})$"
-                    },
-                    "additionalProperties": {
-                      "type": "integer",
-                      "minimum": 0,
-                      "maximum": 99
-                    }
-                  },
-                  "tools": {
-                    "type": "array",
-                    "maxItems": 12,
-                    "items": {
-                      "type": "string",
-                      "maxLength": 50
-                    }
-                  }
-                }
+                "inventory": {
+                  "AA": 1,
+                  "AAA": 2
+                },
+                "tools": []
               }
             }
           }
@@ -79,8 +1083,295 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/DelegatedJob"
+                },
+                "example": {
+                  "id": "00000000-0000-4000-8000-000000000001",
+                  "status": "complete_within_scope",
+                  "expiresAt": 1797422400000,
+                  "result": {
+                    "plan": {
+                      "gifts": [
+                        {
+                          "number": 1,
+                          "name": "Learning Resources Botley 2.0 Coding Robot 78-piece activity set",
+                          "identifier": "LER2938",
+                          "sourcePage": {
+                            "url": "https://cdn.robotshop.com/media/L/Ler/RB-Ler-51/pdf/botley-the-coding-robot-activity-guide.pdf",
+                            "host": "cdn.robotshop.com"
+                          },
+                          "question": null,
+                          "sourceNotes": [
+                            {
+                              "text": "Install three AAA batteries in the robot and two in the remote programmer using a Phillips screwdriver.",
+                              "url": "https://cdn.robotshop.com/media/L/Ler/RB-Ler-51/pdf/botley-the-coding-robot-activity-guide.pdf"
+                            }
+                          ],
+                          "verifiedAbsences": [],
+                          "requirements": [
+                            {
+                              "key": "prep:assemble",
+                              "kind": "prep",
+                              "label": "assemble it",
+                              "count": null,
+                              "state": "unresolved",
+                              "detail": "not known whether this is needed",
+                              "source": "manufacturer",
+                              "sourceUrl": "https://cdn.robotshop.com/media/L/Ler/RB-Ler-51/pdf/botley-the-coding-robot-activity-guide.pdf",
+                              "resolution": "unknown",
+                              "done": false
+                            },
+                            {
+                              "key": "battery:AAA",
+                              "kind": "battery",
+                              "label": "AAA batteries",
+                              "count": 5,
+                              "state": "needs_action",
+                              "detail": "need 5, 2 covered by what you own, buy 3. 3 for Botley, 2 for Remote Programmer",
+                              "source": "manufacturer",
+                              "sourceUrl": "https://cdn.robotshop.com/media/L/Ler/RB-Ler-51/pdf/botley-the-coding-robot-activity-guide.pdf",
+                              "resolution": "confirmed",
+                              "done": false
+                            },
+                            {
+                              "key": "tool:phillips screwdriver",
+                              "kind": "tool",
+                              "label": "phillips screwdriver",
+                              "count": null,
+                              "state": "needs_action",
+                              "detail": "need a phillips screwdriver",
+                              "source": "manufacturer",
+                              "sourceUrl": "https://cdn.robotshop.com/media/L/Ler/RB-Ler-51/pdf/botley-the-coding-robot-activity-guide.pdf",
+                              "resolution": "confirmed",
+                              "done": false
+                            },
+                            {
+                              "key": "prep:install",
+                              "kind": "prep",
+                              "label": "install the batteries",
+                              "count": null,
+                              "state": "needs_action",
+                              "detail": "to do",
+                              "source": "manufacturer",
+                              "sourceUrl": "https://cdn.robotshop.com/media/L/Ler/RB-Ler-51/pdf/botley-the-coding-robot-activity-guide.pdf",
+                              "resolution": "confirmed",
+                              "done": false
+                            }
+                          ]
+                        },
+                        {
+                          "number": 2,
+                          "name": "VTech KidiZoom Camera Pix Plus",
+                          "identifier": "80-548900",
+                          "sourcePage": {
+                            "url": "https://m.media-amazon.com/images/I/C1iYuJD1etS.pdf",
+                            "host": "m.media-amazon.com"
+                          },
+                          "question": null,
+                          "sourceNotes": [
+                            {
+                              "text": "Open the battery covers on the handles by pressing each trigger down. The memory card expands storage. The USB cable is for computer connection.",
+                              "url": "https://m.media-amazon.com/images/I/C1iYuJD1etS.pdf"
+                            }
+                          ],
+                          "verifiedAbsences": [],
+                          "optionalAccessories": [
+                            "microSD card",
+                            "micro USB cable"
+                          ],
+                          "requirements": [
+                            {
+                              "key": "prep:install",
+                              "kind": "prep",
+                              "label": "have an adult install the batteries",
+                              "count": null,
+                              "state": "needs_action",
+                              "detail": "to do",
+                              "source": "manufacturer",
+                              "sourceUrl": "https://m.media-amazon.com/images/I/C1iYuJD1etS.pdf",
+                              "resolution": "confirmed",
+                              "done": false
+                            },
+                            {
+                              "key": "battery:AA",
+                              "kind": "battery",
+                              "label": "AA batteries",
+                              "count": 4,
+                              "state": "needs_action",
+                              "detail": "need 4, 1 covered by what you own, buy 3",
+                              "source": "manufacturer",
+                              "sourceUrl": "https://m.media-amazon.com/images/I/C1iYuJD1etS.pdf",
+                              "resolution": "confirmed",
+                              "done": false
+                            }
+                          ]
+                        }
+                      ],
+                      "shopping": [
+                        {
+                          "kind": "battery",
+                          "item": "AAA",
+                          "label": "AAA batteries",
+                          "needed": 5,
+                          "owned": 2,
+                          "toBuy": 3,
+                          "estimated": false,
+                          "unresolvedGifts": []
+                        },
+                        {
+                          "kind": "battery",
+                          "item": "AA",
+                          "label": "AA batteries",
+                          "needed": 4,
+                          "owned": 1,
+                          "toBuy": 3,
+                          "estimated": false,
+                          "unresolvedGifts": []
+                        }
+                      ],
+                      "tools": [
+                        {
+                          "name": "phillips screwdriver",
+                          "giftNumbers": [
+                            1
+                          ],
+                          "owned": false
+                        }
+                      ],
+                      "tonight": {
+                        "jobs": [
+                          {
+                            "giftNumber": 1,
+                            "giftName": "Learning Resources Botley 2.0 Coding Robot 78-piece activity set",
+                            "job": "install",
+                            "label": "install the batteries",
+                            "done": false
+                          },
+                          {
+                            "giftNumber": 2,
+                            "giftName": "VTech KidiZoom Camera Pix Plus",
+                            "job": "install",
+                            "label": "have an adult install the batteries",
+                            "done": false
+                          }
+                        ],
+                        "openCount": 2,
+                        "estimatedMinutes": 0
+                      },
+                      "inventory": {
+                        "AA": 1,
+                        "AAA": 2
+                      },
+                      "counts": {
+                        "ready": 0,
+                        "needsAction": 5,
+                        "unresolved": 1
+                      }
+                    },
+                    "evidence": [
+                      {
+                        "name": "Learning Resources Botley 2.0 Coding Robot 78-piece activity set",
+                        "model": "LER2938",
+                        "identified": true,
+                        "identity": {
+                          "state": "exact",
+                          "name": "Learning Resources Botley 2.0 Coding Robot 78-piece activity set",
+                          "model": "LER2938",
+                          "source": "https://www.learningresources.com/item-botleyr-the-coding-robot-2-activity-set",
+                          "coverage": "reviewed_power_and_installation"
+                        },
+                        "sources": [
+                          {
+                            "url": "https://cdn.robotshop.com/media/L/Ler/RB-Ler-51/pdf/botley-the-coding-robot-activity-guide.pdf",
+                            "page": 2,
+                            "sha256": "7459d255aa348935b385efaf56695a5d626e81ba86b50633d9735f16760496dd",
+                            "quote": "Botley requires (3) three AAA batteries. The Remote Programmer requires (2) two AAA batteries.",
+                            "role": "publisher manual, distributor copy",
+                            "fields": [
+                              "battery quantity",
+                              "component allocation"
+                            ]
+                          },
+                          {
+                            "url": "https://cdn.robotshop.com/media/L/Ler/RB-Ler-51/pdf/botley-the-coding-robot-activity-guide.pdf",
+                            "page": 4,
+                            "sha256": "7459d255aa348935b385efaf56695a5d626e81ba86b50633d9735f16760496dd",
+                            "quote": "To install batteries, first undo the screw with a Phillips screwdriver and remove the battery-compartment door.",
+                            "role": "publisher manual, distributor copy",
+                            "fields": [
+                              "installation",
+                              "tool"
+                            ]
+                          },
+                          {
+                            "url": "https://www.robot-advance.com/EN/art-botley-2-the-coding-robot-activity-set-6032.htm",
+                            "page": null,
+                            "sha256": "efb052a3b073754e066f3af2483a73d04a7c4ef75cb5025485bc05314b72f93a",
+                            "role": "retailer, inclusion only",
+                            "quote": "Battery life: runs on 5 AAA batteries (not included)",
+                            "fields": [
+                              "inclusion"
+                            ]
+                          }
+                        ],
+                        "scope": "reviewed_power_and_installation"
+                      },
+                      {
+                        "name": "VTech KidiZoom Camera Pix Plus",
+                        "model": "80-548900",
+                        "identified": true,
+                        "identity": {
+                          "state": "exact",
+                          "name": "VTech KidiZoom Camera Pix Plus",
+                          "model": "80-548900",
+                          "source": "https://www.vtechkids.com/product/detail/19905/about_vtech/",
+                          "coverage": "reviewed_power_and_installation"
+                        },
+                        "sources": [
+                          {
+                            "url": "https://m.media-amazon.com/images/I/C1iYuJD1etS.pdf",
+                            "page": 4,
+                            "sha256": "6895a08cad2bcfc97dea45c73fd4a66a10dbe774b7529c01a76ddd73189907a3",
+                            "quote": "Batteries 4 X AA (AM-3/LR6) batteries (not included)",
+                            "role": "publisher manual, distributor copy",
+                            "fields": [
+                              "battery quantity",
+                              "inclusion"
+                            ]
+                          },
+                          {
+                            "url": "https://m.media-amazon.com/images/I/C1iYuJD1etS.pdf",
+                            "page": 5,
+                            "sha256": "6895a08cad2bcfc97dea45c73fd4a66a10dbe774b7529c01a76ddd73189907a3",
+                            "quote": "Open the battery covers by separately pressing each trigger downward.",
+                            "role": "publisher manual, distributor copy",
+                            "fields": [
+                              "opening compartment"
+                            ]
+                          },
+                          {
+                            "url": "https://m.media-amazon.com/images/I/C1iYuJD1etS.pdf",
+                            "page": 6,
+                            "sha256": "6895a08cad2bcfc97dea45c73fd4a66a10dbe774b7529c01a76ddd73189907a3",
+                            "quote": "Adult assembly required for battery installation.",
+                            "role": "publisher manual, distributor copy",
+                            "fields": [
+                              "installation"
+                            ]
+                          }
+                        ],
+                        "scope": "reviewed_power_and_installation"
+                      }
+                    ],
+                    "unresolved": [],
+                    "limitations": [
+                      "Reviewed editions cover power and installation. Unknown facets remain open."
+                    ]
+                  },
+                  "issues": [],
+                  "openHouseholdField": null,
+                  "settlement": "none",
+                  "scope": "delegated product readiness"
                 }
               }
             }
@@ -90,8 +1381,17 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/Pending"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed JSON, invalid scope or oversized JSON",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceError"
                 }
               }
             }
@@ -101,8 +1401,17 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/ServiceError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient pilot permission",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceError"
                 }
               }
             }
@@ -112,8 +1421,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/ServiceError"
                 }
               }
             }
@@ -123,8 +1431,17 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/ServiceError"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Connection revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceError"
                 }
               }
             }
@@ -134,8 +1451,17 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/ServiceError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Bounded service at capacity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceError"
                 }
               }
             }
@@ -145,8 +1471,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/ServiceError"
                 }
               }
             }
@@ -162,7 +1487,10 @@
             "RecoveryKey": []
           }
         ],
-        "description": "Free scoped operation.",
+        "description": "One allowed public publisher URL per intent, up to two ordinary requests and a 5.5-second acquisition budget. Retained for 15 minutes.",
+        "externalDocs": {
+          "url": "https://batteries.kinganlogic.com/readiness/legal"
+        },
         "requestBody": {
           "required": true,
           "content": {
@@ -172,13 +1500,17 @@
                 "properties": {
                   "url": {
                     "type": "string",
-                    "format": "uri"
+                    "format": "uri",
+                    "maxLength": 450
                   }
                 },
                 "required": [
                   "url"
                 ],
                 "additionalProperties": false
+              },
+              "example": {
+                "url": "https://thamesandkosmos.com/products/mega-cyborg-hand"
               }
             }
           }
@@ -189,8 +1521,12 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/Research"
+                },
+                "example": {
+                  "state": "unresolved",
+                  "source": "https://thamesandkosmos.com/products/mega-cyborg-hand",
+                  "billable": false
                 }
               }
             }
@@ -200,8 +1536,17 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/Pending"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed JSON, invalid scope or oversized JSON",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceError"
                 }
               }
             }
@@ -211,8 +1556,17 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/ServiceError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient pilot permission",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceError"
                 }
               }
             }
@@ -222,8 +1576,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/ServiceError"
                 }
               }
             }
@@ -233,8 +1586,17 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/ServiceError"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Connection revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceError"
                 }
               }
             }
@@ -244,8 +1606,17 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/ServiceError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Bounded service at capacity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceError"
                 }
               }
             }
@@ -255,8 +1626,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/ServiceError"
                 }
               }
             }
@@ -272,7 +1642,10 @@
             "RecoveryKey": []
           }
         ],
-        "description": "Free scoped operation.",
+        "description": "Start with ordinary research under this same intent. Hosted recovery depends on configuration and bounded execution capacity.",
+        "externalDocs": {
+          "url": "https://batteries.kinganlogic.com/readiness/legal"
+        },
         "requestBody": {
           "required": true,
           "content": {
@@ -282,7 +1655,8 @@
                 "properties": {},
                 "required": [],
                 "additionalProperties": false
-              }
+              },
+              "example": {}
             }
           }
         },
@@ -292,8 +1666,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/ResearchRecovery"
                 }
               }
             }
@@ -303,8 +1676,17 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/Pending"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed JSON, invalid scope or oversized JSON",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceError"
                 }
               }
             }
@@ -314,8 +1696,17 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/ServiceError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient pilot permission",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceError"
                 }
               }
             }
@@ -325,8 +1716,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/ServiceError"
                 }
               }
             }
@@ -336,8 +1726,17 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/ServiceError"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Connection revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceError"
                 }
               }
             }
@@ -347,8 +1746,17 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/ServiceError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Bounded service at capacity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceError"
                 }
               }
             }
@@ -358,8 +1766,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/ServiceError"
                 }
               }
             }
@@ -375,48 +1782,27 @@
             "RecoveryKey": []
           }
         ],
-        "description": "Free scoped operation.",
+        "description": "Free. A scoped quote expires within 15 minutes. Both eligible and purchasable must be true before a buyer considers checkout.",
+        "externalDocs": {
+          "url": "https://batteries.kinganlogic.com/readiness/legal"
+        },
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
-                "type": "object",
-                "additionalProperties": false,
-                "required": [
-                  "products"
+                "$ref": "#/components/schemas/PlanInput"
+              },
+              "example": {
+                "products": [
+                  "LER2938",
+                  "80-548900"
                 ],
-                "properties": {
-                  "products": {
-                    "type": "array",
-                    "minItems": 1,
-                    "maxItems": 8,
-                    "items": {
-                      "type": "string",
-                      "minLength": 2,
-                      "maxLength": 220
-                    }
-                  },
-                  "inventory": {
-                    "type": "object",
-                    "propertyNames": {
-                      "pattern": "^(AAAA|AAA|AA|C|D|9V|CR[0-9]{4})$"
-                    },
-                    "additionalProperties": {
-                      "type": "integer",
-                      "minimum": 0,
-                      "maximum": 99
-                    }
-                  },
-                  "tools": {
-                    "type": "array",
-                    "maxItems": 12,
-                    "items": {
-                      "type": "string",
-                      "maxLength": 50
-                    }
-                  }
-                }
+                "inventory": {
+                  "AA": 1,
+                  "AAA": 2
+                },
+                "tools": []
               }
             }
           }
@@ -464,6 +1850,12 @@
                     "purchasable"
                   ],
                   "additionalProperties": true
+                },
+                "example": {
+                  "eligible": false,
+                  "purchasable": false,
+                  "reason": "Edition or reviewed preparation coverage is incomplete.",
+                  "identities": []
                 }
               }
             }
@@ -473,8 +1865,17 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/Pending"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed JSON, invalid scope or oversized JSON",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceError"
                 }
               }
             }
@@ -484,8 +1885,17 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/ServiceError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient pilot permission",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceError"
                 }
               }
             }
@@ -495,8 +1905,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/ServiceError"
                 }
               }
             }
@@ -506,8 +1915,17 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/ServiceError"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Connection revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceError"
                 }
               }
             }
@@ -517,8 +1935,17 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/ServiceError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Bounded service at capacity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceError"
                 }
               }
             }
@@ -528,8 +1955,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/ServiceError"
                 }
               }
             }
@@ -545,7 +1971,10 @@
             "RecoveryKey": []
           }
         ],
-        "description": "Single fixed-price x402 v2 checkout through Monetization Gateway.",
+        "description": "Fixed-price x402 v2 at the exact canonical POST operation. An unsigned 402 supplies terms; it cannot prove settlement or delivery. Recover an ambiguous attempt for free.",
+        "externalDocs": {
+          "url": "https://batteries.kinganlogic.com/readiness/legal"
+        },
         "parameters": [
           {
             "in": "header",
@@ -572,17 +2001,10 @@
           "content": {
             "application/json": {
               "schema": {
-                "type": "object",
-                "properties": {
-                  "id": {
-                    "type": "string",
-                    "format": "uuid"
-                  }
-                },
-                "required": [
-                  "id"
-                ],
-                "additionalProperties": false
+                "$ref": "#/components/schemas/JobReference"
+              },
+              "example": {
+                "id": "00000000-0000-4000-8000-000000000001"
               }
             }
           }
@@ -637,8 +2059,17 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/Pending"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed JSON, invalid scope or oversized JSON",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceError"
                 }
               }
             }
@@ -648,19 +2079,35 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/ServiceError"
                 }
               }
             }
           },
           "402": {
-            "description": "Verified gateway authorization required",
+            "description": "Unsigned gateway challenge or origin authorization failure",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/ServiceError"
+                }
+              }
+            },
+            "headers": {
+              "PAYMENT-REQUIRED": {
+                "description": "Base64 encoded x402 v2 challenge from the gateway when applicable",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient pilot permission",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceError"
                 }
               }
             }
@@ -670,8 +2117,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/ServiceError"
                 }
               }
             }
@@ -681,8 +2127,17 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/ServiceError"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Connection revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceError"
                 }
               }
             }
@@ -692,8 +2147,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/ServiceError"
                 }
               }
             }
@@ -703,8 +2157,17 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/ServiceError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Bounded service at capacity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceError"
                 }
               }
             }
@@ -714,8 +2177,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/ServiceError"
                 }
               }
             }
@@ -731,64 +2193,77 @@
             "RecoveryKey": []
           }
         ],
-        "description": "Free scoped operation.",
+        "description": "Recover the original free job or quote state using its own bearer and ID.",
+        "externalDocs": {
+          "url": "https://batteries.kinganlogic.com/readiness/legal"
+        },
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
-                "type": "object",
-                "properties": {
-                  "id": {
-                    "type": "string",
-                    "format": "uuid"
-                  }
-                },
-                "required": [
-                  "id"
-                ],
-                "additionalProperties": false
+                "$ref": "#/components/schemas/JobReference"
+              },
+              "example": {
+                "id": "00000000-0000-4000-8000-000000000001"
               }
             }
           }
         },
         "responses": {
           "200": {
-            "description": "Current purchase state",
+            "description": "Delegated progress or quote state",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "id": {
-                      "type": "string",
-                      "format": "uuid"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DelegatedJob"
                     },
-                    "status": {
-                      "type": "string"
-                    },
-                    "settlement": {
-                      "type": "string"
-                    },
-                    "purchasable": {
-                      "type": "boolean"
-                    },
-                    "resultSha256": {
-                      "type": "string"
-                    },
-                    "policy": {
-                      "type": "string"
-                    },
-                    "expiresAt": {
-                      "type": "integer"
+                    {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "status": {
+                          "type": "string"
+                        },
+                        "settlement": {
+                          "type": "string"
+                        },
+                        "purchasable": {
+                          "type": "boolean"
+                        },
+                        "resultSha256": {
+                          "type": "string"
+                        },
+                        "policy": {
+                          "type": "string"
+                        },
+                        "expiresAt": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "settlement",
+                        "purchasable",
+                        "policy",
+                        "expiresAt"
+                      ],
+                      "additionalProperties": true
                     }
-                  },
-                  "required": [
-                    "id",
-                    "status",
-                    "settlement"
-                  ],
-                  "additionalProperties": true
+                  ]
+                },
+                "example": {
+                  "id": "00000000-0000-4000-8000-000000000001",
+                  "status": "eligible",
+                  "purchasable": false,
+                  "settlement": "unverified",
+                  "policy": "bni-readiness-pilot-2",
+                  "expiresAt": 1797355200000
                 }
               }
             }
@@ -798,8 +2273,17 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/Pending"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed JSON, invalid scope or oversized JSON",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceError"
                 }
               }
             }
@@ -809,8 +2293,17 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/ServiceError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient pilot permission",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceError"
                 }
               }
             }
@@ -820,8 +2313,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/ServiceError"
                 }
               }
             }
@@ -831,8 +2323,17 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/ServiceError"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Connection revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceError"
                 }
               }
             }
@@ -842,8 +2343,17 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/ServiceError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Bounded service at capacity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceError"
                 }
               }
             }
@@ -853,8 +2363,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/ServiceError"
                 }
               }
             }
@@ -870,26 +2379,19 @@
             "RecoveryKey": []
           }
         ],
-        "description": "Free scoped operation.",
+        "description": "Recover the original job without payment. For an interrupted paid delivery use the original bearer, job ID and delivery token if available.",
+        "externalDocs": {
+          "url": "https://batteries.kinganlogic.com/readiness/legal"
+        },
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
-                "type": "object",
-                "properties": {
-                  "id": {
-                    "type": "string",
-                    "format": "uuid"
-                  },
-                  "deliveryToken": {
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "id"
-                ],
-                "additionalProperties": false
+                "$ref": "#/components/schemas/RecoveryRequest"
+              },
+              "example": {
+                "id": "00000000-0000-4000-8000-000000000001"
               }
             }
           }
@@ -902,13 +2404,7 @@
                 "schema": {
                   "oneOf": [
                     {
-                      "type": "object",
-                      "required": [
-                        "id",
-                        "status",
-                        "result",
-                        "expiresAt"
-                      ]
+                      "$ref": "#/components/schemas/DelegatedJob"
                     },
                     {
                       "type": "object",
@@ -949,8 +2445,17 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/Pending"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed JSON, invalid scope or oversized JSON",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceError"
                 }
               }
             }
@@ -960,8 +2465,17 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/ServiceError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient pilot permission",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceError"
                 }
               }
             }
@@ -971,8 +2485,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/ServiceError"
                 }
               }
             }
@@ -982,8 +2495,17 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/ServiceError"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Connection revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceError"
                 }
               }
             }
@@ -993,8 +2515,17 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/ServiceError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Bounded service at capacity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceError"
                 }
               }
             }
@@ -1004,8 +2535,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/ServiceError"
                 }
               }
             }
@@ -1021,7 +2551,10 @@
             "RecoveryKey": []
           }
         ],
-        "description": "Free scoped operation.",
+        "description": "Request one open field. The actual customer must initiate the SMS link and confirm one answer. Invite expires after 15 minutes. STOP or DELETE revokes it. Requests cannot enroll a phone number.",
+        "externalDocs": {
+          "url": "https://batteries.kinganlogic.com/readiness/legal"
+        },
         "requestBody": {
           "required": true,
           "content": {
@@ -1045,6 +2578,10 @@
                   "field"
                 ],
                 "additionalProperties": false
+              },
+              "example": {
+                "id": "00000000-0000-4000-8000-000000000001",
+                "field": "AA"
               }
             }
           }
@@ -1055,8 +2592,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/Clarification"
                 }
               }
             }
@@ -1066,8 +2602,17 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/Pending"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed JSON, invalid scope or oversized JSON",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceError"
                 }
               }
             }
@@ -1077,8 +2622,17 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/ServiceError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient pilot permission",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceError"
                 }
               }
             }
@@ -1088,8 +2642,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/ServiceError"
                 }
               }
             }
@@ -1099,8 +2652,17 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/ServiceError"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Connection revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceError"
                 }
               }
             }
@@ -1110,8 +2672,17 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/ServiceError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Bounded service at capacity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceError"
                 }
               }
             }
@@ -1121,8 +2692,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/ServiceError"
                 }
               }
             }
@@ -1138,26 +2708,19 @@
             "RecoveryKey": []
           }
         ],
-        "description": "Free scoped operation.",
+        "description": "Create a 15-minute read-only grant for a delivered result. A replacement grant invalidates its predecessor.",
+        "externalDocs": {
+          "url": "https://batteries.kinganlogic.com/readiness/legal"
+        },
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
-                "type": "object",
-                "properties": {
-                  "id": {
-                    "type": "string",
-                    "format": "uuid"
-                  },
-                  "deliveryToken": {
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "id"
-                ],
-                "additionalProperties": false
+                "$ref": "#/components/schemas/RecoveryRequest"
+              },
+              "example": {
+                "id": "00000000-0000-4000-8000-000000000001"
               }
             }
           }
@@ -1168,8 +2731,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/ShareGrant"
                 }
               }
             }
@@ -1179,8 +2741,17 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/Pending"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed JSON, invalid scope or oversized JSON",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceError"
                 }
               }
             }
@@ -1190,8 +2761,17 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/ServiceError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient pilot permission",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceError"
                 }
               }
             }
@@ -1201,8 +2781,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/ServiceError"
                 }
               }
             }
@@ -1212,8 +2791,17 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/ServiceError"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Connection revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceError"
                 }
               }
             }
@@ -1223,8 +2811,17 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/ServiceError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Bounded service at capacity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceError"
                 }
               }
             }
@@ -1234,8 +2831,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/ServiceError"
                 }
               }
             }
@@ -1251,7 +2847,10 @@
             "RecoveryKey": []
           }
         ],
-        "description": "Free. Supply the read-only share grant as bearer.",
+        "description": "Only the bearer holding the explicit share grant can retrieve the original purchased result. It cannot see the household conversation or revised result.",
+        "externalDocs": {
+          "url": "https://batteries.kinganlogic.com/readiness/legal"
+        },
         "requestBody": {
           "required": true,
           "content": {
@@ -1261,43 +2860,18 @@
                 "properties": {},
                 "required": [],
                 "additionalProperties": false
-              }
+              },
+              "example": {}
             }
           }
         },
         "responses": {
           "200": {
-            "description": "Immutable origin result with source passages, household plan and digest",
+            "description": "Original result and digest for this expiring share",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "resultSha256": {
-                      "type": "string",
-                      "pattern": "^[a-f0-9]{64}$"
-                    },
-                    "result": {
-                      "type": "object",
-                      "required": [
-                        "plan",
-                        "evidence",
-                        "scope",
-                        "meters"
-                      ]
-                    },
-                    "settlement": {
-                      "type": "string"
-                    },
-                    "deliveryToken": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "result",
-                    "resultSha256"
-                  ],
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/SharedResult"
                 }
               }
             }
@@ -1307,8 +2881,17 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/Pending"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed JSON, invalid scope or oversized JSON",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceError"
                 }
               }
             }
@@ -1318,8 +2901,17 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/ServiceError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient pilot permission",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceError"
                 }
               }
             }
@@ -1329,8 +2921,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/ServiceError"
                 }
               }
             }
@@ -1340,8 +2931,17 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/ServiceError"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Connection revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceError"
                 }
               }
             }
@@ -1351,8 +2951,17 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/ServiceError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Bounded service at capacity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceError"
                 }
               }
             }
@@ -1362,8 +2971,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/ServiceError"
                 }
               }
             }
@@ -1404,8 +3012,17 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/ImageIdentity"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Empty image",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceError"
                 }
               }
             }
@@ -1415,8 +3032,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/ServiceError"
                 }
               }
             }
@@ -1426,8 +3042,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/ServiceError"
                 }
               }
             }
@@ -1443,23 +3058,18 @@
           "content": {
             "application/json": {
               "schema": {
-                "type": "object",
-                "required": [
-                  "jsonrpc",
-                  "method"
-                ]
+                "$ref": "#/components/schemas/RpcRequest"
               }
             }
           }
         },
         "responses": {
           "200": {
-            "description": "JSON-RPC response",
+            "description": "JSON-RPC method result or error",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/RpcResponse"
                 }
               }
             }
