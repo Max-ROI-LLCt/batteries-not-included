@@ -162,6 +162,7 @@ export type CheckOutcome =
   | { ok: false; reason: "budget" | "limit" | "unavailable" | "timeout" | "document" | "unreadable" };
 
 export type InboundEvent =
+  | {kind:"shopping_help";eventId:string;message:string;stock?:{size:string;add:number}}
   | {kind:"delegated_reply"; eventId:string;message:string}
   | { eventId: string; kind: "text"; text: string }
   /** Applies the result of a sandbox CHECK for a gift. */

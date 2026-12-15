@@ -2,6 +2,7 @@ import type { HouseholdState } from "../core";
 
 export interface Job {
   delegatedReply?:string;
+  shoppingReply?:import("./shopping-help").HelpReply;
   eventId: string;
   kind: "text" | "photo";
   /** Webhook arrival (ms epoch). Basis of the receipt-to-reply latency measurement. */

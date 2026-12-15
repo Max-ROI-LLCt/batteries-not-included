@@ -225,6 +225,7 @@ try {
   check("photo: inbound attachment deleted after processing", await waitFor(() => mock.deletes.includes(photo.data.parts[0].id)));
   console.log(`      (local mock round trip receipt->replies: ${photoMs} ms; NOT a live latency)`);
 
+
   // 4b. photo whose box says nothing about power -> automatic lookup with page verification
   mock.visionMode = "noinfo";
   const lbase = { sent: sent().length, search: mock.search, pages: mock.pages, azure: mock.azure };
@@ -416,13 +417,57 @@ try {
   await post(namedFallback);
   await post(event(text("LIST")));
   check("redelivery keeps one lookup for the new gift", await waitFor(() => sent().at(-1)?.text.includes("Zeta")) && mock.search === searchesBefore + 1);
-  const s5 = sent().length;
-  await post(event(text("STOP")));
-  check("STOP acknowledged with override_optout", await waitFor(() => sent().length > s5) && sent().slice(s5).every((x) => x.override));
-  const s6 = sent().length;
-  await post(event(text("LIST")));
-  await sleep(1500);
-  check("after STOP: no further replies", sent().length === s6);
+  const stopEvent=event(text("STOP"));await post(stopEvent);
+  const stopReplies=()=>sent().filter(m=>m.key?.includes(stopEvent.event_id));
+  check("STOP acknowledged with override_optout",await waitFor(()=>stopReplies().length>0) && stopReplies().every(m=>m.override));
+  const afterOptOut=event(text("LIST"));await post(afterOptOut);await sleep(1500);
+  check("after STOP: no further replies",!sent().some(m=>m.key?.includes(afterOptOut.event_id)));
+  // Isolated helper households, signed webhooks and Miniflare SQLite. Providers are local fixtures.
+  const helperOwner="+447700900126";
+  const hPhoto=event(media());
+  hPhoto.data.chat.id="chat_helper_126";hPhoto.data.sender_handle.handle=helperOwner;
+  await post(hPhoto);
+  check("independent helper test household seeded through signed photo fixture",await waitFor(()=>sent().some(m=>m.key?.includes(hPhoto.event_id)&&/Robo-Pup/.test(m.text))));
+  const helpTurn = async (who, label, words) => {
+    const ev=event(text(words));
+    ev.data.chat.id="chat_helper_"+who.slice(-3);
+    ev.data.sender_handle.handle=who;
+    const res=await post(ev);check(label+" queued",res.status===200);
+    const replies=()=>sent().filter(m=>m.key?.includes(ev.event_id)).map(m=>m.text).join(" ");
+    check(label+" replied",await waitFor(()=>replies().length>0));
+    return {reply:replies(),ev};
+  };
+  const invitation=await helpTurn(helperOwner,"parent requests invitation","SHOPPING INVITE");
+  const scopedCode=/JOIN SHOP ([a-f0-9]{32})/.exec(invitation.reply)?.[1];
+  check("parent receives a forwardable invitation with public destination",!!scopedCode && invitation.reply.includes("+1 415 294 6420"));
+  if(scopedCode){
+    const helper="+447700900124",other="+447700900125";
+    const joined=await helpTurn(helper,"helper initiates","JOIN SHOP "+scopedCode);
+    check("helper sees scoped quantities only",/AA/.test(joined.reply) && !/Robo-Pup|https?:|board|chat_local/i.test(joined.reply));
+    const refused=await helpTurn(other,"second participant","JOIN SHOP "+scopedCode);
+    check("second participant cannot use an accepted invitation",/unavailable/.test(refused.reply));
+    const found=await helpTurn(helper,"helper reports partial purchase","FOUND 2 AA");
+    await post(found.ev);
+    const report=await helpTurn(helperOwner,"owner checks report","HELPER STATUS");
+    check("duplicate webhook does not double the found quantity",/2 found/.test(report.reply));
+    await helpTurn(helperOwner,"owner records actual receipt","RECEIVED 2 AA");
+    await helpTurn(helperOwner,"owner confirms usable stock","AVAILABLE 2 AA");
+    const stock=await helpTurn(helperOwner,"owner checks remaining","SHOP");
+    check("only confirmed available stock reduces shopping",/buy 2|2 [×x]? ?AA/i.test(stock.reply));
+    await helpTurn(helperOwner,"owner revokes the scope","REVOKE HELPER");
+    const revoked=await helpTurn(helper,"helper checks after revocation","HELPER LIST");
+    check("revocation prevents subsequent reads",/unavailable|expired/.test(revoked.reply));
+    const secondInvite=await helpTurn(helperOwner,"new scoped trip","SHOPPING INVITE");
+    const secondCode=/JOIN SHOP ([a-f0-9]{32})/.exec(secondInvite.reply)?.[1];
+    if(secondCode){
+      await helpTurn(other,"separate helper accepts after revocation","JOIN SHOP "+secondCode);
+      await helpTurn(other,"helper stops participation","STOP");
+      const parentStatus=await helpTurn(helperOwner,"owner sees discontinued trip","HELPER STATUS");
+      check("helper STOP revokes both sides",/unavailable|closed|expired/.test(parentStatus.reply));
+    }
+  }
+
+
 } catch (e) {
   check("e2e ran to completion", false, String(e).slice(0, 200));
 } finally {

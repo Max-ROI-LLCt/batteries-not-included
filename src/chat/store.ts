@@ -1,3 +1,5 @@
+import {ShoppingLink,ShoppingScope} from "./shopping-link";
+import type {Supply} from "./shopping-help";
 import { BOARD_ORIGIN, PUBLIC_ORIGIN } from "../site";
 import { DurableObject } from "cloudflare:workers";
 import { readBox } from "../azure/vision";
@@ -32,6 +34,14 @@ export class ChatStore extends DurableObject<Env> {
     this.storage = new SqlChatStorage(ctx.storage.sql, (fn) => ctx.storage.transactionSync(fn));
   }
 
+  private shoppingLink(){
+    const ns=(this.env as unknown as {CHAT:DurableObjectNamespace<ChatStore>}).CHAT;
+    return new ShoppingLink(this.ctx.storage,this.ctx.id.toString(),code=>ns.getByName("shopping-scope:"+code));
+  }
+  async createShoppingScope(owner:string,lines:Supply[],expires:number){return new ShoppingScope(this.ctx.storage).create(owner,lines,expires);}
+  async useShoppingScope(actor:string,event:string,text:string){return new ShoppingScope(this.ctx.storage).use(actor,event,text);}
+  async refreshShoppingScope(actor:string,lines:Supply[]){new ShoppingScope(this.ctx.storage).refresh(actor,lines);}
+  async revokeShoppingScope(actor:string){new ShoppingScope(this.ctx.storage).revoke(actor);}
   private processor(): ChatProcessor | null {
     const e = this.env as Env & Record<string, string | undefined>;
     if (!e["LINQ_API_KEY"] || !e["AZURE_OPENAI_API_KEY"] || !e["AZURE_OPENAI_BASE_URL"] || !e["AZURE_OPENAI_DEPLOYMENT"]) return null;
@@ -44,6 +54,7 @@ export class ChatStore extends DurableObject<Env> {
     const bridge=(this.env as unknown as {READINESS_HUMAN?:{respond(chat:string,text:string):Promise<string>;revoke(chat:string):Promise<void>}}).READINESS_HUMAN;
     return new ChatProcessor({
       ...(bridge?{delegated:{respond:(text:string)=>bridge.respond(this.ctx.id.toString(),text),revoke:()=>bridge.revoke(this.ctx.id.toString())}}:{}),
+      shoppingHelp:this.shoppingLink(),
       storage: this.storage,
       now: () => Date.now(),
       sender: createSender({ apiKey: e["LINQ_API_KEY"]!, ...(testMode && e["LOCAL_LINQ_BASE_URL"] ? { baseURL: e["LOCAL_LINQ_BASE_URL"] } : {}) }),
@@ -132,13 +143,15 @@ export class ChatStore extends DurableObject<Env> {
 
   async boardWrite(secretHash: string, action: BoardAction): Promise<{ ok: true; view: BoardView } | { ok: false; error: string }> {
     if ((await this.boardCheck(secretHash)) === null) return { ok: false, error: "unauthorized" };
-    return this.storage.transaction(() => {
+    const result=this.storage.transaction(() => {
       const st = this.storage.getState() ?? emptyState();
       const r = applyBoardAction(st, action);
       if (!r.ok) return r;
       this.storage.putState(st);
       return { ok: true as const, view: boardView(st) };
     });
+    if(result.ok)await this.refreshHelper();
+    return result;
   }
 
   /** Operator diagnostics: structural summary of this chat's state (admin route only; counts the owner's own test data). */
@@ -160,6 +173,7 @@ export class ChatStore extends DurableObject<Env> {
   async enqueue(msg: InboundMessage): Promise<EnqueueResult> {
     // Enqueue needs no external credentials: it only persists the minimal job.
     const p = new ChatProcessor({
+      shoppingHelp:this.shoppingLink(),
       storage: this.storage,
       now: () => Date.now(),
       sender: undefined as never,
@@ -175,7 +189,15 @@ export class ChatStore extends DurableObject<Env> {
     return r;
   }
 
+  private async refreshHelper(){
+    try{await this.shoppingLink().refresh(this.storage.getState()??emptyState());}
+    catch{await this.ctx.storage.setAlarm(Date.now()+5000);}
+  }
   override async alarm(): Promise<void> {
+    if(this.ctx.id.name?.startsWith("shopping-scope:") ||
+       this.ctx.storage.sql.exec("SELECT name FROM sqlite_master WHERE type='table' AND name='shopping_scope'").toArray().length){
+      await this.ctx.storage.deleteAll();return;
+    }
     const p = this.processor();
     if (!p) {
       console.log(JSON.stringify({ event: "processor_unconfigured" }));
@@ -183,6 +205,7 @@ export class ChatStore extends DurableObject<Env> {
       return;
     }
     const next = await p.process();
+    await this.refreshHelper();
     if (next !== null) await this.ctx.storage.setAlarm(Math.max(next, Date.now() + 250));
   }
 }

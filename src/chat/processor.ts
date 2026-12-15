@@ -1,3 +1,4 @@
+import { handlesShoppingHelp, type HelpReply } from "./shopping-help";
 // Per-chat job processor. One instance runs inside each chat's Durable Object, strictly one job at a
 // time in arrival order. Designed for at-least-once alarms:
 //   * every external step is checkpointed (vision result, state+reply plan) before the next one starts;
@@ -22,6 +23,7 @@ const MEDIA_TRANSIENT_ATTEMPTS = 3;
 const VISION_SECOND_TRY_BEFORE_MS = 6_000;
 
 export interface ProcessorDeps {
+  shoppingHelp?:{respond(text:string,event:string,household:HouseholdState):Promise<HelpReply>;revoke():Promise<void>};
   delegated?:{respond(text:string):Promise<string>;revoke():Promise<void>};
   storage: ChatStorage;
   now(): number;
@@ -140,8 +142,12 @@ export class ChatProcessor {
       job.delegatedReply=this.d.delegated?await this.d.delegated.respond(job.text!):"Job clarification is currently closed.";
       s.putJob(job);
     }
+    const helping=job.kind==="text" && !!this.d.shoppingHelp && handlesShoppingHelp((job.text??"").trim());
+    if(helping && !alreadyApplied && !job.shoppingReply && !s.getState()?.optedOut){
+      job.shoppingReply=await this.d.shoppingHelp!.respond(job.text!.trim(),job.eventId,s.getState()??emptyState());s.putJob(job);
+    }
     const event: InboundEvent =
-      delegatedText ? {kind:"delegated_reply",eventId:job.eventId,message:job.delegatedReply??""} : job.kind === "text"
+      helping ? {kind:"shopping_help",eventId:job.eventId,message:job.shoppingReply?.message??"",stock:job.shoppingReply?.stock} : delegatedText ? {kind:"delegated_reply",eventId:job.eventId,message:job.delegatedReply??""} : job.kind === "text"
         ? { eventId: job.eventId, kind: "text", text: job.text ?? "" }
         : {
             eventId: job.eventId,
@@ -180,6 +186,7 @@ export class ChatProcessor {
 
     // Revoke a shared answer even when delivery of the STOP/DELETE acknowledgment is delayed.
     let revokePending=false;
+    if(this.d.shoppingHelp && (cmd==="stop" || cmd==="delete")){try{await this.d.shoppingHelp.revoke();}catch{revokePending=true;}}
     if(this.d.delegated && (cmd==="stop" || cmd==="delete")){
       try {await this.d.delegated.revoke();} catch {revokePending=true;}
     }

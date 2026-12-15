@@ -1,5 +1,9 @@
 # Ship log — chronological build and evidence history
 
+## December 15, 2026 · Consumer 0.11.12
+
+One adult can join a forwarded supplies-only shopping trip. Their found quantities, the parent’s receipt and usable household inventory are separate steps. The signed webhook integration passed a 104-check local run. Both production hosts served the release and the privacy and opt-in instructions passed external readback.
+
 ## December 15, 2026 · Consumer 0.11.11
 
 Merry Shipmas v11 recorded 2026-12-15T13:32:32Z. Deployed consumer Worker c8d0d718-0ab8-4076-814d-c280204dc752, bundle SHA-256 ac2394fff0231e8c7e24a106f5b203ba4dd2817b560110b97c75a10253ecadd1.

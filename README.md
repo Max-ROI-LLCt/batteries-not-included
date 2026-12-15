@@ -4,7 +4,9 @@ Text a product name or a photo of the box to see what you need before first use.
 
 [Text START](sms:+14152946420?&body=START) · [Try a sample household](https://batteries.kinganlogic.com/try/) · [Privacy](https://batteries.kinganlogic.com/privacy)
 
-## Consumer release 0.11.11
+## Consumer release 0.11.12
+
+Text **SHOPPING INVITE** to share missing battery sizes and quantities with one adult. Forward the four-hour invitation yourself. Your helper texts the code and can report quantities found or an item they cannot find. Text **HELPER STATUS** to check their progress, **RECEIVED 2 AA** when the supplies arrive and **AVAILABLE 2 AA** when those cells are ready to use. **REVOKE HELPER** closes the connection.
 
 The timed plan uses the household list and shows missing supplies, hands-on work and charging that can run in parallel. Manufacturer charging instructions and estimates remain distinct. The 2026 Christmas landing switches to everyday readiness after December 25 in the visitor's time zone.
 

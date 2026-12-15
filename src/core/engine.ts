@@ -95,7 +95,11 @@ export function handleEvent(state: HouseholdState, event: InboundEvent, opts: En
       record.outbound = record.outbound.filter((reply) => !record.sentKeys.includes(reply.idempotencyKey));
     }
   }
+  if(event.kind==="shopping_help" && !s.optedOut && event.stock && /^(?:AA|AAA|AAAA|C|D|9V|CR2032)$/.test(event.stock.size) && Number.isInteger(event.stock.add) && event.stock.add>0 && event.stock.add<=999){
+    s.inventory[event.stock.size]=(s.inventory[event.stock.size]??0)+event.stock.add;
+  }
   const texts =
+    event.kind==="shopping_help" ? (s.optedOut?[]:[event.message,...(event.stock?shopText(s):[])]) :
     event.kind === "delegated_reply" ? (s.optedOut ? [] : [event.message]) : event.kind === "text"
       ? onText(s, id, event.text, opts)
       : event.kind === "lookup"
