@@ -8,7 +8,7 @@ export const publicDocuments: Record<string, string> = {
   "/.well-known/mcp-server.json": "/.well-known/mcp-server.json",
 };
 export async function machineDocument(path: string, reader?: Fetcher): Promise<Response> {
-  const request = new Request(machineBase + path, { redirect: "error", headers: { Accept: "application/json, text/plain" }, signal: AbortSignal.timeout(4000) });
+  const request = new Request(machineBase + path, { redirect: "manual", headers: { Accept: "application/json, text/plain" }, signal: AbortSignal.timeout(4000) });
   return reader ? reader.fetch(request) : fetch(request);
 }
 
