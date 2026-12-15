@@ -1,10 +1,14 @@
 # Ship log — chronological build and evidence history
 
-## December 15, 2026 · Consumer 0.11.17 release candidate
+## December 15, 2026 · Consumer 0.11.17
 
-Both 0.11.16 hosts reproduced a browser household that lost its installation between SHOP and undo. In the release candidate a drawer of three AAA drops to one after installing two, stays at one on the next turn, and returns to three on undo. Browser test households remain isolated from private chats.
+The 0.11.16 public browser household lost its installation between SHOP and undo. The alternate homepage redirected that browser journey to the canonical origin. With the released repair, a drawer of three AAA drops to one after installing two, stays at one on the next turn, and returns to three on undo. Browser test households remain isolated from private chats.
 
 The household engine now retains distinct device and remote battery requirements, reconciles a printed total, and separates included and optional backup cells. Learning Resources LER2938 requires three AAA in Botley and two in the remote. With two available, SHOP and the Board calculate three more. Conflicting counts stay open. Older gifts with both original passages can be repaired on read. If an earlier save discarded a passage, a fresh source is needed to recover it.
+
+Production received b31e38b (Worker 61abbecf-13cc-4337-b063-0ad6e3a2aad8) at 20:57 UTC. Direct browser calls to each consumer origin verified install, SHOP, undo and SHOP with synthetic state. The external machine client passed 29 checks, including recovery of the original free result. Type checking and 506 unit checks, 28 local Worker smoke checks, 108 mocked-provider end-to-end checks, 156 private Board browser assertions and demo journeys at four viewport widths passed. The machine service and closed checkout retained their prior deployment.
+
+Merry Shipmas recorded v16 on December 15 at 21:01:48 UTC. The release describes Botley’s robot and remote counts and the drawer undo repair. Browser qualification is company-operated. External usage attribution for this test window is unresolved because the early browser runs allowed the homepage visit counter. The maintained live regression program blocks all third-party connections.
 
 ## December 15, 2026 · Consumer 0.11.15 release candidate
 
