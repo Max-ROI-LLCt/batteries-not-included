@@ -34,7 +34,7 @@ doc=doc.replace('<article', '<p><a href="/evidence/investigations">What the manu
 (root/"investigations-source.txt").write_bytes((root/"investigations.html").read_bytes())
 (root/"inspector-source.txt").write_bytes((root/"index.html").read_bytes())
 files=["investigations.html","investigations-source.txt","machine-live.json","inspector-source.txt","commercial-local.json","commercial-local-revision.json","capabilities.json","consumer-release.json","linq-field.json","shelled-browser.json","luxor-hosted.json","native-local.json","research-outcomes.json","fetch-local.json","inspector.css","index.html"]
-files.append("commercial-purchase.json")
+files.extend(["commercial-purchase.json","consumer-item-evidence.json"])
 for script in (root.parents[1]/"verify-settlement.py",root.parents[1]/"buyer"/"export-delivery.py"):
     (root/script.name).write_bytes(script.read_bytes())
     files.append(script.name)

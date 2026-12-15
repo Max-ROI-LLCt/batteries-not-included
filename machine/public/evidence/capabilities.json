@@ -1,12 +1,12 @@
 {
   "date": "2026-12-15",
   "production": {
-    "version": "0.11.12",
-    "commit": "93a40d7130cce7229ef32c3b224fe89509cf08fb",
-    "workerVersion": "366fd7e9-d3aa-44fa-b017-6a5717086f58"
+    "version": "0.11.13",
+    "commit": "2b904ce0c37987a91a31657346ad865ddd3bb84b",
+    "workerVersion": "d981bd2f-b5e0-4010-aaa2-5e6cc05fc0a8"
   },
   "competition": {
-    "version": 12,
+    "version": 13,
     "realUsers": 8,
     "peerReviewsGiven": 0,
     "peerReviewsReceived": 1,
@@ -69,6 +69,12 @@
       "claim": "Supplies-only shopping helper",
       "category": "Deployed consumer release; local two-participant webhook acceptance",
       "outcome": "A parent can forward an expiring invitation. The helper can report what they find. The parent can confirm receipt, mark supplies available or revoke access. A two-phone handset test remains outstanding."
+    },
+    {
+      "claim": "Item-specific evidence and label corrections",
+      "category": "Deployed; local signed messaging acceptance",
+      "outcome": "PREP 1 and EVIDENCE 1 explain an item. PHOTO 1 or a direct photo reply to its PREP message updates that item. An expired or mismatched reference preserves the list. Both production hosts passed readback. Handset timing for this release remains open.",
+      "receipt": "consumer-item-evidence.json"
     }
   ],
   "chronology": [
@@ -136,13 +142,18 @@
       "2026-12-15",
       "consumer 0.11.12 / Merry Shipmas v12",
       "A helper can privately join a four-hour battery shopping trip. Found, received and available quantities update separately. Both hosts verified."
+    ],
+    [
+      "December 15, 2026",
+      "consumer 0.11.13 / Merry Shipmas v13",
+      "A parent can inspect the saved evidence for one household item and send a label photo that updates that item. Both production hosts were verified. Signed webhook and browser acceptance used local fixture providers."
     ]
   ],
   "judging": [
     {
       "criterion": "Progress during the hackathon",
       "weight": 40,
-      "evidence": "Twelve published competition versions and dated production receipts. Progress breaks ties."
+      "evidence": "Thirteen published competition versions and dated production receipts. Progress breaks ties."
     },
     {
       "criterion": "Functioning product and challenge proof",

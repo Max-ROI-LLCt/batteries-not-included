@@ -1,8 +1,9 @@
 """Compare release surfaces read-only. A still-private release must never be reported as externally accepted."""
 import argparse,datetime,hashlib,json,pathlib,re,subprocess,tempfile,urllib.error,urllib.request
-p=argparse.ArgumentParser();p.add_argument("out",type=pathlib.Path);p.add_argument("--competition",required=True,type=pathlib.Path);p.add_argument("--agent-address");p.add_argument("--hosted-revision",type=int);p.add_argument("--asi-receipt",type=pathlib.Path);p.add_argument("--consumer-version",default="0.11.6");p.add_argument("--public-ref");p.add_argument("--worker-version-id");p.add_argument("--competition-version",type=int,required=True);p.add_argument("--expect-published",action="store_true");a=p.parse_args()
-if a.out.exists():raise SystemExit("Choose a new receipt; preserve release history")
 root=pathlib.Path(__file__).parent
+current=json.loads((root/"public/evidence/capabilities.json").read_text())
+p=argparse.ArgumentParser();p.add_argument("out",type=pathlib.Path);p.add_argument("--competition",required=True,type=pathlib.Path);p.add_argument("--agent-address");p.add_argument("--hosted-revision",type=int);p.add_argument("--asi-receipt",type=pathlib.Path);p.add_argument("--consumer-version",default=current["production"]["version"]);p.add_argument("--public-ref");p.add_argument("--worker-version-id");p.add_argument("--competition-version",type=int,required=True);p.add_argument("--expect-published",action="store_true");a=p.parse_args()
+if a.out.exists():raise SystemExit("Choose a new receipt; preserve release history")
 registry=json.loads((root/"registry-server.json").read_text());origin=registry["remotes"][0]["url"].removesuffix("/mcp")
 if a.public_ref and not re.fullmatch("[0-9a-f]{40}",a.public_ref):
     raise SystemExit("Supply the full immutable public source commit")

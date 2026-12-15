@@ -1,0 +1,72 @@
+{
+  "version": "0.11.13",
+  "releaseCommit": "2b904ce0c37987a91a31657346ad865ddd3bb84b",
+  "publicSource": "https://github.com/Max-ROI-LLCt/batteries-not-included/tree/2b904ce0c37987a91a31657346ad865ddd3bb84b",
+  "moduleSha256": "9c6b3aefba80ed49a3f9ed2e8c89e25a5a71ee4cc55f09883c493b7ef45e36e3",
+  "deployedAt": "2026-12-15T15:26:35.105558Z",
+  "workerVersion": "d981bd2f-b5e0-4010-aaa2-5e6cc05fc0a8",
+  "rollbackVersion": "366fd7e9-d3aa-44fa-b017-6a5717086f58",
+  "live": {
+    "at": "2026-12-15T15:27:07.255Z",
+    "category": "operator live readback and synthetic public demonstration",
+    "version": "0.11.13",
+    "checks": [
+      "https://batteries.kinganlogic.com health 0.11.13",
+      "https://batteries-not-included.t-logandavis.workers.dev health 0.11.13",
+      "START points directly to the confirmed line",
+      "production version in footer",
+      "evidence, machine instructions and canonical source",
+      "required visit counter present",
+      "mobile direct CTA and QR responsive",
+      "static QR byte-identical to decoded candidate",
+      "live preparation instructions",
+      "live preparation and print guidance",
+      "live time budget via public testing entrance with empty synthetic household",
+      "Browser time to useful empty-household answer 56 ms",
+      "privacy and opt-out",
+      "privacy explains helper scope",
+      "helper consent and time limit published",
+      "item-specific evidence, photo caption and one-hour thread documented",
+      "privacy-safe mirror available",
+      "public example redirects to brand without private state",
+      "shipped bytes demo.js",
+      "shipped bytes demo-engine.js",
+      "shipped bytes demo.css",
+      "390 public demo uses connection-free CSP",
+      "390 covered AA and disputed AAA",
+      "390 clipboard matches",
+      "390 drawer and tool retained",
+      "390 insufficient stock rejected",
+      "390 installation covers camera only",
+      "390 reversible",
+      "390 layout fits",
+      "1280 public demo uses connection-free CSP",
+      "1280 covered AA and disputed AAA",
+      "1280 clipboard matches",
+      "1280 drawer and tool retained",
+      "1280 insufficient stock rejected",
+      "1280 installation covers camera only",
+      "1280 reversible",
+      "1280 layout fits",
+      "commercial checkout remains closed",
+      "machine runtime preserved",
+      "evidence manifest available"
+    ]
+  },
+  "local": {
+    "providers": "simulated Linq and Azure, local Workerd; browser fixtures",
+    "unit": 493,
+    "signedWebhookAndBrowser": 115,
+    "workerSmoke": 28,
+    "board": 148,
+    "publicDemoWidths": [
+      390,
+      1280
+    ]
+  },
+  "phoneAcceptance": "open",
+  "competition": {
+    "version": 13,
+    "publishedAt": "2026-12-15T15:33:19.020036Z"
+  }
+}
