@@ -6,11 +6,11 @@ export type PlanInput={products:string[];inventory:Record<string,number>;tools:s
 const norm=(s:string)=>s.normalize("NFKC").toLowerCase().replace(/[®™]/g,"").replace(/[^a-z0-9]+/g," ").trim();
 export const supported=rows.map(({name,model})=>({name,model}));
 const cells=/^(?:AAAA|AAA|AA|C|D|9V|CR[0-9]{4})$/;
-export function parseInput(v:unknown):PlanInput|undefined{
+export function parseInput(v:unknown,maximumProducts=8):PlanInput|undefined{
   if(!v || typeof v!=="object")return;
   const d=v as Record<string,unknown>;
   if(Object.keys(d).some(k=>!["products","inventory","tools"].includes(k)))return;
-  if(!Array.isArray(d.products)||d.products.length<1||d.products.length>8||!d.products.every(x=>typeof x==="string" && x.length>=2 && x.length<=220 && !/[<>\r\n]/.test(x)))return;
+  if(!Array.isArray(d.products)||d.products.length<1||d.products.length>maximumProducts||!d.products.every(x=>typeof x==="string" && x.length>=2 && x.length<=220 && !/[<>\r\n]/.test(x)))return;
   const inventory=d.inventory??{},tools=d.tools??[];
   if(!inventory || typeof inventory!=="object" || Array.isArray(inventory) || Object.entries(inventory).length>20 ||
     !Object.entries(inventory).every(([k,v])=>cells.test(k) && Number.isSafeInteger(v) && v>=0 && v<=99))return;
@@ -27,17 +27,17 @@ export function identify(query:string){
   const hits=catalogue.filter(r=>r.identity.sku===query.toUpperCase() || r.identity.url===query || norm(query)===norm(r.identity.name));
   return {state:hits.length===1?"catalog_match":hits.length?"ambiguous":"unresolved",candidates:hits.map(r=>({name:r.identity.name,model:r.identity.sku,source:r.identity.url})),coverage:"unpriced"};
 }
-function identity(name:string,model:string|null):Extraction {
+export function identity(name:string,model:string|null):Extraction {
   return {identified:true,product_name:name,model_or_identifier_if_visible:model,batteries:[],tools:[],other_items:[],
       charge_needed:"unknown",assembly:"unknown",account_or_app_setup:"unknown",estimated_prep_minutes:null,question_for_user:null};
 }
-function reviewedFinding(r:typeof rows[number]):LookupFinding {
+export function reviewedFinding(r:typeof rows[number]):LookupFinding {
     const base=identity(r.name,r.model);
     return {source:"manufacturer",canonicalName:r.name,url:r.manual,host:new URL(r.manual).hostname,document:true,manualSha256:r.sha256,
       optionalAccessories:r.optional,extraction:{...base,batteries:r.batteries,tools:r.tools,assembly:r.tools.length?"unknown":"yes",prep_evidence:{assemble:r.install}},advice:r.advice};
 }
 type ProductEvidence={name:string;model:string|null;identified:boolean;findings:LookupFinding[]};
-function household(input:PlanInput,products:ProductEvidence[]){
+export function household(input:PlanInput,products:ProductEvidence[]){
   let state=emptyState();
   for(const [i,product] of products.entries()){
     const g=newGift(state.nextGiftNumber++, "product-"+i,{...identity(product.name,product.model),identified:product.identified});
@@ -52,7 +52,7 @@ function household(input:PlanInput,products:ProductEvidence[]){
   return state;
 }
 export const reviewLifetimeMs=7*86400000;
-function liveEdition(query:string,now:number){
+export function liveEdition(query:string,now:number){
   const r=edition(query);
   if(r && now>=Date.parse(r.reviewedAt) && now-Date.parse(r.reviewedAt)<=reviewLifetimeMs)return r;
 }

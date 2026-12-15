@@ -1,3 +1,4 @@
+import {offerPreview} from "./offer-preview";
 import { publishedOffers } from "./public-offers";
 import {DurableObject,WorkerEntrypoint} from "cloudflare:workers";
 import {publicImage} from "./image";
@@ -75,6 +76,10 @@ export default {async fetch(req:Request,env:Bindings){
  if(path==="/mcp")return rpc(value);
  const action=/^\/api\/v1\/(delegate|research|recover-research|preflight|plan|status|result|clarify|share-result|shared-result)$/.exec(path)?.[1];if(!action)return json({error:"unknown_path"},404);
  const bearer=/^Bearer ([0-9a-f]{64})$/.exec(req.headers.get("authorization")??"")?.[1];if(!bearer)return json({error:"purchase_scoped_key_required"},401);
+ if(action==="preflight" && value.offer!==undefined){
+   const preview=offerPreview(value,Date.now());
+   if(preview)return json(preview.body,preview.code);
+ }
  if(action==="delegate" && env.PUBLIC_DELEGATION!=="1"){
    const pilot=env.DELEGATION_PILOT_SECRET;
    if(!pilot || pilot.length<32)return json({error:"pilot_closed"},503);

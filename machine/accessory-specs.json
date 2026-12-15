@@ -1,0 +1,14 @@
+[
+  {
+    "model": "E91",
+    "name": "Energizer MAX AA",
+    "standard": "LR6",
+    "source": "https://energizer.com/wp-content/uploads/2025/01/e91_max_na.pdf",
+    "sha256": "086b0964d5ea518c3cd4fe8b32150996703577de555c3bf09fe5b58be17b8d68",
+    "pages": 1,
+    "evidence": {
+      "page": 1,
+      "quote": "AA Classification: Alkaline Chemical System: Zinc-Manganese Dioxide (Zn/MnO2) Designation: ANSI-15A, IEC-LR6 Nominal Voltage: 1.5 volts"
+    }
+  }
+]

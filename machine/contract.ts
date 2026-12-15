@@ -7,6 +7,15 @@ export const planSchema={type:"object",additionalProperties:false,required:["pro
  products:{type:"array",minItems:1,maxItems:8,items:{type:"string",minLength:2,maxLength:220}},inventory:{type:"object",maxProperties:20,propertyNames:{pattern:"^(AAAA|AAA|AA|C|D|9V|CR[0-9]{4})$"},additionalProperties:{type:"integer",minimum:0,maximum:99}},tools:{type:"array",maxItems:12,items:{type:"string",minLength:2,maxLength:50,pattern:"^[a-zA-Z][a-zA-Z -]{1,49}$"}}}};
 const string={type:"string"};
 const object=(properties:Record<string,unknown>,required:string[]=Object.keys(properties))=>({type:"object",properties,required,additionalProperties:false});
+const payer={type:"string",pattern:"^0x[0-9a-fA-F]{40}$"};
+const models=(minItems:number,maxItems:number)=>({type:"array",items:string,minItems,maxItems,uniqueItems:true});
+const previewInputs=[
+ object({offer:{const:"fit"},product:string,accessory:string,payer},["offer","product","accessory"]),
+ object({offer:{const:"manual"},product:string,payer},["offer","product"]),
+ object({offer:{const:"cart"},...planSchema.properties,products:{...planSchema.properties.products,maxItems:10},payer},["offer","products"]),
+ object({offer:{const:"resolve"},claim:{const:"battery_size"},editions:models(2,3),acceptUnresolved:{type:"boolean"},payer},["offer","claim","editions","acceptUnresolved"]),
+ object({offer:{const:"catalog"},products:models(25,25),payer},["offer","products"])
+];
 export const tools=[
  {name:"identify_product",description:"Resolve an exact product name, model or public edition link and return evidence coverage.",inputSchema:object({product:string})},
  {name:"readiness_coverage",description:"Find editions and the exact price and scope of the independently callable REST service.",inputSchema:object({})},
@@ -60,13 +69,13 @@ const receipt=response("Immutable origin result with source passages, household 
  settlement:string,deliveryToken:string
 },["result","resultSha256"]);
 const preflight=response("Coverage decision. Only a purchasable intent may begin checkout.",{
- eligible:{type:"boolean"},purchasable:{type:"boolean"},id:jobId,price:{type:"object"},scope:string,limitations:{type:"array",items:string},resultSha256:{type:"string",pattern:"^[0-9a-f]{64}$"},expiresAt:{type:"integer"}
+ eligible:{type:"boolean"},purchasable:{type:"boolean"},requestedOffer:{enum:["fit","manual","cart","resolve","catalog"]},terms:{type:"object"},id:jobId,price:{type:"object"},scope:string,limitations:{type:"array",items:string},resultSha256:{type:"string",pattern:"^[0-9a-f]{64}$"},expiresAt:{type:"integer"}
 },["eligible","purchasable"]);
 const actions=[
  ["delegate",planSchema,info("Free self-service readiness job. Save id and recover using the original bearer.",schemas.delegated)],
  ["research",object({url:{type:"string",format:"uri",maxLength:450}}),info("Verified evidence or explicit unresolved state",schemas.research)],
  ["recover-research",object({}),info("Original and assisted findings where configured",schemas.recovery)],
- ["preflight",planSchema,preflight],["plan",job,receipt],["status",job,info("Delegated progress or quote state",{oneOf:[schemas.delegated,{...status.content["application/json"].schema,required:["id","settlement","purchasable","policy","expiresAt"]}]})],["result",recover,info("Delegated job progress and partial or completed source-backed plan, or a purchased execution receipt",{oneOf:[schemas.delegated,receipt.content["application/json"].schema]})],
+ ["preflight",{oneOf:[planSchema,...previewInputs]},preflight],["plan",job,receipt],["status",job,info("Delegated progress or quote state",{oneOf:[schemas.delegated,{...status.content["application/json"].schema,required:["id","settlement","purchasable","policy","expiresAt"]}]})],["result",recover,info("Delegated job progress and partial or completed source-backed plan, or a purchased execution receipt",{oneOf:[schemas.delegated,receipt.content["application/json"].schema]})],
  ["clarify",object({id:jobId,field:string,deliveryToken:string},["id","field"]),info("Customer-initiated text link and expiry for one open field",schemas.clarification)],
  ["share-result",recover,info("Expiring read-only grant for the original result",schemas.share)],
  ["shared-result",object({}),info("Original result and digest for this expiring share",schemas.shared)]

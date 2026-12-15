@@ -1,0 +1,1598 @@
+[
+  {
+    "model": "73545",
+    "source": "https://service.mattel.com/instruction_sheets/73545a-0728.pdf",
+    "sha256": "9e8425c161381fe5288823f49e902162caf547556b523acc99db9064d7a5d6e7",
+    "pages": 20,
+    "reviewedAt": "2026-12-15T12:58:40Z",
+    "power": [
+      {
+        "component": "device",
+        "size": "D",
+        "quantity": 4,
+        "included": "no",
+        "demo": null,
+        "replacement": "unspecified",
+        "standard": "LR20"
+      }
+    ],
+    "tools": [
+      "Phillips screwdriver"
+    ],
+    "setup": [
+      {
+        "page": 2,
+        "quote": "Adult assembly is required for battery installation."
+      },
+      {
+        "page": 3,
+        "quote": "Insert four “D” (LR20) alkaline batteries, as indicated inside the battery compartment."
+      }
+    ],
+    "evidence": {
+      "identity": {
+        "page": 1,
+        "quote": "Product Number 73545"
+      },
+      "power": {
+        "page": 2,
+        "quote": "Fonctionne avec quatre piles alcalines LR20 (D), non incluses."
+      },
+      "tools": {
+        "page": 2,
+        "quote": "Tool required for battery installation: Phillips screwdriver (not included)."
+      },
+      "install": {
+        "page": 3,
+        "quote": "Insert four “D” (LR20) alkaline batteries, as indicated inside the battery compartment."
+      },
+      "assembly": {
+        "page": 2,
+        "quote": "Adult assembly is required for battery installation."
+      }
+    },
+    "missing": [
+      "Other accessories and undocumented preparation remain unassessed."
+    ]
+  },
+  {
+    "model": "B7428",
+    "source": "https://instructions.hasbro.com/api/download/B7428_en-us_bop-it-game.pdf",
+    "sha256": "691062a212e5eeae8d2b69839214f3203153af6d399561976d2426918168deca",
+    "pages": 2,
+    "reviewedAt": "2026-12-15T12:59:01Z",
+    "power": [
+      {
+        "component": "device",
+        "size": "AAA",
+        "quantity": 3,
+        "included": "yes",
+        "demo": true,
+        "replacement": "required",
+        "standard": null
+      }
+    ],
+    "tools": [
+      "Phillips screwdriver"
+    ],
+    "setup": [
+      {
+        "page": 1,
+        "quote": "Replace demo batteries with alkaline batteries."
+      }
+    ],
+    "evidence": {
+      "identity": {
+        "page": 1,
+        "quote": "B7428"
+      },
+      "power": {
+        "page": 2,
+        "quote": "x3 ALKALINE BATTERIES REQUIRED 1.5V AAA (DEMO BATTERIES INCLUDED)"
+      },
+      "demo": {
+        "page": 2,
+        "quote": "DEMO BATTERIES INCLUDED"
+      },
+      "replacement": {
+        "page": 1,
+        "quote": "Replace demo batteries with alkaline batteries."
+      },
+      "tools": {
+        "page": 1,
+        "quote": "Use a Phillips/cross head screwdriver (not included)."
+      },
+      "install": {
+        "page": 1,
+        "quote": "Replace demo batteries with alkaline batteries."
+      }
+    },
+    "missing": [
+      "Other accessories and undocumented preparation remain unassessed."
+    ]
+  },
+  {
+    "model": "BMG86",
+    "source": "https://service.mattel.com/instruction_sheets/BMG86-ENG.pdf",
+    "sha256": "aa6a0c140a51204db9dc7758a8f90da4117908c2c027e45fd89345e47900433b",
+    "pages": 6,
+    "reviewedAt": "2026-12-15T13:37:11Z",
+    "power": [
+      {
+        "component": "device",
+        "size": "AA",
+        "quantity": 3,
+        "included": "yes",
+        "demo": true,
+        "replacement": "unspecified",
+        "standard": "LR6"
+      }
+    ],
+    "tools": [
+      "Phillips screwdriver"
+    ],
+    "setup": [
+      {
+        "page": 1,
+        "quote": "Adult assembly is required."
+      },
+      {
+        "page": 4,
+        "quote": "Insert three AA (LR6) alkaline batteries."
+      },
+      {
+        "page": 4,
+        "quote": "Replace the battery compartment door and tighten the screws."
+      }
+    ],
+    "evidence": {
+      "identity": {
+        "page": 1,
+        "quote": "BMG86"
+      },
+      "power": {
+        "page": 1,
+        "quote": "Requires three AA batteries (included) for operation."
+      },
+      "tools": {
+        "page": 1,
+        "quote": "Tool required for assembly: Phillips screwdriver (not included)."
+      },
+      "install": {
+        "page": 4,
+        "quote": "Insert three AA (LR6) alkaline batteries."
+      },
+      "demo": {
+        "page": 1,
+        "quote": "Batteries included are for demonstration purposes only."
+      },
+      "assembly": {
+        "page": 1,
+        "quote": "Adult assembly is required."
+      },
+      "closure": {
+        "page": 4,
+        "quote": "Replace the battery compartment door and tighten the screws."
+      }
+    },
+    "missing": [
+      "Other accessories and undocumented preparation remain unassessed."
+    ]
+  },
+  {
+    "model": "CGV42",
+    "source": "https://service.mattel.com/instruction_sheets/CGV42-Eng.pdf",
+    "sha256": "c5b92cb0c89a714f2ee1d0c5ba85c6146a0f3abfbdc85bc67f8864f2b8b7cb14",
+    "pages": 4,
+    "reviewedAt": "2026-12-15T12:58:42Z",
+    "power": [
+      {
+        "component": "two battery compartments; two cells per compartment",
+        "size": "AA",
+        "quantity": 4,
+        "included": "yes",
+        "demo": true,
+        "replacement": "required",
+        "standard": "LR6"
+      }
+    ],
+    "tools": [
+      "Phillips screwdriver"
+    ],
+    "setup": [
+      {
+        "page": 2,
+        "quote": "Insert two AA (LR6) alkaline batteries in each battery compartment."
+      },
+      {
+        "page": 2,
+        "quote": "Replace each battery compartment door and tighten each screw."
+      }
+    ],
+    "evidence": {
+      "identity": {
+        "page": 1,
+        "quote": "CGV42"
+      },
+      "power": {
+        "page": 1,
+        "quote": "Requires four AA (LR6) alkaline batteries (included) for operation."
+      },
+      "demo": {
+        "page": 1,
+        "quote": "Batteries included are for demonstration purposes only."
+      },
+      "replacement": {
+        "page": 1,
+        "quote": "Battery replacement is required."
+      },
+      "tools": {
+        "page": 1,
+        "quote": "Tool required: Phillips screwdriver (not included)."
+      },
+      "install": {
+        "page": 2,
+        "quote": "Insert two AA (LR6) alkaline batteries in each battery compartment."
+      },
+      "closure": {
+        "page": 2,
+        "quote": "Replace each battery compartment door and tighten each screw."
+      }
+    },
+    "missing": [
+      "Other accessories and undocumented preparation remain unassessed."
+    ]
+  },
+  {
+    "model": "DGH73",
+    "source": "https://service.mattel.com/instruction_sheets/DGH73-Eng.pdf",
+    "sha256": "9ce12ce6261fa9f8b440c3718a5eb0be939973528fb13616c968cdb260422b93",
+    "pages": 4,
+    "reviewedAt": "2026-12-15T12:58:43Z",
+    "power": [
+      {
+        "component": "device",
+        "size": "AA",
+        "quantity": 2,
+        "included": "yes",
+        "demo": true,
+        "replacement": "required",
+        "standard": "LR6"
+      }
+    ],
+    "tools": [
+      "Phillips screwdriver"
+    ],
+    "setup": [
+      {
+        "page": 2,
+        "quote": "Insert two, new AA (LR6) alkaline batteries."
+      },
+      {
+        "page": 2,
+        "quote": "Replace the battery compartment door and tighten the screw."
+      }
+    ],
+    "evidence": {
+      "identity": {
+        "page": 1,
+        "quote": "DGH73"
+      },
+      "power": {
+        "page": 1,
+        "quote": "Requires two AA (LR6) alkaline batteries (included)."
+      },
+      "tools": {
+        "page": 1,
+        "quote": "Required tool: Phillips screwdriver (not included)."
+      },
+      "install": {
+        "page": 2,
+        "quote": "Insert two, new AA (LR6) alkaline batteries."
+      },
+      "demo": {
+        "page": 1,
+        "quote": "Batteries included are for demonstration purposes only."
+      },
+      "replacement": {
+        "page": 1,
+        "quote": "Battery replacement is required."
+      },
+      "closure": {
+        "page": 2,
+        "quote": "Replace the battery compartment door and tighten the screw."
+      }
+    },
+    "missing": [
+      "Other accessories and undocumented preparation remain unassessed."
+    ]
+  },
+  {
+    "model": "E2014",
+    "source": "https://www.ikea.com/us/en/manuals/vindriktning-air-quality-sensor__AA-2289325-2-100.pdf",
+    "sha256": "3ad02104b202f392e2b1ded49ae40059a37776f4dc4584980136eb3db75f95b1",
+    "pages": 28,
+    "reviewedAt": "2026-12-15T12:58:49Z",
+    "power": [],
+    "supplies": [
+      {
+        "component": "air quality sensor",
+        "item": "USB-C power adapter (5.0 V, 2.0 A)",
+        "quantity": 1,
+        "included": "no"
+      }
+    ],
+    "tools": [],
+    "setup": [
+      {
+        "page": 6,
+        "quote": "Connect the power adaptor to the USB-C port."
+      },
+      {
+        "page": 6,
+        "quote": "The Air quality sensor initiate a start-up sequence for about 10 seconds."
+      }
+    ],
+    "evidence": {
+      "identity": {
+        "page": 8,
+        "quote": "Type: E2014 VINDRIKTNING"
+      },
+      "power": {
+        "page": 6,
+        "quote": "USB-C power adapter (5.0V, 2.0A) not included."
+      },
+      "install": {
+        "page": 6,
+        "quote": "Connect the power adaptor to the USB-C port."
+      },
+      "startup": {
+        "page": 6,
+        "quote": "The Air quality sensor initiate a start-up sequence for about 10 seconds."
+      }
+    },
+    "missing": [
+      "The manual specifies plug-in setup. Additional tools and accessories are unverified."
+    ]
+  },
+  {
+    "model": "E9383",
+    "source": "https://instructions.hasbro.com/api/download/E9383_en-us_simon-game-for-kids-ages-8-and-up.pdf",
+    "sha256": "79fecec8c836ad4c8a6c06086616a5fb4308941df5394ef4c230f53648d2311c",
+    "pages": 4,
+    "reviewedAt": "2026-12-15T13:00:38Z",
+    "power": [
+      {
+        "component": "device",
+        "size": "AAA",
+        "quantity": 3,
+        "included": "yes",
+        "demo": true,
+        "replacement": "required",
+        "standard": "LR03"
+      }
+    ],
+    "tools": [
+      "Phillips screwdriver"
+    ],
+    "setup": [
+      {
+        "page": 2,
+        "quote": "Replace demo batteries with alkaline batteries."
+      }
+    ],
+    "evidence": {
+      "identity": {
+        "page": 1,
+        "quote": "E9383"
+      },
+      "power": {
+        "page": 2,
+        "quote": "1.5V AAA LR03 x3"
+      },
+      "demo": {
+        "page": 2,
+        "quote": "Replace demo batteries with alkaline batteries."
+      },
+      "replacement": {
+        "page": 2,
+        "quote": "Replace demo batteries with alkaline batteries."
+      },
+      "tools": {
+        "page": 2,
+        "quote": "Use a Phillips/cross head screwdriver (not included)."
+      },
+      "install": {
+        "page": 2,
+        "quote": "Replace demo batteries with alkaline batteries."
+      }
+    },
+    "missing": [
+      "Other accessories and undocumented preparation remain unassessed."
+    ]
+  },
+  {
+    "model": "FDF21",
+    "source": "https://service.mattel.com/instruction_sheets/FDF21-Eng.pdf",
+    "sha256": "20ad910445f930cedaa10cda742f9dec96ccab8f1eef78579c132e2a500843d1",
+    "pages": 4,
+    "reviewedAt": "2026-12-15T12:58:47Z",
+    "power": [
+      {
+        "component": "device",
+        "size": "AA",
+        "quantity": 3,
+        "included": "yes",
+        "demo": true,
+        "replacement": "required",
+        "standard": "LR6"
+      }
+    ],
+    "tools": [
+      "Phillips screwdriver"
+    ],
+    "setup": [
+      {
+        "page": 2,
+        "quote": "Insert three, new AA (LR6) alkaline batteries."
+      },
+      {
+        "page": 2,
+        "quote": "Replace the battery compartment door and tighten the screw."
+      }
+    ],
+    "evidence": {
+      "identity": {
+        "page": 1,
+        "quote": "FDF21"
+      },
+      "power": {
+        "page": 1,
+        "quote": "Requires three AA batteries (included)."
+      },
+      "tools": {
+        "page": 1,
+        "quote": "Required tool: Phillips screwdriver (not included)."
+      },
+      "install": {
+        "page": 2,
+        "quote": "Insert three, new AA (LR6) alkaline batteries."
+      },
+      "demo": {
+        "page": 1,
+        "quote": "Batteries included are for demonstration purposes only."
+      },
+      "replacement": {
+        "page": 1,
+        "quote": "Battery replacement is required."
+      },
+      "closure": {
+        "page": 2,
+        "quote": "Replace the battery compartment door and tighten the screw."
+      }
+    },
+    "missing": [
+      "Other accessories and undocumented preparation remain unassessed."
+    ]
+  },
+  {
+    "model": "FHY94",
+    "source": "https://service.mattel.com/instruction_sheets/FHY94-0971.pdf",
+    "sha256": "f569b25f2199cb4f18473ba5c34ca34d7f0091e7ceae97cf1539bfb929fa6f34",
+    "pages": 6,
+    "reviewedAt": "2026-12-15T13:37:05Z",
+    "power": [
+      {
+        "component": "device",
+        "size": "AA",
+        "quantity": 2,
+        "included": "no",
+        "demo": null,
+        "replacement": "unspecified",
+        "standard": "LR6"
+      }
+    ],
+    "tools": [
+      "Phillips screwdriver"
+    ],
+    "setup": [
+      {
+        "page": 1,
+        "quote": "This toy requires adult assembly."
+      },
+      {
+        "page": 2,
+        "quote": "Insert two AA (LR6) alkaline batteries."
+      },
+      {
+        "page": 2,
+        "quote": "Replace the battery compartment door and tighten the screw."
+      }
+    ],
+    "evidence": {
+      "identity": {
+        "page": 1,
+        "quote": "FHY94"
+      },
+      "power": {
+        "page": 1,
+        "quote": "Requires two AA (LR6) alkaline batteries (not included)."
+      },
+      "tools": {
+        "page": 1,
+        "quote": "You will need a Phillips screwdriver (not included)."
+      },
+      "install": {
+        "page": 2,
+        "quote": "Insert two AA (LR6) alkaline batteries."
+      },
+      "assembly": {
+        "page": 1,
+        "quote": "This toy requires adult assembly."
+      },
+      "closure": {
+        "page": 2,
+        "quote": "Replace the battery compartment door and tighten the screw."
+      }
+    },
+    "missing": [
+      "Other accessories and undocumented preparation remain unassessed."
+    ]
+  },
+  {
+    "model": "FHY95",
+    "source": "https://service.mattel.com/instruction_sheets/FHY95-0971.pdf",
+    "sha256": "44440a3fdd395f3cae34b1e02085311d8296eff50029c5ac7bc097d4f08c5496",
+    "pages": 6,
+    "reviewedAt": "2026-12-15T13:37:02Z",
+    "power": [
+      {
+        "component": "device",
+        "size": "AA",
+        "quantity": 2,
+        "included": "no",
+        "demo": null,
+        "replacement": "unspecified",
+        "standard": "LR6"
+      }
+    ],
+    "tools": [
+      "Phillips screwdriver"
+    ],
+    "setup": [
+      {
+        "page": 1,
+        "quote": "This toy requires adult assembly."
+      },
+      {
+        "page": 2,
+        "quote": "Insert two AA (LR6) alkaline batteries."
+      },
+      {
+        "page": 2,
+        "quote": "Replace the battery compartment door and tighten the screw."
+      }
+    ],
+    "evidence": {
+      "identity": {
+        "page": 1,
+        "quote": "FHY95"
+      },
+      "power": {
+        "page": 1,
+        "quote": "Requires two AA (LR6) alkaline batteries (not included)."
+      },
+      "tools": {
+        "page": 1,
+        "quote": "You will need a Phillips screwdriver (not included)."
+      },
+      "install": {
+        "page": 2,
+        "quote": "Insert two AA (LR6) alkaline batteries."
+      },
+      "assembly": {
+        "page": 1,
+        "quote": "This toy requires adult assembly."
+      },
+      "closure": {
+        "page": 2,
+        "quote": "Replace the battery compartment door and tighten the screw."
+      }
+    },
+    "missing": [
+      "Other accessories and undocumented preparation remain unassessed."
+    ]
+  },
+  {
+    "model": "FXC66",
+    "source": "https://service.mattel.com/instruction_sheets/FXC66.pdf",
+    "sha256": "45afbe99f9b02e9d86751a64952525e9cb97b05d315d0ab24dd25a6462748a63",
+    "pages": 4,
+    "reviewedAt": "2026-12-15T12:58:51Z",
+    "power": [
+      {
+        "component": "device",
+        "size": "AA",
+        "quantity": 4,
+        "included": "yes",
+        "demo": true,
+        "replacement": "required",
+        "standard": "LR6"
+      }
+    ],
+    "tools": [
+      "Phillips screwdriver"
+    ],
+    "setup": [
+      {
+        "page": 2,
+        "quote": "Insert four, new AA (LR6) alkaline batteries."
+      },
+      {
+        "page": 2,
+        "quote": "Replace the battery compartment door and tighten the screw."
+      }
+    ],
+    "evidence": {
+      "identity": {
+        "page": 1,
+        "quote": "FXC66"
+      },
+      "power": {
+        "page": 1,
+        "quote": "Requires four AA batteries (included)."
+      },
+      "tools": {
+        "page": 1,
+        "quote": "Required tool: Phillips screwdriver (not included)."
+      },
+      "install": {
+        "page": 2,
+        "quote": "Insert four, new AA (LR6) alkaline batteries."
+      },
+      "demo": {
+        "page": 1,
+        "quote": "Batteries included are for demonstration purposes only."
+      },
+      "replacement": {
+        "page": 1,
+        "quote": "Battery replacement is required."
+      },
+      "closure": {
+        "page": 2,
+        "quote": "Replace the battery compartment door and tighten the screw."
+      }
+    },
+    "missing": [
+      "Other accessories and undocumented preparation remain unassessed."
+    ]
+  },
+  {
+    "model": "FYK61",
+    "source": "https://service.mattel.com/instruction_sheets/FYK61.pdf",
+    "sha256": "d382a607f44720c1d1d29471783f94b84fb8badb50da23c19d53462fa52b5051",
+    "pages": 4,
+    "reviewedAt": "2026-12-15T12:58:53Z",
+    "power": [
+      {
+        "component": "device",
+        "size": "AA",
+        "quantity": 4,
+        "included": "yes",
+        "demo": true,
+        "replacement": "unspecified",
+        "standard": "LR6"
+      }
+    ],
+    "tools": [
+      "Phillips screwdriver"
+    ],
+    "setup": [
+      {
+        "page": 2,
+        "quote": "Insert four, new AA (LR6) alkaline batteries."
+      },
+      {
+        "page": 2,
+        "quote": "Replace the battery compartment door and tighten the screw."
+      }
+    ],
+    "evidence": {
+      "identity": {
+        "page": 1,
+        "quote": "FYK61"
+      },
+      "power": {
+        "page": 1,
+        "quote": "Requires four AA (LR6) alkaline batteries (included)."
+      },
+      "tools": {
+        "page": 1,
+        "quote": "Required tool for battery replacement: Phillips screwdriver (not included)."
+      },
+      "install": {
+        "page": 2,
+        "quote": "Insert four, new AA (LR6) alkaline batteries."
+      },
+      "demo": {
+        "page": 1,
+        "quote": "Batteries included are for demonstration purposes only."
+      },
+      "closure": {
+        "page": 2,
+        "quote": "Replace the battery compartment door and tighten the screw."
+      }
+    },
+    "missing": [
+      "Other accessories and undocumented preparation remain unassessed."
+    ]
+  },
+  {
+    "model": "GHL41",
+    "source": "https://service.mattel.com/instruction_sheets/GHL41-4LB.pdf",
+    "sha256": "521094a5695a2c6812efb14297f7088b78b2ca450c5183a438832dfe86d745e8",
+    "pages": 8,
+    "reviewedAt": "2026-12-15T12:58:56Z",
+    "power": [
+      {
+        "component": "device",
+        "size": "AA",
+        "quantity": 4,
+        "included": "yes",
+        "demo": true,
+        "replacement": "required",
+        "standard": "LR6"
+      }
+    ],
+    "tools": [
+      "Phillips screwdriver"
+    ],
+    "setup": [
+      {
+        "page": 2,
+        "quote": "Insert four, new AA (LR6) alkaline batteries."
+      },
+      {
+        "page": 2,
+        "quote": "Replace the battery compartment door and tighten the screw."
+      }
+    ],
+    "evidence": {
+      "identity": {
+        "page": 1,
+        "quote": "GHL41"
+      },
+      "power": {
+        "page": 2,
+        "quote": "Requires four AA batteries (included)."
+      },
+      "tools": {
+        "page": 2,
+        "quote": "Required tool: Phillips screwdriver (not included)."
+      },
+      "install": {
+        "page": 2,
+        "quote": "Insert four, new AA (LR6) alkaline batteries."
+      },
+      "demo": {
+        "page": 2,
+        "quote": "Batteries included are for demonstration purposes only."
+      },
+      "replacement": {
+        "page": 2,
+        "quote": "Battery replacement is required."
+      },
+      "closure": {
+        "page": 2,
+        "quote": "Replace the battery compartment door and tighten the screw."
+      }
+    },
+    "missing": [
+      "Other accessories and undocumented preparation remain unassessed."
+    ]
+  },
+  {
+    "model": "GRR00",
+    "source": "https://service.mattel.com/instruction_sheets/GRR00-4B70-1102454635-4LB_IS_072020.pdf",
+    "sha256": "4a868f3a6072ebb2f694ffcbc7bc872d5ed1d779cdab207cf6d3651d11e6d0f6",
+    "pages": 10,
+    "reviewedAt": "2026-12-15T13:36:18Z",
+    "power": [
+      {
+        "component": "device",
+        "size": "AA",
+        "quantity": 3,
+        "included": "yes",
+        "demo": true,
+        "replacement": "required",
+        "standard": "LR6"
+      }
+    ],
+    "tools": [
+      "Phillips screwdriver"
+    ],
+    "setup": [
+      {
+        "page": 2,
+        "quote": "Insert three new AA (LR6) alkaline batteries."
+      },
+      {
+        "page": 2,
+        "quote": "Replace the battery compartment door and tighten the screw."
+      }
+    ],
+    "evidence": {
+      "identity": {
+        "page": 1,
+        "quote": "GRR00"
+      },
+      "power": {
+        "page": 1,
+        "quote": "Requires three AA batteries (included)."
+      },
+      "tools": {
+        "page": 1,
+        "quote": "Required tool for battery replacement: Phillips screwdriver (not included)."
+      },
+      "install": {
+        "page": 2,
+        "quote": "Insert three new AA (LR6) alkaline batteries."
+      },
+      "demo": {
+        "page": 1,
+        "quote": "Batteries included are for demonstration purposes only."
+      },
+      "replacement": {
+        "page": 1,
+        "quote": "Battery replacement is required."
+      },
+      "closure": {
+        "page": 2,
+        "quote": "Replace the battery compartment door and tighten the screw."
+      }
+    },
+    "missing": [
+      "Other accessories and undocumented preparation remain unassessed."
+    ]
+  },
+  {
+    "model": "HBK98",
+    "source": "https://service.mattel.com/instruction_sheets/HBK98-6L.pdf",
+    "sha256": "e62a535904365fc698a07188dfe6a1b5679255c9e3a9168e0f79bb64281b19aa",
+    "pages": 10,
+    "reviewedAt": "2026-12-15T13:36:22Z",
+    "power": [
+      {
+        "component": "device",
+        "size": "AA",
+        "quantity": 3,
+        "included": "yes",
+        "demo": true,
+        "replacement": "required",
+        "standard": "LR6"
+      }
+    ],
+    "tools": [
+      "Phillips screwdriver"
+    ],
+    "setup": [
+      {
+        "page": 4,
+        "quote": "Insert three, new AA (LR6) alkaline batteries."
+      },
+      {
+        "page": 4,
+        "quote": "Replace the battery compartment door and tighten the screw."
+      }
+    ],
+    "evidence": {
+      "identity": {
+        "page": 1,
+        "quote": "HBK98"
+      },
+      "power": {
+        "page": 3,
+        "quote": "Requires three AA batteries (included)."
+      },
+      "tools": {
+        "page": 3,
+        "quote": "Required tool: Phillips screwdriver (not included)."
+      },
+      "install": {
+        "page": 4,
+        "quote": "Insert three, new AA (LR6) alkaline batteries."
+      },
+      "demo": {
+        "page": 3,
+        "quote": "Batteries included are for demonstration purposes only."
+      },
+      "replacement": {
+        "page": 3,
+        "quote": "Battery replacement is required."
+      },
+      "closure": {
+        "page": 4,
+        "quote": "Replace the battery compartment door and tighten the screw."
+      }
+    },
+    "missing": [
+      "Other accessories and undocumented preparation remain unassessed."
+    ]
+  },
+  {
+    "model": "HLM43",
+    "source": "https://service.mattel.com/instruction_sheets/HLM43-Eng.pdf",
+    "sha256": "c6504f6f120d8cebd9ccdd91dfa02741e2555efd22aa2a8d3962a812e0c7b88f",
+    "pages": 8,
+    "reviewedAt": "2026-12-15T13:34:01Z",
+    "power": [
+      {
+        "component": "device",
+        "size": "AA",
+        "quantity": 3,
+        "included": "yes",
+        "demo": true,
+        "replacement": "unspecified",
+        "standard": "LR6"
+      }
+    ],
+    "tools": [
+      "Phillips screwdriver"
+    ],
+    "setup": [
+      {
+        "page": 1,
+        "quote": "Adult assembly is required."
+      },
+      {
+        "page": 1,
+        "quote": "No tools needed for assembly."
+      },
+      {
+        "page": 3,
+        "quote": "Insert three, new AA (LR6) alkaline batteries."
+      },
+      {
+        "page": 3,
+        "quote": "Replace the battery compartment door and tighten the screw."
+      }
+    ],
+    "evidence": {
+      "identity": {
+        "page": 1,
+        "quote": "HLM43"
+      },
+      "power": {
+        "page": 1,
+        "quote": "Requires three AA batteries (included) for operation."
+      },
+      "tools": {
+        "page": 1,
+        "quote": "Tool required for battery replacement: Phillips screwdriver (not included)."
+      },
+      "install": {
+        "page": 3,
+        "quote": "Insert three, new AA (LR6) alkaline batteries."
+      },
+      "demo": {
+        "page": 1,
+        "quote": "Batteries included are for demonstration purposes only."
+      },
+      "assembly": {
+        "page": 1,
+        "quote": "Adult assembly is required."
+      },
+      "assemblyTools": {
+        "page": 1,
+        "quote": "No tools needed for assembly."
+      },
+      "closure": {
+        "page": 3,
+        "quote": "Replace the battery compartment door and tighten the screw."
+      }
+    },
+    "missing": [
+      "Other accessories and undocumented preparation remain unassessed."
+    ]
+  },
+  {
+    "model": "HTJ68",
+    "source": "https://service.mattel.com/instruction_sheets/HTJ68-19L.pdf",
+    "sha256": "ad35b922f4d4eea8cf2043a70036b522c3251e0221fdf3054ba843e4875bfcaa",
+    "pages": 20,
+    "reviewedAt": "2026-12-15T13:36:11Z",
+    "power": [
+      {
+        "component": "device",
+        "size": "AA",
+        "quantity": 3,
+        "included": "yes",
+        "demo": true,
+        "replacement": "unspecified",
+        "standard": "LR6"
+      }
+    ],
+    "tools": [
+      "Phillips screwdriver"
+    ],
+    "setup": [
+      {
+        "page": 4,
+        "quote": "Insert three, new AA (LR6) alkaline batteries."
+      },
+      {
+        "page": 4,
+        "quote": "Replace the battery compartment door and tighten the screw."
+      }
+    ],
+    "evidence": {
+      "identity": {
+        "page": 1,
+        "quote": "HTJ68"
+      },
+      "power": {
+        "page": 2,
+        "quote": "Requires three AA batteries (included)."
+      },
+      "tools": {
+        "page": 2,
+        "quote": "Tool required: Phillips screwdriver (not included)."
+      },
+      "install": {
+        "page": 4,
+        "quote": "Insert three, new AA (LR6) alkaline batteries."
+      },
+      "demo": {
+        "page": 2,
+        "quote": "Batteries included are for demonstration purposes only."
+      },
+      "closure": {
+        "page": 4,
+        "quote": "Replace the battery compartment door and tighten the screw."
+      }
+    },
+    "missing": [
+      "Other accessories and undocumented preparation remain unassessed."
+    ]
+  },
+  {
+    "model": "HVY77",
+    "source": "https://service.mattel.com/instruction_sheets/HVY77-Eng.pdf",
+    "sha256": "7c795340a38aed04200d7d3c891ac818a8a5480a40b926c231c14f147f9b0bfc",
+    "pages": 6,
+    "reviewedAt": "2026-12-15T12:59:04Z",
+    "power": [
+      {
+        "component": "device",
+        "size": "AAA",
+        "quantity": 3,
+        "included": "yes",
+        "demo": true,
+        "replacement": "required",
+        "standard": "LR03"
+      }
+    ],
+    "tools": [
+      "Phillips screwdriver"
+    ],
+    "setup": [
+      {
+        "page": 4,
+        "quote": "Insert three, new AAA (LR03) alkaline batteries."
+      },
+      {
+        "page": 4,
+        "quote": "Replace the battery compartment door and tighten the screws."
+      }
+    ],
+    "evidence": {
+      "identity": {
+        "page": 1,
+        "quote": "HVY77"
+      },
+      "power": {
+        "page": 3,
+        "quote": "Requires three AAA batteries (included)."
+      },
+      "tools": {
+        "page": 3,
+        "quote": "Required tool for battery replacement: Phillips screwdriver (not included)."
+      },
+      "install": {
+        "page": 4,
+        "quote": "Insert three, new AAA (LR03) alkaline batteries."
+      },
+      "demo": {
+        "page": 3,
+        "quote": "Batteries included are for demonstration purposes only."
+      },
+      "replacement": {
+        "page": 3,
+        "quote": "Battery replacement is required."
+      },
+      "closure": {
+        "page": 4,
+        "quote": "Replace the battery compartment door and tighten the screws."
+      }
+    },
+    "missing": [
+      "Other accessories and undocumented preparation remain unassessed."
+    ]
+  },
+  {
+    "model": "HWD99",
+    "source": "https://service.mattel.com/instruction_sheets/HWD99_Update.pdf",
+    "sha256": "04a89359c4e5dca6782b34ec96e9d303ed1157f90930f5d3e80ee7f840650709",
+    "pages": 12,
+    "reviewedAt": "2026-12-15T13:34:28Z",
+    "power": [
+      {
+        "component": "device",
+        "size": "AA",
+        "quantity": 3,
+        "included": "yes",
+        "demo": true,
+        "replacement": "unspecified",
+        "standard": "LR6"
+      }
+    ],
+    "tools": [
+      "Phillips screwdriver"
+    ],
+    "setup": [
+      {
+        "page": 3,
+        "quote": "Adult assembly is required."
+      },
+      {
+        "page": 3,
+        "quote": "Insert three, new AA (LR6) alkaline batteries."
+      },
+      {
+        "page": 3,
+        "quote": "Replace the battery compartment door and tighten the screw."
+      }
+    ],
+    "evidence": {
+      "identity": {
+        "page": 1,
+        "quote": "HWD99"
+      },
+      "power": {
+        "page": 3,
+        "quote": "Requires three AA batteries (included)."
+      },
+      "tools": {
+        "page": 3,
+        "quote": "Tool required for assembly and battery replacement: Phillips screwdriver (not included)."
+      },
+      "install": {
+        "page": 3,
+        "quote": "Insert three, new AA (LR6) alkaline batteries."
+      },
+      "demo": {
+        "page": 3,
+        "quote": "Batteries included are for demonstration purposes only."
+      },
+      "assembly": {
+        "page": 3,
+        "quote": "Adult assembly is required."
+      },
+      "closure": {
+        "page": 3,
+        "quote": "Replace the battery compartment door and tighten the screw."
+      }
+    },
+    "missing": [
+      "Other accessories and undocumented preparation remain unassessed."
+    ]
+  },
+  {
+    "model": "JBD65",
+    "source": "https://service.mattel.com/instruction_sheets/JBD65-4L.pdf",
+    "sha256": "4cc73a2544725b9f0ec46a382b615fa6c3b557d947e95f9edabf4f6a1994ad83",
+    "pages": 6,
+    "reviewedAt": "2026-12-15T13:36:08Z",
+    "power": [
+      {
+        "component": "device",
+        "size": "AAA",
+        "quantity": 2,
+        "included": "yes",
+        "demo": true,
+        "replacement": "unspecified",
+        "standard": "LR03"
+      }
+    ],
+    "tools": [
+      "Phillips screwdriver"
+    ],
+    "setup": [
+      {
+        "page": 2,
+        "quote": "Insert two new AAA (LR03) alkaline batteries."
+      },
+      {
+        "page": 2,
+        "quote": "Replace the battery compartment door and tighten the screw."
+      }
+    ],
+    "evidence": {
+      "identity": {
+        "page": 1,
+        "quote": "JBD65"
+      },
+      "power": {
+        "page": 1,
+        "quote": "Requires two AAA batteries (included)."
+      },
+      "tools": {
+        "page": 1,
+        "quote": "Tool required: Phillips screwdriver (not included)."
+      },
+      "install": {
+        "page": 2,
+        "quote": "Insert two new AAA (LR03) alkaline batteries."
+      },
+      "demo": {
+        "page": 1,
+        "quote": "Batteries included are for demonstration purposes only."
+      },
+      "closure": {
+        "page": 2,
+        "quote": "Replace the battery compartment door and tighten the screw."
+      }
+    },
+    "missing": [
+      "Other accessories and undocumented preparation remain unassessed."
+    ]
+  },
+  {
+    "model": "JLH41",
+    "source": "https://service.mattel.com/instruction_sheets/JLH41-4LB.pdf",
+    "sha256": "5c7673502d3d446bb2cc9c13aa5ec23a25a86f8240e9dc2e89b46f9ed225b73f",
+    "pages": 8,
+    "reviewedAt": "2026-12-15T12:59:10Z",
+    "power": [
+      {
+        "component": "device",
+        "size": "AA",
+        "quantity": 4,
+        "included": "yes",
+        "demo": true,
+        "replacement": "required",
+        "standard": "LR6"
+      }
+    ],
+    "tools": [
+      "Phillips screwdriver"
+    ],
+    "setup": [
+      {
+        "page": 2,
+        "quote": "Insert four, new AA (LR6) alkaline batteries."
+      },
+      {
+        "page": 2,
+        "quote": "Replace the battery compartment door and tighten the screw."
+      }
+    ],
+    "evidence": {
+      "identity": {
+        "page": 1,
+        "quote": "JLH41"
+      },
+      "power": {
+        "page": 2,
+        "quote": "Requires four AA batteries (included)."
+      },
+      "tools": {
+        "page": 2,
+        "quote": "Required tool: Phillips screwdriver (not included)."
+      },
+      "install": {
+        "page": 2,
+        "quote": "Insert four, new AA (LR6) alkaline batteries."
+      },
+      "demo": {
+        "page": 2,
+        "quote": "Batteries included are for demonstration purposes only."
+      },
+      "replacement": {
+        "page": 2,
+        "quote": "Battery replacement is required."
+      },
+      "closure": {
+        "page": 2,
+        "quote": "Replace the battery compartment door and tighten the screw."
+      }
+    },
+    "missing": [
+      "Other accessories and undocumented preparation remain unassessed."
+    ]
+  },
+  {
+    "model": "JMF14",
+    "source": "https://service.mattel.com/instruction_sheets/JMF14-Eng.pdf",
+    "sha256": "9f62daf66f1f3a7d792d1ad1f4e31f67e86fad135059f7474c2d45228affc63e",
+    "pages": 8,
+    "reviewedAt": "2026-12-15T13:33:58Z",
+    "power": [
+      {
+        "component": "device",
+        "size": "AA",
+        "quantity": 3,
+        "included": "yes",
+        "demo": true,
+        "replacement": "unspecified",
+        "standard": "LR6"
+      }
+    ],
+    "tools": [
+      "Phillips screwdriver"
+    ],
+    "setup": [
+      {
+        "page": 1,
+        "quote": "Adult assembly is required."
+      },
+      {
+        "page": 1,
+        "quote": "No tools needed for assembly."
+      },
+      {
+        "page": 4,
+        "quote": "Insert three, new AA (LR6) alkaline batteries."
+      },
+      {
+        "page": 4,
+        "quote": "Replace the battery compartment door and tighten the screw."
+      }
+    ],
+    "evidence": {
+      "identity": {
+        "page": 1,
+        "quote": "JMF14"
+      },
+      "power": {
+        "page": 1,
+        "quote": "Requires three AA batteries (included) for operation."
+      },
+      "tools": {
+        "page": 1,
+        "quote": "Tool required for battery replacement: Phillips screwdriver (not included)."
+      },
+      "install": {
+        "page": 4,
+        "quote": "Insert three, new AA (LR6) alkaline batteries."
+      },
+      "demo": {
+        "page": 1,
+        "quote": "Batteries included are for demonstration purposes only."
+      },
+      "assembly": {
+        "page": 1,
+        "quote": "Adult assembly is required."
+      },
+      "assemblyTools": {
+        "page": 1,
+        "quote": "No tools needed for assembly."
+      },
+      "closure": {
+        "page": 4,
+        "quote": "Replace the battery compartment door and tighten the screw."
+      }
+    },
+    "missing": [
+      "Other accessories and undocumented preparation remain unassessed."
+    ]
+  },
+  {
+    "model": "JMM75",
+    "source": "https://service.mattel.com/instruction_sheets/JMM75_ML.pdf",
+    "sha256": "74fefbe7b44f76907800f76b3b6afbb5c2f620a704aa40ed660591dda3aa629f",
+    "pages": 12,
+    "reviewedAt": "2026-12-15T13:34:24Z",
+    "power": [
+      {
+        "component": "device",
+        "size": "AA",
+        "quantity": 3,
+        "included": "yes",
+        "demo": true,
+        "replacement": "unspecified",
+        "standard": "LR6"
+      }
+    ],
+    "tools": [
+      "Phillips screwdriver"
+    ],
+    "setup": [
+      {
+        "page": 3,
+        "quote": "Adult assembly is required."
+      },
+      {
+        "page": 3,
+        "quote": "Insert three, new AA (LR6) alkaline batteries."
+      },
+      {
+        "page": 3,
+        "quote": "Replace the battery compartment door and tighten the screw."
+      }
+    ],
+    "evidence": {
+      "identity": {
+        "page": 1,
+        "quote": "JMM75"
+      },
+      "power": {
+        "page": 3,
+        "quote": "Requires three AA batteries (included)."
+      },
+      "tools": {
+        "page": 3,
+        "quote": "Tool required for assembly and battery replacement: Phillips screwdriver (not included)."
+      },
+      "install": {
+        "page": 3,
+        "quote": "Insert three, new AA (LR6) alkaline batteries."
+      },
+      "demo": {
+        "page": 3,
+        "quote": "Batteries included are for demonstration purposes only."
+      },
+      "assembly": {
+        "page": 3,
+        "quote": "Adult assembly is required."
+      },
+      "closure": {
+        "page": 3,
+        "quote": "Replace the battery compartment door and tighten the screw."
+      }
+    },
+    "missing": [
+      "Other accessories and undocumented preparation remain unassessed."
+    ]
+  },
+  {
+    "model": "JMN06",
+    "source": "https://service.mattel.com/instruction_sheets/JMN06-3L.pdf",
+    "sha256": "bd22cddc533c8698b09057ecd7dfed6e864c2a1606697e0ebd7059d6569c1601",
+    "pages": 8,
+    "reviewedAt": "2026-12-15T13:33:56Z",
+    "power": [
+      {
+        "component": "device",
+        "size": "AA",
+        "quantity": 3,
+        "included": "yes",
+        "demo": true,
+        "replacement": "unspecified",
+        "standard": "LR6"
+      }
+    ],
+    "tools": [
+      "Phillips screwdriver"
+    ],
+    "setup": [
+      {
+        "page": 2,
+        "quote": "Adult assembly is required."
+      },
+      {
+        "page": 2,
+        "quote": "No tools needed for assembly."
+      },
+      {
+        "page": 3,
+        "quote": "Insert three, new AA (LR6) alkaline batteries."
+      },
+      {
+        "page": 3,
+        "quote": "Replace the battery compartment door and tighten the screw."
+      }
+    ],
+    "evidence": {
+      "identity": {
+        "page": 1,
+        "quote": "JMN06"
+      },
+      "power": {
+        "page": 2,
+        "quote": "Requires three AA batteries (included) for operation."
+      },
+      "tools": {
+        "page": 2,
+        "quote": "Tool required for battery replacement: Phillips screwdriver (not included)."
+      },
+      "install": {
+        "page": 3,
+        "quote": "Insert three, new AA (LR6) alkaline batteries."
+      },
+      "demo": {
+        "page": 2,
+        "quote": "Batteries included are for demonstration purposes only."
+      },
+      "assembly": {
+        "page": 2,
+        "quote": "Adult assembly is required."
+      },
+      "assemblyTools": {
+        "page": 2,
+        "quote": "No tools needed for assembly."
+      },
+      "closure": {
+        "page": 3,
+        "quote": "Replace the battery compartment door and tighten the screw."
+      }
+    },
+    "missing": [
+      "Other accessories and undocumented preparation remain unassessed."
+    ]
+  },
+  {
+    "model": "W9740",
+    "source": "https://service.mattel.com/instruction_sheets/W9740-Eng.pdf",
+    "sha256": "24502e3b2a6622f1b7e02b22d1a9f77ffb4364279f6b4481798de557492eac21",
+    "pages": 6,
+    "reviewedAt": "2026-12-15T13:37:17Z",
+    "power": [
+      {
+        "component": "device",
+        "size": "AA",
+        "quantity": 3,
+        "included": "yes",
+        "demo": null,
+        "replacement": "unspecified",
+        "standard": "LR6"
+      }
+    ],
+    "tools": [
+      "Phillips screwdriver"
+    ],
+    "setup": [
+      {
+        "page": 1,
+        "quote": "Adult assembly is required."
+      },
+      {
+        "page": 4,
+        "quote": "Insert three “AA” (LR6) alkaline batteries."
+      },
+      {
+        "page": 4,
+        "quote": "Replace the battery compartment door and tighten the screws."
+      }
+    ],
+    "evidence": {
+      "identity": {
+        "page": 1,
+        "quote": "W9740"
+      },
+      "power": {
+        "page": 1,
+        "quote": "Requires three “AA” batteries (included) for operation."
+      },
+      "tools": {
+        "page": 1,
+        "quote": "Tool required for assembly: Phillips screwdriver (not included)."
+      },
+      "install": {
+        "page": 4,
+        "quote": "Insert three “AA” (LR6) alkaline batteries."
+      },
+      "assembly": {
+        "page": 1,
+        "quote": "Adult assembly is required."
+      },
+      "closure": {
+        "page": 4,
+        "quote": "Replace the battery compartment door and tighten the screws."
+      }
+    },
+    "missing": [
+      "Other accessories and undocumented preparation remain unassessed."
+    ]
+  }
+]
