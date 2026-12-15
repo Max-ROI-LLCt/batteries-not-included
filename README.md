@@ -1,10 +1,10 @@
 # Batteries Not Included
 
-Text a product name or a photo of the box to see what you need before first use. The private household Board collects what to buy and what to do. Text **SHOP**, **TONIGHT 45 minutes**, or **BOARD**. The Board can print a private preparation guide and a separate battery shopping sheet.
+**Everything you need. Before you need it.** Text a photo of the box or send the product name to see what is missing. The private household Board collects what to buy and what to do. Text **SHOP**, **TONIGHT 45 minutes**, or **BOARD**. The Board can print a private preparation guide and a separate battery shopping sheet.
 
-[Text START](sms:+14152946420?&body=START) · [Try a sample household](https://batteries.kinganlogic.com/try/) · [Privacy](https://batteries.kinganlogic.com/privacy)
+[Text START](sms:+14152946420?&body=START) · [Try a sample household](https://batteries.kinganlogic.com/try/) · [Privacy](https://batteries.kinganlogic.com/privacy) · [Machine services](https://batteries.kinganlogic.com/capabilities/machines)
 
-## Consumer release 0.11.13
+## Consumer release 0.11.14
 
 Text **PREP 1** to see an open preparation task for item 1. **EVIDENCE 1** shows the passages saved for that item and its source link, when available. Send a clearer label photo with **PHOTO 1** in its caption or reply with the photo directly to the PREP message. If the item has changed or the label identifies a different product, BNI asks you to select the item again.
 

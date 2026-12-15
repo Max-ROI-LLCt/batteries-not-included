@@ -1,3 +1,4 @@
+import { asiChat, discoveryTags, fetchProfile, machineBase, publicNavigation } from "./public-navigation";
 // Public landing page. Pre-launch honesty rule: nothing here may imply a live feature that is not
 // live. The text number and START button appear ONLY when LINQ_PHONE_NUMBER is configured.
 // Voice: warm and consumer-facing. Structure and rigor follow the Kingan Logic family
@@ -99,19 +100,11 @@ ol.feed li.empty{color:var(--muted);border-style:dashed}
 ol.feed time{color:var(--muted);font-size:.85rem}
 footer{margin-top:1rem;padding:1.5rem 0 3rem;border-top:1px solid var(--line);color:var(--muted);font-size:.9rem}
 footer a{text-underline-offset:3px}
+:root{color-scheme:dark;--bg:#001410;--fg:#FFF6DC;--muted:#c0d3c9;--card:#0b2922;--line:#375249;--accent:#32F4C1;--accent-fg:#001410;--green:#32F4C1;--gold:#FFD376;--me:#165b48;--me-fg:#fff6dc;--bubble:#17342d;--bubble-fg:#fff6dc;--ok:#88edc6;--warn:#ffd376;--warnbg:#392e16}
+body{font-family:ui-rounded,"Avenir Next",system-ui,sans-serif}.wrap{max-width:72rem}.brand{line-height:1.15}.brand small{display:block;margin-top:.25rem;color:var(--muted);font-size:.75rem;font-weight:500}.toggle a{min-height:44px}.toggle [aria-current]{background:var(--fg);color:var(--bg)}.links a{display:inline-flex;align-items:center;min-height:44px}.hero{gap:clamp(1.1rem,4vw,4rem);padding-block:clamp(2rem,6vw,5rem)}h1{font-size:clamp(2.65rem,6.8vw,5.25rem);letter-spacing:-.065em}.hero h1 em{display:block;color:var(--fg)}.hero .lede{line-height:1.5;max-width:32rem}.hero-actions{display:flex;flex-wrap:wrap;align-items:center;gap:.75rem}.hero-actions a{min-height:48px}.secondary{display:inline-flex;align-items:center;border:1px solid var(--line);padding:.65rem 1rem;border-radius:.8rem;text-decoration:none;font-weight:650}.camera-example{margin:0;padding:1.5rem;border:1px solid var(--line);border-radius:1.4rem;background:var(--card)}.camera-example figcaption{color:var(--gold);font-weight:650}.camera-example dl{margin:1.25rem 0 0}.camera-example dl div{display:flex;align-items:baseline;justify-content:space-between;gap:.7rem;border-top:1px solid var(--line);padding:.65rem 0}.camera-example dd{margin:0;font-size:1.5rem;font-weight:750}.camera-example dl div:last-child{color:var(--accent)}.machine-links{display:flex;flex-wrap:wrap;gap:1rem}.machine pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--card);padding:1rem;border-radius:.6rem}.machine code{overflow-wrap:anywhere}.machine main{max-width:58rem}a:focus-visible{outline:3px solid var(--gold)}
+@media(max-width:570px){nav.top{display:grid;grid-template-columns:1fr auto;gap:.25rem .5rem}.brand{max-width:12rem}.links{grid-column:1/-1}.toggle a{padding-inline:.62rem}.hero{padding-top:1.25rem}.start-qr{display:none}}
+
 `;
-
-const ART = `<svg viewBox="0 0 240 260" role="img" aria-label="A wrapped gift box with a battery on the lid">
-<rect x="30" y="110" width="180" height="130" rx="10" fill="#b3261e"/>
-<rect x="105" y="110" width="30" height="130" fill="#f1c35a"/>
-<rect x="20" y="85" width="200" height="40" rx="8" fill="#c93a31"/>
-<rect x="105" y="85" width="30" height="40" fill="#f1c35a"/>
-<path d="M120 85c-18-34-58-30-52-6 5 18 40 10 52 6zM120 85c18-34 58-30 52-6-5 18-40 10-52 6z" fill="none" stroke="#f1c35a" stroke-width="9" stroke-linejoin="round"/>
-<g transform="translate(150 26) rotate(14 20 38)"><rect x="6" y="10" width="38" height="68" rx="7" fill="#1d4d3a"/><rect x="18" y="2" width="14" height="10" rx="2" fill="#1d4d3a"/><path d="M28 24 18 46h9l-4 20 14-26h-9z" fill="#f1c35a"/></g>
-<rect x="30" y="238" width="180" height="6" rx="3" fill="#000" opacity=".12"/>
-</svg>`;
-
-const MARK = `<svg viewBox="0 0 32 32" aria-hidden="true"><rect x="3" y="12" width="26" height="17" rx="3" fill="#b3261e"/><rect x="14" y="12" width="4" height="17" fill="#f1c35a"/><rect x="1" y="8" width="30" height="7" rx="2" fill="#c93a31"/><rect x="14" y="8" width="4" height="7" fill="#f1c35a"/><path d="M17 1 12 8h4l-1 5 6-8h-4z" fill="#f1c35a"/></svg>`;
 
 export function christmasCampaign(now:number,timeZone:string):boolean {
   try {
@@ -149,12 +142,11 @@ export function renderLanding(opts: LandingOptions): string {
   const sample = buildSample();
 
   const cta = phone
-    ? `<a class="cta" href="sms:${esc(phone)}?&amp;body=START">Text START to begin</a>
-       <p class="number">Our number: <strong>${esc(displayNumber(phone))}</strong></p>`
+    ? `<a class="cta" href="sms:${esc(phone)}?&amp;body=START">Text START</a>`
     : `<span class="cta" role="link" aria-disabled="true">Texting opens soon</span>
        <p class="status" role="status">Texting hasn't opened yet, so there is no number to text today. The web test below works now, and nothing you try there is stored.</p>`;
 
-  const bubbles = (texts: string[]) => texts.map((t) => `<div class="b them">${esc(t)}</div>`).join("\n");
+
 
   const storage = storageOk
     ? `<span class="yes">Online</span> (checked as this page loaded)`
@@ -167,51 +159,35 @@ export function renderLanding(opts: LandingOptions): string {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Batteries Not Included — Everything you need. Before you need it.</title>
 <meta name="description" content="Text a gift name or photo and find out the batteries, tools and setup it needs before your child can play with it.">
-<meta name="theme-color" content="#1d4d3a">
-<link rel="icon" href="data:,">
+<meta name="theme-color" content="#001410">
+<link rel="icon" href="/brand/contact-card.png">
 <link rel="alternate" type="text/plain" href="/llms.txt" title="Machine-readable summary">
+${discoveryTags}
 <style>${CSS}</style>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
 <div class="wrap">
-<nav class="top" aria-label="Main">
-<a class="brand" href="/">${MARK}<span>Batteries Not Included</span></a>
-
-<div class="links"><a href="#how">How it works</a><a href="/try/">Try a household</a><a href="/privacy">Privacy</a></div>
-</nav>
+${publicNavigation("human")}
 
 <main id="main">
 <div class="hero">
 <div>
-<p class="eyebrow">By Kingan Logic</p>
-<h1>${christmas?"Everything under the tree <em>works</em> on Christmas morning.":"Everything you need. <em>Before you need it.</em>"}</h1>
-<p class="lede">${christmas?"Text a photo of the gift or its box, or send its name. Get one list of batteries, tools and setup jobs for Christmas morning.":"Text a product photo or name. Find the batteries, tools and setup you need for a birthday, a trip or an ordinary shopping run."}</p>
-${cta}
+<h1>Everything you need. <em>Before you need it.</em></h1>
+<p class="lede">Text a photo of the box or send the product name. Find out what’s missing, what you already have, and what to buy.</p>
+<div class="hero-actions">${cta}<a class="secondary" href="/try/">Try the demo</a></div>
+${phone ? `<p class="number"><strong>${esc(displayNumber(phone))}</strong></p>` : ""}
 ${phone === QR_LINE ? '<a class="start-qr" href="/start-qr.svg" aria-label="Open the scannable START code">' + START_QR + '<span>Scan to open a text</span></a>' : ""}
 </div>
-<div class="art">${ART}</div>
+<figure class="camera-example"><figcaption>Example · Camera</figcaption><dl><div><dt>Needed</dt><dd>${sample.needed} AA</dd></div><div><dt>In your drawer</dt><dd>${sample.owned} AA</dd></div><div><dt>Shopping list</dt><dd>Buy ${sample.toBuy} AA</dd></div></dl></figure>
 </div>
 
 <section id="how" aria-labelledby="how-h">
-<h2 id="how-h">One text per gift. One plan for all of them.</h2>
+<h2 id="how-h">One shopping list for your household.</h2>
 <p>Tell us what’s in your drawer. Ask “What should I pick up?” for a shopping note you can forward, or “What do I need to do tonight?” for your prep list.</p>
-<p><a href="/try/">Try the example household</a> and see what changes when you already own two batteries.</p>
+${christmas ? `<p>Planning for Christmas? Ask for your TONIGHT checklist when you’re ready to prepare your gifts.</p>` : ""}
 </section>
-<section aria-labelledby="reply-h">
-<h2 id="reply-h">Four batteries needed. Two already in the drawer.</h2>
-<p class="illus"><strong>Illustration</strong> A made-up gift, not a real conversation.</p>
-<div class="chat" role="img" aria-label="Illustrated text conversation about a made-up toy">
-<div class="b me photo">[${esc(sample.photoCaption)}]</div>
-${bubbles(sample.firstReplies)}
-<div class="b me">${esc(sample.ownerMessage)}</div>
-${bubbles(sample.secondReplies)}
-</div>
-</section>
-
-<section aria-labelledby="confidence-h">
-<h2 id="confidence-h">See what’s confirmed and what still needs a check.</h2>
-<p>A legible product label or a verified source can establish a requirement. If sources disagree, the disputed quantity stays off the buy list until it’s resolved.</p>
+<section aria-label="Using your household list">
 ${opts.checkPublic ? `<details id="check"><summary>Not sure? Text CHECK.</summary><p>CHECK 2 checks the saved public source for gift 2. Our own code then checks that very sentence is on the page. Your private photos stay out of the check. Up to 3 checks per chat per day.</p></details>` : ""}
 ${opts.boardPublic ? `<details id="board"><summary>${christmas?"Text BOARD for your Christmas Eve board.":"Text BOARD for your private preparation board."}</summary><p>You can print a preparation guide or a supplies-only battery sheet from the board. In your text conversation, ask “I have 45 minutes. What do I need to do?” for a plan.</p><p>Your private link works for 7 days. Anyone who has the link can see your list. Text BOARD again to replace it, or STOP or DELETE to turn it off.</p></details>` : ""}
 </section>
@@ -253,7 +229,7 @@ ${turns.length === 0 ? '<li class="empty">No live conversations yet. This list o
 </main>
 
 <footer>
-<p>© 2026 Kingan Logic · Built for NERDCONF Merry Shipmas 2026 · <a href="/privacy">Privacy</a> · <a href="${REPO_URL}">Source on GitHub</a> · <a href="/readiness/llms.txt">Machine instructions</a> · <a href="/evidence/#purchase">Paid plan and evidence</a> · <a href="/llms.txt">Machine summary</a></p>
+<p>© 2026 Kingan Logic · Built for NERDCONF Merry Shipmas 2026 · <a href="/privacy">Privacy</a> · <a href="${REPO_URL}">Source on GitHub</a> · <a href="/readiness/llms.txt">Machine instructions</a> · <a href="/evidence/">Source evidence</a> · <a href="${fetchProfile}">Fetch agent</a> · <a href="/llms.txt">Machine summary</a></p>
 <p><small>Version ${esc(version)} · <a href="/api/health">Service health</a> · Storage ${storage}</small></p>
 </footer>
 </div>
@@ -273,24 +249,28 @@ export function renderLlmsTxt(opts: { phone: string | null; version: string }): 
 
 Status: ${phone ? "LIVE (texting open)" : "PRE-LAUNCH (texting not open)"}. Version ${version}.
 ${phone ? `Texting line: ${phone} (iMessage/RCS/SMS; send START first, the line cannot start a conversation).` : "Texting is not live. No phone number is published yet."}
-Nothing on this site is a real customer message, review, telemetry or sample presented as real.
+The public activity mirror shows up to five genuine sanitized turns. It never publishes the customer’s message. The camera shopping example uses illustrative inventory.
 
-## Live endpoints
-- GET /  — landing page (HTML), including a no-login web test and the live activity list.
-- GET /api/health — 200 {"ok":true,...,"storage":"ok"} only when the Worker and its SQLite Durable Object respond; otherwise 503. No secret details.
-- GET /api/turns — the last five genuine, sanitized live activity lines (generic phrases only; never message text, gift names, photos or numbers) plus aggregate reply latency. Empty until real use. Users can exclude themselves with MIRROR OFF.
-- From your own verified text conversation, PREP plus an item number returns a confirmed preparation task when available. EVIDENCE plus that number returns its saved passages. A label photo can carry PHOTO and the number, or reply to the corresponding PREP message within an hour. These commands operate on the person's private household only.
-- SHOPPING INVITE in the verified text conversation creates a four-hour supplies-only helper trip. The adult receives the code from the parent and texts JOIN SHOP. No machine or phone number input can enroll a helper.
-- TONIGHT accepts a preparation window in minutes. The authenticated private Board can print a private preparation guide or a separate supplies-only battery sheet on the device.
-- POST /api/brain — the web test of the real readiness core. JSON {"text": string} or {"image": {"mime": "image/jpeg", "b64": string}}, optional "state" returned by the previous call (the household lives in the client; nothing is stored server-side). Same-origin browsers only; daily per-visitor and global limits; no SMS is ever sent from it.
-- GET /privacy — privacy notice.
-- GET /llms.txt — this file.
+## For an agent
+Free source inspection and REST jobs: ${machineBase}/llms.txt
+Full guide: https://batteries.kinganlogic.com/llms-full.txt
+Structured service inventory: https://batteries.kinganlogic.com/capabilities/machines.json
+OpenAPI: ${machineBase}/openapi.json
+Streamable HTTP MCP: ${machineBase}/mcp
+Free delegate operation: POST ${machineBase}/api/v1/delegate
+Free recovery: POST ${machineBase}/api/v1/result with the job ID and original scoped bearer.
+Current pricing and per-job eligibility: ${machineBase}/pricing
+Operator terms: ${machineBase}/legal
+Evidence: https://batteries.kinganlogic.com/evidence/
+Fetch: ${fetchProfile}
 
-## Machine access
-- POST /readiness/mcp — published MCP endpoint. Read /readiness/llms.txt for tools, contracts and free discovery.
-
-## Commercial readiness plans
-The two-product plan purchased on Base and recovered after closure is public at https://batteries.kinganlogic.com/evidence/commercial-purchase.json. Current availability is at https://batteries.kinganlogic.com/readiness/pricing. Machine instructions: https://batteries.kinganlogic.com/readiness/llms.txt. General checkout is closed.
+## For a person
+https://batteries.kinganlogic.com/try/ — no-login demonstration.
+https://batteries.kinganlogic.com/api/brain — same-origin browser-only POST for the web test. No SMS is sent.
+https://batteries.kinganlogic.com/api/turns — five sanitized real moments and aggregate reply latency. Text MIRROR OFF to opt out.
+https://batteries.kinganlogic.com/api/health — consumer storage and Worker availability.
+https://batteries.kinganlogic.com/privacy — retention, STOP, DELETE and MIRROR OFF.
+In a verified text conversation, use SHOP, TONIGHT, BOARD, PREP 1, EVIDENCE 1 or SHOPPING INVITE.
 
 ## Evidence rules
 - A battery type or count is "confirmed" only when supported by text read from the box, a page the service itself opened (manufacturer or retailer, quoted excerpt verified on the page), or the user.
@@ -329,22 +309,30 @@ export function renderPrivacy(opts: { telemetryOn: boolean; version: string; che
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Privacy — Batteries Not Included</title>
 <meta name="robots" content="index,follow">
-<meta name="theme-color" content="#1d4d3a">
-<link rel="icon" href="data:,">
+<meta name="theme-color" content="#001410">
+<link rel="icon" href="/brand/contact-card.png">
 <style>${CSS}</style>
 </head>
 <body>
 <div class="wrap">
-<nav class="top" aria-label="Main"><a class="brand" href="/">${MARK}<span>Batteries Not Included</span></a><div class="links"><a href="/">Home</a><a href="/llms.txt">Machine summary</a></div></nav>
+${publicNavigation("human")}
 <main id="main" style="padding-bottom:2rem">
-<p class="eyebrow">Privacy notice · version ${esc(version)}</p>
+<p class="eyebrow">Privacy notice</p>
 <h1 style="font-size:clamp(1.9rem,6vw,2.8rem)">Plain-language privacy.</h1>
 <p class="lede">What the service keeps, who else is involved, and how to leave or erase. If this page and the service ever disagree, that is a bug: please report it.</p>
 ${sections.map(([h, t], i) => `<section><p class="label">${String(i + 1).padStart(2, "0")}</p><h2>${esc(h)}</h2><p>${esc(t)}</p></section>`).join("\n")}
 </main>
-<footer><p>© 2026 Kingan Logic · <a href="/">Home</a> · <a href="${REPO_URL}">Source on GitHub</a></p></footer>
+<footer><p>© 2026 Kingan Logic · <a href="/">Home</a> · <a href="${REPO_URL}">Source on GitHub</a> · Version ${esc(version)}</p></footer>
 </div>
 </body>
 </html>
 `;
+}
+
+/** This entrance works without JavaScript. A provider outage cannot turn into an offer to buy. */
+export function renderMachinePage(inventory: Awaited<ReturnType<typeof import("./machine-entry").serviceInventory>> | null, example: string): string {
+  const paid = inventory?.services.find(service => service.id === "plan");
+  const price = paid?.amountAtomic && paid.asset ? `${Number(paid.amountAtomic) / 1000000} ${esc(paid.asset)}` : "Consult current pricing";
+  const availability = !paid ? "Availability could not be verified." : paid.checkoutEnabled ? "Check whether your individual quote is eligible for purchase." : "General checkout is closed.";
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Machine services · Batteries Not Included</title><meta name="theme-color" content="#001410">${discoveryTags}<link rel="alternate" type="application/json" href="/capabilities/machines.json"><link rel="alternate" type="text/plain" href="/capabilities/machines.txt"><style>${CSS}</style></head><body class="machine"><a class="skip" href="#main">Skip to content</a><div class="wrap">${publicNavigation("machine")}<main id="main"><h1>Product readiness for agents</h1><p class="lede">Give a shopping or planning agent an exact product and an inventory. Get the quantities to buy, installation tasks and the passages that support them.</p><section><h2>Try a free evidence lookup</h2><p>Look up Learning Resources Botley 2.0 (LER2938). Its robot needs three AAA and its remote needs two AAA. The manufacturer instructions identify a Phillips screwdriver.</p><pre><code>${esc(example)}</code></pre><p><a href="${machineBase}/llms.txt">MCP lifecycle and machine instructions</a> · <a href="${machineBase}/openapi.json">OpenAPI contract</a></p></section><section><h2>Delegate a household plan</h2><p>The reviewed editions are Botley 2.0 LER2938 and VTech KidiZoom Camera Pix Plus 80-548900. The free REST job accepts inventory and owned tools, aggregates requirements and keeps unresolved fields visible. Save the job ID and private bearer to recover your result. The browser demo has its own household.</p><p><a href="${machineBase}/llms.txt">Start or recover a free job</a></p></section><section><h2>Commercial assessment</h2><p>Reviewed power and installation plan · ${price}. ${availability} Use free preflight before considering payment.</p><p><a href="${machineBase}/pricing">Current pricing and availability</a> · <a href="${machineBase}/legal">Terms, privacy and refunds</a></p></section><section><h2>Ask the Fetch agent</h2><p>“What batteries does LER2938 need? Show me the evidence.”</p><div class="machine-links"><a class="secondary" href="${asiChat}">Chat on ASI:One</a><a href="${fetchProfile}">Agentverse profile</a></div></section></main><footer><a href="/">Human entrance</a> · <a href="/evidence/">Evidence</a> · <a href="/llms.txt">Agent index</a></footer></div></body></html>`;
 }

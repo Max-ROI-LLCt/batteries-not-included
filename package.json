@@ -1,6 +1,6 @@
 {
   "name": "batteries-not-included",
-  "version": "0.11.13",
+  "version": "0.11.14",
   "private": true,
   "description": "Text a gift-box photo. Know what you need before Christmas morning. (Kingan Logic, Merry Shipmas 2026)",
   "type": "module",

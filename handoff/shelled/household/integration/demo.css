@@ -16,3 +16,5 @@ input,button,textarea,.export-link {min-height:44px}
 
 .install-options{display:flex;flex-wrap:wrap;gap:.5rem}.install-options button{min-height:44px}
 @media(max-width:640px){.req.prep-row{display:grid;grid-template-columns:1fr;gap:.65rem}.install-options{display:grid}.install-options button{width:100%}}
+
+.masthead{background:#001410;color:#fff6dc;display:flex;flex-wrap:wrap;gap:.6rem;padding-block:.6rem}.masthead .brand{color:#fff6dc}.masthead .brand small{display:block;font-size:.75rem;color:#c0d3c9}.entrances{display:flex;flex-wrap:wrap;gap:.5rem}.entrances a{display:inline-flex;align-items:center;min-height:44px;padding-inline:.5rem;color:#fff6dc}.entrances a[aria-current]{color:#32f4c1}.entrances a:focus-visible{outline:3px solid #ffd376}.path-tabs button[aria-selected=true]{border-color:#174c3e}.masthead+main{scroll-margin-top:1rem}

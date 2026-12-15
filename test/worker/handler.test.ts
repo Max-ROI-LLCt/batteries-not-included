@@ -57,7 +57,7 @@ describe("GET /", () => {
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toMatch(/^text\/html/);
     const html = await res.text();
-    expect(html).toContain("Everything under the tree <em>works</em> on Christmas morning.");
+    expect(html).toContain("Everything you need. <em>Before you need it.</em>");
     expect(html).toContain("Texting hasn't opened yet");
     expect(html).toContain('aria-disabled="true"');
     expect(html).not.toMatch(/href="sms:/);
@@ -160,11 +160,11 @@ describe("redesigned landing page", () => {
 
   it("the illustrated conversation is produced by the real core and is labelled as an illustration", async () => {
     const html = await (await get("/", okEnv())).text();
-    expect(html).toContain("Illustration");
-    expect(html).toContain("not a real conversation");
-    expect(html).toContain("Needs 4 AA batteries — not included");
-    expect(html).toContain("you still need to buy 2");
-    expect(html).toContain("Robo-Pup Walker");
+    expect(html).toContain("Example · Camera");
+    expect(html).toContain("In your drawer");
+    expect(html).toContain("<dd>4 AA</dd>");
+    expect(html).toContain("<dd>Buy 2 AA</dd>");
+    expect(html).toContain("<dd>2 AA</dd>");
   });
 
   it("leads with texting and keeps machine, evidence and version links in the footer", async () => {
@@ -172,7 +172,7 @@ describe("redesigned landing page", () => {
     expect(html).toContain('<a class="skip" href="#main">');
     expect(html).toContain('id="wt-form"');
     const footer = html.split("<footer>")[1];
-    for (const item of ["/readiness/llms.txt", "/evidence/#purchase", "/api/health", `Version ${VERSION}`]) expect(footer).toContain(item);
+    for (const item of ["/readiness/llms.txt", "/evidence/", "Fetch agent", "/api/health", `Version ${VERSION}`]) expect(footer).toContain(item);
     expect(html.split("<footer>")[0]).not.toContain(`Version ${VERSION}`);
   });
 
@@ -201,7 +201,7 @@ describe("GET /llms.txt and /robots.txt", () => {
     const body = await res.text();
     expect(body).toContain("PRE-LAUNCH");
     expect(body).toContain("Texting is not live. No phone number is published yet.");
-    expect(body).toContain("POST /readiness/mcp");
+    expect(body).toContain("https://batteries.kinganlogic.com/readiness/mcp");
     expect(body).toContain("Unknown is never zero");
     expect(body).toContain(`Version ${VERSION}`);
   });

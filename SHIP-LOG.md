@@ -1,5 +1,10 @@
 # Ship log — chronological build and evidence history
 
+## December 15, 2026 · Consumer 0.11.14 release candidate
+
+The first screen leads to the Linq text conversation and shows how four required AA cells and two in the drawer produce a two-cell shopping list. The separate Machine entrance links to free evidence, delegated jobs and the Fetch agent. Availability comes from the machine service. Four viewport journeys exercise keyboard navigation and the household demonstration. The private Board, shared inventory, seasonal preparation and commercial checkout settings are unchanged.
+
+
 ## December 15, 2026 · Consumer 0.11.13
 
 Item-specific evidence, preparation and label correction. PREP and EVIDENCE take a household item number. A label photo can refer to that number or to the exact PREP response in a direct conversation. Expired references and conflicting product identities leave the household intact.

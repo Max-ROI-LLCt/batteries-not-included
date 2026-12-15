@@ -13,7 +13,7 @@
   "workers_dev": true,
   // Older, still-valid BOARD links carry the capability in their path. Keep custom logs and /ops diagnostics.
   "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false } },
-  "services":[{"binding":"READINESS_HUMAN","service":"bni-machine-readiness","entrypoint":"HumanBridge"}],
+  "services":[{"binding":"READINESS_HUMAN","service":"bni-machine-readiness","entrypoint":"HumanBridge"},{"binding":"MACHINE_DOCUMENTS","service":"bni-machine-readiness"}],
   "durable_objects": {
     "bindings": [
       { "name": "AGGREGATE", "class_name": "AggregateStore" },

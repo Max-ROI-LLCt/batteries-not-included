@@ -24,20 +24,30 @@ await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
 const origin = "http://127.0.0.1:" + server.address().port;
 const browser = await chromium.launch();
 try {
-  for (const width of [390, 1280]) {
+  for (const width of [320, 390, 768, 1280]) {
     const ctx = await browser.newContext({ viewport: { width, height: 840 }, permissions: ["clipboard-read", "clipboard-write"] });
     await ctx.route("**/*", route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
     const page = await ctx.newPage();
     const errors = [];
     page.on("pageerror", err => errors.push(err.message));
     await page.goto(origin);
-    const start = page.getByRole("link", { name: "Text START to begin" });
+    const start = page.getByRole("link", { name: "Text START" });
     assert.equal(await start.getAttribute("href"), "sms:+14152946420?&body=START");
     assert.equal(await start.isVisible(), true);
     assert.equal(await page.locator(".start-qr").isVisible(), width >= 760);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     await page.screenshot({ path: join(dir, width + "-home.png") });
     if (width >= 760) await page.locator(".start-qr svg").screenshot({ path: join(dir, "qr.png") });
+    assert.equal(await page.getByRole("link", { name: "Human", exact: true }).getAttribute("aria-current"), "page");
+    assert.equal(await page.getByRole("link", { name: "Machine", exact: true }).getAttribute("href"), "/capabilities/machines");
+    await page.getByRole("link", { name: "Machine", exact: true }).focus();
+    await page.keyboard.press("Enter");
+    await page.getByRole("heading", { name: "Product readiness for agents" }).waitFor();
+    assert.equal(await page.getByRole("link", { name: "Machine", exact: true }).getAttribute("aria-current"), "page");
+    assert.ok((await page.getByRole("link", { name: "Chat on ASI:One" }).getAttribute("href")).startsWith("https://asi1.ai/ai/agent1"));
+    assert.ok((await page.getByRole("link", { name: "Agentverse profile" }).getAttribute("href")).startsWith("https://agentverse.ai/agents/details/agent1"));
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    await page.screenshot({ path: join(dir, width + "-machine.png") });
     await page.goto(origin + "/try/");
     const set = async (key, qty) => {
       await page.locator(key).fill(String(qty));

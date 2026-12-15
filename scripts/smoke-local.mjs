@@ -59,7 +59,7 @@ const timed = async (url, init) => {
 await withDev(8791, ["--var", "PUBLIC_LAUNCH:0"], async (base) => {
   const home = await timed(`${base}/`);
   check("GET / -> 200 text/html", home.res.status === 200 && /^text\/html/.test(home.res.headers.get("content-type") ?? ""), `${home.ms}ms, ${home.body.length} bytes`);
-  check("landing: headline + honest pre-launch state", home.body.includes("Everything under the tree <em>works</em> on Christmas morning.") && home.body.includes("Texting hasn't opened yet"));
+  check("landing: headline + honest pre-launch state", home.body.includes("Everything you need. <em>Before you need it.</em>") && home.body.includes("Texting hasn't opened yet"));
   check("landing: the configured line number is NOT shown before PUBLIC_LAUNCH=1 (no sms: link, no number); our script plus the official u.js", !/href="sms:/.test(home.body) && !home.body.includes("4152946420") && JSON.stringify([...home.body.matchAll(/<script[^>]*>/gi)].map((m) => m[0])) === '["<script src=\\"/app.js\\" defer>","<script src=\\"https://app.merryshipmas.com/u.js\\" data-project=\\"batteries-not-included\\" defer>"]');
   check("landing: CSP + nosniff headers present", /default-src 'none'/.test(home.res.headers.get("content-security-policy") ?? "") && home.res.headers.get("x-content-type-options") === "nosniff");
 
@@ -81,7 +81,7 @@ await withDev(8791, ["--var", "PUBLIC_LAUNCH:0"], async (base) => {
   check("Public example runs without API requests, analytics or a household cookie", demo.res.headers.get("content-security-policy").includes("connect-src 'none'") && !demo.res.headers.has("set-cookie") && !demo.body.includes("merryshipmas.com/u.js"));
   const llms = await timed(`${base}/llms.txt`);
   check("GET /llms.txt -> 200 text/plain, states PRE-LAUNCH", llms.res.status === 200 && /^text\/plain/.test(llms.res.headers.get("content-type") ?? "") && llms.body.includes("PRE-LAUNCH"));
-  check("landing shows real storage status from the Durable Object", home.body.includes("Online") && home.body.includes("Robo-Pup Walker") && home.body.includes("Illustration"));
+  check("landing shows real storage status from the Durable Object", home.body.includes("Online") && home.body.includes("Example · Camera") && home.body.includes("Buy 2 AA"));
   const head = await fetch(`${base}/api/health`, { method: "HEAD" });
   check("HEAD /api/health -> 200, empty body", head.status === 200 && (await head.text()) === "");
   const post = await fetch(`${base}/api/health`, { method: "POST" });

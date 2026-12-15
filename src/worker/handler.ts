@@ -1,9 +1,11 @@
+import { catalogLinks, machineBase } from "./public-navigation";
+import { evidenceExample, publicDocuments, machineDocument, serviceInventory, serviceLinks } from "./machine-entry";
 // Request handling, kept free of `cloudflare:workers` imports so it can be unit-tested in Node
 // with a fake storage binding and exercised for real under `wrangler dev` (scripts/smoke-local.mjs).
 import pkg from "../../package.json";
 import { BOARD_ORIGIN, PUBLIC_ORIGIN } from "../site";
 import { START_QR, QR_LINE } from "./start-qr";
-import { renderLanding, renderLlmsTxt, renderPrivacy, validPublicNumber } from "./landing";
+import { renderLanding, renderMachinePage, renderLlmsTxt, renderPrivacy, validPublicNumber } from "./landing";
 import { demoAssets, demoScriptHashes } from "./household-demo-assets";
 import { APP_JS } from "./assets";
 import { checkIsPublic } from "../luxor/access";
@@ -20,6 +22,7 @@ export interface StorageProbe {
 
 /** The slice of the Worker environment this handler needs. */
 export interface AppEnv {
+  MACHINE_DOCUMENTS?: Fetcher;
   AGGREGATE: { getByName(name: string): StorageProbe };
   /** Public config (not a secret). Absent until a real line is assigned. */
   LINQ_PHONE_NUMBER?: string;
@@ -179,10 +182,29 @@ export async function handleRequest(request: Request, env: AppEnv): Promise<Resp
       headers: {
         "content-type": "text/html; charset=utf-8",
         "cache-control": "public, max-age=30",
+        link: catalogLinks,
         "content-security-policy": htmlCsp(url.origin),
         ...SECURITY_HEADERS,
       },
     });
+  } else if (url.pathname === "/.well-known/api-catalog") {
+    res = text(JSON.stringify(serviceLinks), "application/linkset+json; charset=utf-8", "public, max-age=60");
+  } else if (Object.hasOwn(publicDocuments, url.pathname) || url.pathname === "/version") {
+    try {
+      const origin = await machineDocument(publicDocuments[url.pathname] ?? "/version", env.MACHINE_DOCUMENTS);
+      if (!origin.ok || !origin.headers.get("content-type")?.includes("application/json")) throw Error();
+      const data = await origin.json<Record<string, unknown>>();
+      res = json(url.pathname === "/version" ? { consumerVersion: VERSION, machine: data } : data, 200);
+    } catch { res = json({ error: "machine_discovery_unavailable" }, 503); }
+  } else if (["/capabilities/machines", "/capabilities/machines.json", "/capabilities/machines.txt", "/capabilities"].includes(url.pathname)) {
+    const inventory = await serviceInventory(env.MACHINE_DOCUMENTS).catch(() => null);
+    if (url.pathname === "/capabilities/machines") {
+      res = text(renderMachinePage(inventory, evidenceExample), "text/html; charset=utf-8", "no-store");
+      res.headers.set("content-security-policy", htmlCsp(url.origin));
+      res.headers.set("link", catalogLinks);
+    } else if (!inventory) res = json({ error: "machine_discovery_unavailable" }, 503);
+    else if (url.pathname.endsWith(".txt")) res = text([inventory.scope, ...inventory.services.map(s => s.id + " " + s.url), "Coverage: " + JSON.stringify(inventory.coverage), "MCP: " + inventory.mcp.url + " (" + inventory.mcp.tools.join(", ") + ")", "Agent: " + inventory.fetch.address, "Current terms: " + inventory.terms, "Current availability: " + machineBase + "/pricing", "Instructions: " + inventory.documentation].join("\n"), "text/plain; charset=utf-8", "no-store");
+    else res = json(inventory, 200);
   } else if (url.pathname === "/try") {
     res = new Response(null, { status: 308, headers: { location: "/try/", ...SECURITY_HEADERS } });
   } else if (url.pathname.startsWith("/try/")) {
@@ -215,6 +237,12 @@ export async function handleRequest(request: Request, env: AppEnv): Promise<Resp
           privacy: "/privacy",
         }), { status: 200, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "public, max-age=5", "content-security-policy": "default-src 'none'; frame-ancestors 'none'", ...SECURITY_HEADERS } })
       : json({ error: "unavailable" }, 503, { "retry-after": "10" });
+  } else if (url.pathname === "/llms-full.txt") {
+    try {
+      const full = await machineDocument("/llms.txt", env.MACHINE_DOCUMENTS);
+      if (!full.ok || !full.headers.get("content-type")?.startsWith("text/plain")) throw Error();
+      res = text(await full.text(), "text/plain; charset=utf-8", "no-cache");
+    } catch { res = json({ error: "machine_discovery_unavailable" }, 503); }
   } else if (url.pathname === "/llms.txt") {
     res = text(
       renderLlmsTxt({ phone: publicNumber(env), version: VERSION }),
@@ -223,7 +251,7 @@ export async function handleRequest(request: Request, env: AppEnv): Promise<Resp
     );
   } else if (url.pathname === "/robots.txt") {
     res = text("User-agent: *\nAllow: /\n", "text/plain; charset=utf-8", "public, max-age=3600");
-  } else if (url.pathname === "/api/health") {
+  } else if (url.pathname === "/api/health" || url.pathname === "/health") {
     res = await health(env);
   } else {
     res = json({ error: "not_found" }, 404);
