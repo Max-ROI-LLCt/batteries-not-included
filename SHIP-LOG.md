@@ -1,10 +1,12 @@
 # Ship log — chronological build and evidence history
 
-## December 15, 2026 · Consumer 0.11.18 release candidate
+## December 15, 2026 · Consumer 0.11.18
 
 CHECK previously treated different counts for a robot and its remote as contradictory. It now compares distinct component passages using the household’s shared reconciliation, including the case where batteries are supplied for one component. A later confirmation about the remote alone preserves the robot’s separate count. Older stored requirements with an explicitly optional backup passage are recovered as notes without changing the drawer.
 
 In the browser, EVIDENCE now retains the saved public product URL after SHOP or another text turn. Links carrying credentials and nonpublic destinations are discarded. Focused tests reproduced the CHECK and browser failures before the changes. The native reader and handset execution have separate qualification records.
+
+Consumer build b005eaa reached both hosts at 21:22 UTC on Worker 854baa8f-43b3-47da-aa08-a45cad5e1a97. A browser on each host retained the public VTech manual link after SHOP and recovered the original drawer quantity after undo. The external machine client passed 29 checks. Local verification passed 511 unit tests, 28 Worker smoke checks, 108 mocked-provider checks, 156 Board browser assertions and four viewport journeys. The previous consumer allocation was 61abbecf-13cc-4337-b063-0ad6e3a2aad8.
 
 ## December 15, 2026 · Consumer 0.11.17
 
