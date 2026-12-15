@@ -159,10 +159,11 @@
       "Consumer 0.11.14 / Merry Shipmas v14",
       "Linq-first Human entrance and directly navigable Machine entrance. Browser checks covered the four screen widths. A free client recovered the identical two-product result."
     ],
-    {
-      "date": "2026-12-15",
-      "milestone": "Consumer 0.11.15 and Merry Shipmas v15. Private installation choices and approved seasonal homepage verified; source and live readbacks in household-installed-batteries.json"
-    }
+    [
+      "2026-12-15",
+      "Consumer 0.11.15 / Merry Shipmas v15",
+      "Private battery installation, stock reconciliation and undo. Owner-supplied seasonal art independently verified on both hosts. See household-installed-batteries.json."
+    ]
   ],
   "judging": [
     {

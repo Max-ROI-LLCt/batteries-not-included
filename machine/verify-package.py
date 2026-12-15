@@ -39,6 +39,7 @@ from html import unescape
 for record in [load("luxor-hosted.json"),load("luxor-hosted.json")["delegatedNative"]]:
     verify(record["sdkSession"] not in viewer and record["confirmedChargeUsd"] in viewer,"Redaction or provider charge changed")
 verify(load("luxor-hosted.json")["delegatedNative"]["passage"] in unescape(viewer),"Quoted native evidence drift")
+verify(all(isinstance(row,list) and len(row)==3 and all(isinstance(v,str) for v in row) for row in load("capabilities.json")["chronology"]),"Chronology row shape changed")
 for claim in load("capabilities.json")["claims"]:
     if "receipt" in claim:verify(claim["receipt"] in manifest,claim["claim"])
 luxor=load("luxor-hosted.json")
