@@ -1,0 +1,113 @@
+{
+  "consumer": {
+    "consumer": "0.11.15",
+    "worker": "ac0b0434-13e5-4332-839c-ee83ac87ee02",
+    "rollback": "67d49913-3b43-49d8-9678-de16ca4ac9a6",
+    "source": "6c0bd8c8c28d1c585d98fbc3c01c698b8e313a67",
+    "moduleSha256": "e47863ad19219ab69af26383d8783c184207dd979aaae30c278bb01d0a61e69c",
+    "assets": 7,
+    "at": "2026-12-15T17:19:11.585956Z"
+  },
+  "sourceUrl": "https://github.com/Max-ROI-LLCt/batteries-not-included/tree/6c0bd8c8c28d1c585d98fbc3c01c698b8e313a67",
+  "competition": {
+    "version": 15,
+    "at": "2026-12-15T17:21:29.651921+00:00",
+    "publicUrl": "https://batteries.kinganlogic.com/",
+    "line": "After fitting batteries, tell BNI whether they came from your drawer or another supply. Your shopping list updates for the remaining gifts, and you can undo the installation.",
+    "numbers": {
+      "real_users": 9,
+      "testers": 1,
+      "version_n": 15,
+      "feedback_received": 1,
+      "feedback_given": 0,
+      "changes_logged": 1
+    }
+  },
+  "localHouseholdAcceptance": {
+    "evidenceType": "Local synthetic household, text events and authenticated Board browser sessions using fixtures",
+    "requirements": {
+      "gifts": 2,
+      "AAEach": 4
+    },
+    "drawerBefore": 6,
+    "installFromDrawer": {
+      "used": 4,
+      "drawerAfter": 2,
+      "leftToBuy": 2
+    },
+    "undo": {
+      "drawer": 6,
+      "leftToBuy": 2
+    },
+    "separateInstallation": {
+      "drawerBefore": 0,
+      "drawerAfter": 0,
+      "leftToBuyForSecondGift": 4
+    },
+    "fullBoardChecks": 156,
+    "handsetTestThisRelease": false
+  },
+  "publicLiveReadback": {
+    "at": "2026-12-15T17:20:42.492Z",
+    "checks": 80,
+    "viewports": [
+      320,
+      390,
+      768,
+      1280,
+      1920
+    ],
+    "hosts": [
+      "https://batteries.kinganlogic.com",
+      "https://batteries-not-included.t-logandavis.workers.dev"
+    ],
+    "currentScene": "december",
+    "checkedAt": "2026-12-15T17:20:06.681Z",
+    "exactArtwork": {
+      "bni-avatar.webp": {
+        "bytes": 76546,
+        "sha256": "d444a646fc0f2450a610fd9521bbfad6f7a66ad1ac12cad82ac5f4407c19633d"
+      },
+      "bni-banner.webp": {
+        "bytes": 157872,
+        "sha256": "0f670e40a3241d5180a7dfef041d7585bd56a98699ef1f9cda4a1028b62a63da"
+      },
+      "bni-december.webp": {
+        "bytes": 214508,
+        "sha256": "f269b0ec210b33f609a0579ce9e3bad510313eb2c88783e24a5483b8cd61ee04"
+      },
+      "bni-everyday.webp": {
+        "bytes": 199214,
+        "sha256": "1f543173f9bed75d149942d148131f25c4eb6c6650cc6b98e92a08a983754b98"
+      },
+      "bni-favicon.png": {
+        "bytes": 7121,
+        "sha256": "e5939057e8ae40e0f36a87c5e513bc248a7d137a912620088096b830e2750279"
+      },
+      "bni-icon.png": {
+        "bytes": 22249,
+        "sha256": "c4480b98ec81868c198dde7b544d99d2ab6e8178d74fabcea6120c9243738d65"
+      }
+    },
+    "origin": "Owner-supplied artwork",
+    "qrOpens": "sms:+14152946420?&body=START"
+  },
+  "clockControlledLocal": {
+    "timeZones": [
+      "Asia/Tokyo",
+      "America/Los_Angeles",
+      "UTC"
+    ],
+    "boundaries": [
+      "November 30",
+      "December 1",
+      "December 25",
+      "December 26",
+      "December 31",
+      "January 1"
+    ],
+    "everydayWithoutJavascript": true,
+    "nonHolidayOccasion": true,
+    "returnAndMidnight": true
+  }
+}

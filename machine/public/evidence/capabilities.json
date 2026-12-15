@@ -1,12 +1,12 @@
 {
   "date": "2026-12-15",
   "production": {
-    "version": "0.11.14",
-    "commit": "a1226e2a3f2e643c8677e201c051dde53d4afa6f",
-    "workerVersion": "67d49913-3b43-49d8-9678-de16ca4ac9a6"
+    "version": "0.11.15",
+    "commit": "6c0bd8c8c28d1c585d98fbc3c01c698b8e313a67",
+    "workerVersion": "ac0b0434-13e5-4332-839c-ee83ac87ee02"
   },
   "competition": {
-    "version": 14,
+    "version": 15,
     "realUsers": 9,
     "peerReviewsGiven": 0,
     "peerReviewsReceived": 1,
@@ -46,7 +46,7 @@
     {
       "claim": "Outside adoption",
       "category": "Official competition aggregate",
-      "outcome": "Eight outside users in the December 15 competition readback. One peer tester is listed separately."
+      "outcome": "Nine outside users in the authenticated December 15 v15 competition readback. Browser acceptance and peer testing are recorded separately."
     },
     {
       "claim": "Commercial plan fulfillment",
@@ -75,6 +75,12 @@
       "category": "Deployed; local signed messaging acceptance",
       "outcome": "PREP 1 and EVIDENCE 1 explain an item. PHOTO 1 or a direct photo reply to its PREP message updates that item. An expired or mismatched reference preserves the list. Both production hosts passed readback. Handset timing for this release remains open.",
       "receipt": "consumer-item-evidence.json"
+    },
+    {
+      "claim": "Battery installation and remaining household stock",
+      "category": "Live consumer release; local controlled household acceptance",
+      "outcome": "Record batteries used from the drawer or supplied separately. SHOP and the private Board use the remaining stock; undo restores the recorded drawer deduction.",
+      "receipt": "household-installed-batteries.json"
     }
   ],
   "chronology": [
@@ -152,13 +158,17 @@
       "2026-12-15",
       "Consumer 0.11.14 / Merry Shipmas v14",
       "Linq-first Human entrance and directly navigable Machine entrance. Browser checks covered the four screen widths. A free client recovered the identical two-product result."
-    ]
+    ],
+    {
+      "date": "2026-12-15",
+      "milestone": "Consumer 0.11.15 and Merry Shipmas v15. Private installation choices and approved seasonal homepage verified; source and live readbacks in household-installed-batteries.json"
+    }
   ],
   "judging": [
     {
       "criterion": "Progress during the hackathon",
       "weight": 40,
-      "evidence": "Thirteen published competition versions and dated production receipts. Progress breaks ties."
+      "evidence": "Fifteen published competition versions with release-specific production records. Progress breaks ties."
     },
     {
       "criterion": "Functioning product and challenge proof",
@@ -168,7 +178,7 @@
     {
       "criterion": "Verified outside-user adoption",
       "weight": 20,
-      "evidence": "Eight outside users, one received review, zero reviews given and one feedback-linked improvement in the December 15 competition readback."
+      "evidence": "Nine outside users, one review received, zero reviews given and one feedback-linked improvement at the December 15 v15 readback."
     },
     {
       "criterion": "Craft and memorability",
