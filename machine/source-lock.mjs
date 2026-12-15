@@ -3,7 +3,7 @@ import {build} from "esbuild";
 import {readFileSync,readdirSync,writeFileSync} from "node:fs";
 import {createHash} from "node:crypto";
 const hash=value=>createHash("sha256").update(value).digest("hex");
-const {metafile}=await build({entryPoints:["machine/worker.ts"],metafile:true,bundle:true,write:false,platform:"browser",external:["cloudflare:workers"]});
+const {metafile}=await build({entryPoints:["machine/worker.ts"],metafile:true,preserveSymlinks:true,bundle:true,write:false,platform:"browser",external:["cloudflare:workers"]});
 const files=new Set(Object.keys(metafile.inputs).filter(p=>p!=="machine/source-lock.json"));
 for(const path of ["machine/wrangler.jsonc","machine/package-lock.json","machine/agent/agent.py","machine/agent/readiness.py","machine/agent/requirements.txt","machine/agent/AGENT-PROFILE.txt","machine/agent/profile.json"])files.add(path);
 for(const name of readdirSync("machine/public/evidence"))files.add("machine/public/evidence/"+name);
