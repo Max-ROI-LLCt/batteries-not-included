@@ -3,6 +3,7 @@
 // owner-chat routes stay deleted.) Fail-closed and invisible: if OPS_TOKEN is unset, too short or does not match, every /ops/*
 // path is an ordinary 404. Responses carry configuration booleans, public vars and aggregates only: never credentials, phone
 // numbers, handles, ids, message text, gift names or evidence. Delete the OPS_TOKEN secret to switch all of it off.
+import { postToExecutor } from "../luxor/remote";
 import { createLinqClient } from "../linq/sender";
 import { normalizeHandle } from "../linq/events";
 import type { MetricsSummary } from "./storage";
@@ -116,7 +117,9 @@ export async function linqReadOnlyState(env: OpsEnv, deps: LinqReadDeps = {}): P
           if (++m > 40) break;
           const parts = msg.parts ?? [];
           msgs.push({
-            at: msg.created_at, from: msg.is_from_me ? "us" : "them", status: msg.delivery_status, service: msg.service ?? null,
+            at: msg.created_at, from: msg.is_from_me ? "us" : "them",
+            ...(isOwner ? {sentAt: msg.sent_at ?? null, deliveredAt: msg.delivered_at ?? null, readAt: msg.read_at ?? null} : {}),
+            status: msg.delivery_status, service: msg.service ?? null,
             text_parts: parts.filter((p) => p.type === "text").length, media_parts: parts.filter((p) => p.type === "media").length,
           });
         }
@@ -160,6 +163,21 @@ export async function handleOps(request: Request, env: OpsEnv, deps: LinqReadDep
   if (path === "/ops/telemetry") {
     const r = await agg().reportedSummary();
     return json({ enabled: env.TELEMETRY_ENABLED === "1", project_id: env.MS_PROJECT_ID ?? null, linq_pings_sent: r.count, at: r.at, note: "Counts people we pinged the competition about (one per person, owner excluded). Web visits come from the browser script and are not counted here." });
+  }
+  if (path === "/ops/check-receipt") {
+    const session = new URL(request.url).searchParams.get("session");
+    if (!session || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(session)) return notFound();
+    const records = await agg().recentChecks?.(30);
+    if (!records?.some(row => row.sessionId === session && row.terminated === "terminated")) return notFound();
+    const {CHECK_EXECUTOR_URL, CHECK_EXEC_SECRET, CHECK_AWS_KEY_ID, CHECK_AWS_SECRET} = env;
+    if (!CHECK_EXECUTOR_URL || !CHECK_EXEC_SECRET || !CHECK_AWS_KEY_ID || !CHECK_AWS_SECRET) return json({error:"receipt_unavailable"},503);
+    try {
+      const receipt = await postToExecutor(JSON.stringify({v:3, kind:"session_receipt", session}), {
+        url:CHECK_EXECUTOR_URL, secret:CHECK_EXEC_SECRET, timeoutMs:8000,
+        aws:{accessKeyId:CHECK_AWS_KEY_ID, secretAccessKey:CHECK_AWS_SECRET},
+      });
+      return json(receipt);
+    } catch { return json({error:"receipt_unavailable"},503); }
   }
   if (path === "/ops/checks") {
     const a = agg();

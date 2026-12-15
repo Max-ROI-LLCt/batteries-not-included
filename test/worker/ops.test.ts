@@ -137,3 +137,10 @@ describe("ops: sandbox CHECK monitoring", () => {
     expect(JSON.parse(t3)).toMatchObject({ executor: "remote", configured: false });
   });
 });
+
+it("limits retrospective billing lookups to authenticated, recorded terminal CHECK sessions", async () => {
+  const path = "/ops/check-receipt?session=00000000-0000-4000-8000-000000000001";
+  expect((await call(path)).status).toBe(404);
+  expect((await call(path, {headers: auth})).status).toBe(404);
+  expect((await call("/ops/check-receipt?session=unknown", {headers: auth})).status).toBe(404);
+});

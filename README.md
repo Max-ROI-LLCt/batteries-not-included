@@ -6,7 +6,7 @@
 
 ![Batteries Not Included by Kingan Logic](public/brand/bni-banner.webp)
 
-## Consumer release 0.11.15
+## Consumer release 0.11.16
 
 After installing batteries, choose **Installed from drawer** or **Installed with separate batteries** on your private Board. By text, send **DONE 1 INSTALL FROM MY DRAWER** or **DONE 1 INSTALL WITH SEPARATE BATTERIES**. **UNDO 1 INSTALL** reverses the entry. SHOP, the shopping note and the Board use the same remaining quantities.
 
