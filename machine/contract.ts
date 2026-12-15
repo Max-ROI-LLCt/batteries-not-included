@@ -1,3 +1,4 @@
+import {offerDefinitions,offerTerms,servicePolicy,token,type Offer} from "./offers";
 import * as schemas from "./response-schemas";
 import type {PublicOffer} from "./availability";
 import registry from "./registry-server.json";
@@ -25,7 +26,12 @@ export const tools=[
 ];
 import editions from "./editions.json";
 const commercialEvidence="https://batteries.kinganlogic.com/evidence/commercial-purchase.json";
-export const coverage={purchasedResult:{schemaVersion:"bni-purchased-result-1",success:"HTTP 200 application/json includes the entire original result. Verify the quote digest, provenance and scope. Acknowledge only after durable buyer capture.",recovery:BASE+"/api/v1/result",retentionSeconds:86400,observation:BASE+"/api/v1/delivery-observation"},commercialEvidence,supported,reusableTools:[...new Set(editions.flatMap(row=>row.tools.map(t=>t.name.toLowerCase())))],scope:"Edition-specific power, inclusion, installation tools and shared inventory",protocol:"x402 v2",amount:ATOMIC,asset:"USDC",preflight:BASE+"/api/v1/preflight",execution:PAID,policy};
+const fixedTerms=Object.keys(offerDefinitions).map(key=>offerTerms(key as Offer));
+export const coverage={fixedTerms,purchasedResult:{termsAreAvailability:false,network:token.chain,token:token.contract,payTo:"0x22cf7241E3e24ed0d22d710C86a497084da625cd",
+    nonce:"0x + SHA256(UTF8(JSON.stringify(['bni-payment-v1', id, scopeSha256, resultSha256, payerLowercase, terms, expiresAt, checksumPayTo])))",
+    resultDigest:"SHA256 of compact UTF-8 JSON.stringify(result), preserve member order, no newline",
+    buyerHeaders:["Authorization","Content-Type","Accept","BNI-Policy","PAYMENT-SIGNATURE"],gatewayChallenge:"PAYMENT-REQUIRED",gatewayReceipt:"PAYMENT-RESPONSE",privateRecovery:"Use the original bearer and job ID, including when the delivery token is missing.",
+    schemaVersion:"bni-purchased-result-1",success:"HTTP 200 application/json includes the entire original result. Verify the quote digest, provenance and scope. Acknowledge only after durable buyer capture.",recovery:BASE+"/api/v1/result",retentionSeconds:86400,observation:BASE+"/api/v1/delivery-observation"},commercialEvidence,supported,reusableTools:[...new Set(editions.flatMap(row=>row.tools.map(t=>t.name.toLowerCase())))],scope:"Edition-specific power, inclusion, installation tools and shared inventory",protocol:"x402 v2",amount:ATOMIC,asset:"USDC",preflight:BASE+"/api/v1/preflight",execution:PAID,policy:servicePolicy("plan"),historicalPlanPolicy:policy};
 export const manifest={name:registry.name,version:registry.version,mcp:BASE+"/mcp",transport:"streamable-http",openapi:BASE+"/openapi.json",pricing:BASE+"/pricing",policy:BASE+"/legal",instructions:BASE+"/llms.txt",tools:tools.map(t=>t.name),commercialEvidence,paid_execution:"REST only",purchasedResult:coverage.purchasedResult};
 export function toolValue(name:string,args:Record<string,unknown>,sale:PublicOffer[] = []){
  if(name==="readiness_coverage"&&!Object.keys(args).length)return sale.length?{...coverage,accepting:sale}:coverage;
