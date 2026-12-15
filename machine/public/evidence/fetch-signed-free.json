@@ -1,0 +1,64 @@
+{
+  "category": "Company-controlled live signed Fetch execution",
+  "startedAtUtc": "2026-12-15T21:39:16.030271+00:00",
+  "agentAddress": "agent1q2eed3e7nsgj3npkg2n7sutd920yzypj590gqw396mamupm3rl2tzmrpnuh",
+  "hostedRevision": 3,
+  "hostedCodeDigest": "b23be914ca4ab8e8cd1e2c8ba6c8546f4ca756ec38d14e6a46b1be5f4d9dfc96",
+  "sourceFiles": {
+    "agent.py": "3daa081c3bde5895d9b5946c6ffd701b8c15f73fa42c08b5ba71a9340252c159",
+    "readiness.py": "6c4030ad10298239e965f5594a8e3a7dbbaec612544ccc893b2469ae0586a68c"
+  },
+  "serviceVersion": "0.1.0",
+  "machineWorkerDuringExecution": "b709dc70-18a4-450d-aa8a-08a1f0755a39",
+  "clientSource": "https://github.com/Max-ROI-LLCt/batteries-not-included/blob/082d5f6512f719564bc2766061d28d935487984a/machine/agent/external-acceptance.py",
+  "protocol": "bni-readiness-delegation 0.1.0",
+  "action": "delegate",
+  "scope": {
+    "products": [
+      "LER2938",
+      "80-548900"
+    ],
+    "inventory": {
+      "AA": 1,
+      "AAA": 2
+    },
+    "tools": []
+  },
+  "result": {
+    "state": "complete_within_scope",
+    "batteriesToBuy": {
+      "AAA": 3,
+      "AA": 3
+    },
+    "resultSha256": "23aea6ab640b58aef1fa047497c1e98bf71c56a6a9f7aaf18c1a9558156069ae",
+    "digestEncoding": "SHA-256 of the result object serialized as sorted-key compact UTF-8 JSON"
+  },
+  "recovery": {
+    "sameSignerRecovered": true,
+    "exactRetryReturnedOriginalJob": true,
+    "otherSignerHttp": 404
+  },
+  "sourceCheck": {
+    "edition": "LER2938",
+    "matchesReviewedPassages": true,
+    "evidenceReplyWireSha256": "6759957a3ab09a077ee20258cf54a9c8f5fb01bcb5d5c5bdfc06d985e4be79e6"
+  },
+  "verification": {
+    "transport": "Signed uAgents request and reply through the registered hosted endpoint",
+    "checked": [
+      "target address",
+      "sender signature",
+      "session",
+      "reply schema",
+      "source passages",
+      "shopping quantities",
+      "result retrieval",
+      "unrelated sender denial"
+    ],
+    "command": "python machine/agent/external-acceptance.py --address agent1q2eed3e7nsgj3npkg2n7sutd920yzypj590gqw396mamupm3rl2tzmrpnuh --revision 3 --free-delegation --output ./private-bni-check.json",
+    "dependencies": "machine/agent/requirements.txt"
+  },
+  "scopeOfEvidence": "The client verified the signed response and checked the recovered plan. A fresh run creates a free test job. This record contains an operator observation and a digest. It excludes private request envelopes and recovery credentials.",
+  "paymentAttempted": false,
+  "externalCustomerUse": false
+}

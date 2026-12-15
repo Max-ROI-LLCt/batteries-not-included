@@ -27,5 +27,10 @@
     "local": "archive-manifest-f6259d0fe31887fc.json",
     "sha256": "f6259d0fe31887fc983a7f75cf37dc6ba17869bc5b103b8e4f1130e939d778d7",
     "archiveBase": "https://raw.githubusercontent.com/Max-ROI-LLCt/batteries-not-included/aa531395708224cece85876d2ec8f3e61e746755/machine/public/evidence/"
+  },
+  "priorToSignedDelegation": {
+    "local": "archive-manifest-9efa63ab0193ce87.json",
+    "sha256": "9efa63ab0193ce8762b1a7e681cbd5e835bea435b588c34f4a3ad0be677118b8",
+    "archiveBase": "https://raw.githubusercontent.com/Max-ROI-LLCt/batteries-not-included/082d5f6512f719564bc2766061d28d935487984a/machine/public/evidence/"
   }
 }

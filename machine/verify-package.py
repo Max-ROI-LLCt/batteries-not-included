@@ -49,4 +49,11 @@ verify(combined["state"]=="TERMINATED" and combined["costStatus"]=="FINAL" and 0
 verify(combined["bytes"]>32*1024**2 and combined["pdfPage"]==3 and "ruler" in combined["passage"],"Streamed native readiness evidence")
 verify(load("native-local.json")["hostedSessions"]==0,"Simulated executor label")
 verify(all(c["passed"] for browser in load("shelled-browser.json")["browsers"] for c in browser["checks"]),"Live Shelled acceptance")
+signed = load("fetch-signed-free.json")
+verify(signed["action"] == "delegate" and signed["paymentAttempted"] is False and signed["externalCustomerUse"] is False, "Signed delegation category")
+verify(signed["scope"]["inventory"] == {"AA": 1, "AAA": 2} and signed["result"]["batteriesToBuy"] == {"AA": 3, "AAA": 3}, "Signed shopping scope and quantities")
+verify(signed["recovery"] == {"sameSignerRecovered": True, "exactRetryReturnedOriginalJob": True, "otherSignerHttp": 404}, "Signed job recovery and isolation")
+verify(bool(re.fullmatch(r"[a-f0-9]{64}", signed["result"]["resultSha256"])) and signed["sourceCheck"]["matchesReviewedPassages"], "Signed delivery digest and evidence")
+previous = load("proof-index.json")["priorToSignedDelegation"]
+verify(hashlib.sha256((root / previous["local"]).read_bytes()).hexdigest() == previous["sha256"], "Prior dated manifest")
 print(f"Verified {len(manifest)} public artifacts, both delivery digests, household arithmetic, local evidence links and sponsor receipt boundaries.")

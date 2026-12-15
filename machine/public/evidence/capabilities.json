@@ -1,16 +1,18 @@
 {
   "date": "2026-12-15",
   "production": {
-    "version": "0.11.15",
-    "commit": "6c0bd8c8c28d1c585d98fbc3c01c698b8e313a67",
-    "workerVersion": "ac0b0434-13e5-4332-839c-ee83ac87ee02"
+    "version": "0.11.18",
+    "commit": "b005eaadfa78f77ed928cccb8c71078b47b22515",
+    "workerVersion": "854baa8f-43b3-47da-aa08-a45cad5e1a97"
   },
   "competition": {
-    "version": 15,
+    "version": 17,
     "realUsers": 9,
     "peerReviewsGiven": 0,
     "peerReviewsReceived": 1,
-    "linkedChanges": 1
+    "linkedChanges": 1,
+    "dashboardReportedUsers": 14,
+    "attribution": "Nine was the last dashboard count before five operator browser contexts reached the tracked homepage. The additional five have unresolved attribution."
   },
   "claims": [
     {
@@ -81,6 +83,12 @@
       "category": "Live consumer release; local controlled household acceptance",
       "outcome": "Record batteries used from the drawer or supplied separately. SHOP and the private Board use the remaining stock; undo restores the recorded drawer deduction.",
       "receipt": "household-installed-batteries.json"
+    },
+    {
+      "claim": "Free signed shopping-agent delegation",
+      "category": "Live hosted agent and production REST, company-controlled acceptance",
+      "outcome": "A signed caller received a household plan to buy three AA and three AAA, recovered the same result, and a different signer received HTTP 404.",
+      "receipt": "fetch-signed-free.json"
     }
   ],
   "chronology": [
@@ -163,6 +171,16 @@
       "2026-12-15",
       "Consumer 0.11.15 / Merry Shipmas v15",
       "Private battery installation, stock reconciliation and undo. Owner-supplied seasonal art independently verified on both hosts. See household-installed-batteries.json."
+    ],
+    [
+      "2026-12-15",
+      "Consumer 0.11.17–0.11.18 / Merry Shipmas v16",
+      "Botley component requirements, installation undo and the retained public evidence link were checked against the current consumer runtime."
+    ],
+    [
+      "2026-12-15",
+      "Agentverse hosted revision 3 / Merry Shipmas v17",
+      "A public signed request can delegate a free household plan and recover it with the original signer. An unrelated signer was denied."
     ]
   ],
   "judging": [
