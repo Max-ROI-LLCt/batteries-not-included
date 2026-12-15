@@ -18,6 +18,12 @@ async function call(path,body,headers={},bearer=key){const response=await mf.dis
 async function token(aud=origin+"/api/v1/plan",amount="10000"){return new SignJWT({scheme:"exact",amount}).setProtectedHeader({alg:"EdDSA",kid:"local"}).setAudience(aud).setIssuedAt().setNotBefore("0s").setExpirationTime("2m").sign(kp.privateKey);}
 const check=(label,yes)=>{assert.ok(yes,label);checks.push(label);};
 try{
+ const publicManifest=new URL("/evidence/manifest.json",origin);
+ const proof=await mf.dispatchFetch(publicManifest);
+ const expectedManifest=readFileSync(new URL("./public/evidence/manifest.json",import.meta.url),"utf8");
+ check("Proof manifest matches the reviewed download bytes without the static-asset binding",proof.status===200 && await proof.text()===expectedManifest);
+ const metadata=await mf.dispatchFetch(publicManifest,{method:"HEAD"});
+ check("Free metadata check returns JSON headers and an empty body",metadata.status===200 && metadata.headers.get("content-type").includes("application/json") && await metadata.text()==="");
  const entry=await (await mf.dispatchFetch(origin+"/.well-known/mcp.json")).json();check("Free machine entrance",entry.name==="com.kinganlogic/batteries-not-included");
  const release=await (await mf.dispatchFetch(origin+"/version")).json();
  const tools=await call("/mcp",{jsonrpc:"2.0",id:1,method:"tools/list"});check("MCP discovery",tools.value.result.tools.length>=3);

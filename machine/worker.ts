@@ -5,6 +5,7 @@ import {coverage,instructions,manifest,openapi,registry,rpc} from "./contract";
 import {ORIGIN,PREFIX,sha,verifyPayment,purchaseEnabled,type GatewayAuthorization} from "./payment";
 import policies from "./policies.json";
 import sourceLock from "./source-lock.json";
+import publicEvidence from "./public/evidence/manifest.json";
 interface Bindings {RELEASE?:{id:string};ASSETS?:Fetcher;ORDERS:DurableObjectNamespace<ReadinessOrders>;COMMERCIAL_ENABLED?:string;QUALIFICATION_JOB_ID?:string;HUMAN_ENABLED?:string;DELEGATION_PILOT_SECRET?:string;PUBLIC_DELEGATION?:string;PILOT_HUMAN?:{respond(chat:string,text:string):Promise<string>;revoke(chat:string):Promise<void>}}
 export class ReadinessOrders extends DurableObject<Bindings>{
  private orders=new Orders(this.ctx.storage,this.env as unknown as Record<string,string|undefined>);
@@ -45,6 +46,12 @@ export default {async fetch(req:Request,env:Bindings){
  const u=new URL(req.url);
  if(u.origin===ORIGIN && !u.search && ["GET","HEAD"].includes(req.method)){
    if(u.pathname==="/.well-known/mcp.json")return json(manifest);
+   if(u.pathname==="/evidence/manifest.json"){
+     // Serve the exact deployment's reviewed file hashes even while static assets propagate.
+     const body=req.method==="HEAD"?null:JSON.stringify(publicEvidence,null,2)+"\n";
+     return new Response(body,{headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-cache",
+       "x-content-type-options":"nosniff","referrer-policy":"no-referrer"}});
+   }
    if((u.pathname==="/evidence" || u.pathname.startsWith("/evidence/")) && env.ASSETS){
      const asset=await env.ASSETS.fetch(req);const headers=new Headers(asset.headers);
      headers.set("content-security-policy","default-src 'none'; style-src 'self'; frame-ancestors 'none'; base-uri 'none'");
