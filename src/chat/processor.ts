@@ -1,3 +1,4 @@
+import { currentGift, giftContext } from "../core/gift-context";
 import { handlesShoppingHelp, type HelpReply } from "./shopping-help";
 // Per-chat job processor. One instance runs inside each chat's Durable Object, strictly one job at a
 // time in arrival order. Designed for at-least-once alarms:
@@ -74,9 +75,20 @@ export class ChatProcessor {
     const { storage: s } = this.d;
     const now = this.d.now();
     return s.transaction(() => {
-      s.putMeta({ ...(s.getMeta() ?? {}), linqChatId: msg.linqChatId }); // keep cardDay
+      const previous = s.getMeta();
+      const threads = previous?.linqChatId === msg.linqChatId ? (previous.threads ?? []).filter(t => t.expires > now) : [];
+      const state = s.getState();
+      const freshControl = !state?.events.some(e => e.eventId === msg.eventId) && /^(?:STOP|DELETE)$/i.test(msg.text?.trim() ?? "");
+      const meta = {...previous, linqChatId:msg.linqChatId, threads:freshControl ? [] : threads};
+      s.putMeta(meta);
+      const match = msg.media && /^PHOTO\s+(\d{1,6})$/i.exec(msg.text?.trim() ?? "");
+      const indexed = match && state?.gifts.find(g => g.number === Number(match[1]));
+      const thread = msg.replyTo && threads.find(t => t.message === msg.replyTo);
+      const target = thread ? thread.target : !msg.replyTo && indexed ? giftContext(indexed) : undefined;
+      const conflicting = thread && match && thread.target.giftNumber !== Number(match[1]);
       const job: Job = {
-        eventId: msg.eventId,
+        eventId: msg.eventId, sourceChat:msg.linqChatId, target,
+        invalidPhotoTarget:!!(msg.media && (msg.replyTo || match) && (!target || conflicting)),
         kind: msg.media ? "photo" : "text",
         receivedAt: now,
         nextAt: now,
@@ -121,6 +133,9 @@ export class ChatProcessor {
     const meta = s.getMeta();
     if (!meta) { s.deleteJob(job.eventId); return "done"; } // cannot reply without a chat; nothing to do
 
+    if (job.sourceChat && job.sourceChat !== meta.linqChatId) {s.deleteJob(job.eventId);return "done";}
+    if (job.target && job.kind === "photo" && !currentGift(s.getState() ?? emptyState(),job.target)) job.invalidPhotoTarget=true;
+
     // 1. Typing indicator for photos (best effort, once).
     if (job.kind === "photo" && !job.typingSent) {
       await sender.typing(meta.linqChatId);
@@ -131,7 +146,7 @@ export class ChatProcessor {
     // 2. Read the photo (checkpointed: a retry never repeats a paid vision call). A late redelivery of an
     //    event the chat already applied must not spend vision budget either: the core replays only unsent replies.
     const alreadyApplied = s.getState()?.events.some((e) => e.eventId === job.eventId) === true;
-    if (job.kind === "photo" && !job.vision && !alreadyApplied) {
+    if (job.kind === "photo" && !job.invalidPhotoTarget && !job.vision && !alreadyApplied) {
       const r = await this.readPhoto(job);
       if (r === "retry") return "retry";
     }
@@ -147,11 +162,12 @@ export class ChatProcessor {
       job.shoppingReply=await this.d.shoppingHelp!.respond(job.text!.trim(),job.eventId,s.getState()??emptyState());s.putJob(job);
     }
     const event: InboundEvent =
+      job.invalidPhotoTarget ? {kind:"delegated_reply",eventId:job.eventId,message:"I couldn’t match that photo to a current item. Text LIST, then send the photo in a new message with PHOTO and its item number."} :
       helping ? {kind:"shopping_help",eventId:job.eventId,message:job.shoppingReply?.message??"",stock:job.shoppingReply?.stock} : delegatedText ? {kind:"delegated_reply",eventId:job.eventId,message:job.delegatedReply??""} : job.kind === "text"
         ? { eventId: job.eventId, kind: "text", text: job.text ?? "" }
         : {
             eventId: job.eventId,
-            kind: "photo",
+            kind: "photo", context: job.target,
             extraction: job.vision?.state === "done" ? job.vision.extraction : null,
             issue: job.vision?.state === "failed" ? job.vision.issue : undefined,
             unavailable: job.vision?.state === "failed" && job.vision.reason === "unavailable",
@@ -253,6 +269,12 @@ export class ChatProcessor {
     for (const reply of replies) {
       const out = await sender.send(meta.linqChatId, reply.text, reply.idempotencyKey, reply.overrideOptout === true);
       if (out.ok) {
+        const current = s.getMeta();
+        if (out.messageId && reply.giftContext && current?.linqChatId === meta.linqChatId && !s.getState()?.optedOut) {
+          const previous=(current.threads??[]).filter(t=>t.expires>this.d.now() && t.message!==out.messageId);
+          current.threads=[...previous.slice(-7),{message:out.messageId,target:reply.giftContext,expires:this.d.now()+3600000}];
+          s.putMeta(current);
+        }
         this.markSent(eventId, reply.idempotencyKey);
         if (job.firstReplyAt === undefined) {
           job.firstReplyAt = this.d.now();

@@ -5,6 +5,7 @@ export interface InboundMedia { id: string; url: string; mimeType: string; sizeB
 
 export interface InboundMessage {
   eventId: string;
+  replyTo?: string;
   linqChatId: string;
   /** Normalised sender handle. Used only to derive the chat identity; never stored or logged. */
   sender: string;
@@ -70,5 +71,10 @@ export function parseInbound(json: unknown, ourLine: string): ParseOutcome {
   }
   const text = texts.length ? texts.join("\n").slice(0, MAX_TEXT) : null;
   if (!text && !media) return { ok: false, ignore: "no_content" };
-  return { ok: true, message: { eventId, linqChatId: chatId, sender: normalizeHandle(handle), text, media } };
+  const ref = data["reply_to"];
+  const replyTo = isObj(ref) && (ref["part_index"] === 0 || ref["part_index"] === undefined) && str(ref["message_id"],200);
+  if (media && ref && data["reconciled_at"]) return {ok:false,ignore:"historical_photo_reply"};
+  return {ok:true,message:{eventId,linqChatId:chatId,sender:normalizeHandle(handle),text,media,
+    ...(ref && media ? { replyTo: replyTo || "unknown-thread" } : {})}};
+
 }

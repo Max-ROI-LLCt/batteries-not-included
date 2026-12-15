@@ -120,6 +120,7 @@ export function applyBoardAction(s: HouseholdState, a: BoardAction): BoardAction
     const g = s.gifts.find((x) => x.number === a.giftNumber);
     const q = g?.requirements.find((r) => r.kind === "prep" && r.name === a.job && r.included === "yes");
     if (!g || !q) return { ok: false, error: "not_found" };
+    if (q.done !== a.done) g.revision = (g.revision ?? 0) + 1;
     q.done = a.done;
     return { ok: true };
   }

@@ -4,7 +4,9 @@ Text a product name or a photo of the box to see what you need before first use.
 
 [Text START](sms:+14152946420?&body=START) · [Try a sample household](https://batteries.kinganlogic.com/try/) · [Privacy](https://batteries.kinganlogic.com/privacy)
 
-## Consumer release 0.11.12
+## Consumer release 0.11.13
+
+Text **PREP 1** to see an open preparation task for item 1. **EVIDENCE 1** shows the passages saved for that item and its source link, when available. Send a clearer label photo with **PHOTO 1** in its caption or reply with the photo directly to the PREP message. If the item has changed or the label identifies a different product, BNI asks you to select the item again.
 
 Text **SHOPPING INVITE** to share missing battery sizes and quantities with one adult. Forward the four-hour invitation yourself. Your helper texts the code and can report quantities found or an item they cannot find. Text **HELPER STATUS** to check their progress, **RECEIVED 2 AA** when the supplies arrive and **AVAILABLE 2 AA** when those cells are ready to use. **REVOKE HELPER** closes the connection.
 

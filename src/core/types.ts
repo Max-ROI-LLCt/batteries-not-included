@@ -72,6 +72,7 @@ export interface Requirement {
 }
 
 export interface Gift {
+  revision?: number;
   namedAfterPhoto?: boolean;
   id: string;
   /** User-facing, monotonically increasing, never reused (REMOVE 2). */
@@ -92,6 +93,7 @@ export interface Gift {
 }
 
 export interface Outbound {
+  giftContext?: import("./gift-context").GiftContext;
   /** Deterministic: derived from the inbound event and reply index. Safe to resend. */
   idempotencyKey: string;
   text: string;
@@ -174,6 +176,7 @@ export type InboundEvent =
       eventId: string;
       kind: "photo";
       extraction: unknown;
+      context?: import("./gift-context").GiftContext;
       /** The photo could not be read because our reader was unavailable (outage, timeout, budget), not because it was unclear. */
       unavailable?: boolean;
       issue?: PhotoIssue;

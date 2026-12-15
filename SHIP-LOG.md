@@ -1,5 +1,9 @@
 # Ship log — chronological build and evidence history
 
+## December 15, 2026 · Consumer 0.11.13
+
+Item-specific evidence, preparation and label correction. PREP and EVIDENCE take a household item number. A label photo can refer to that number or to the exact PREP response in a direct conversation. Expired references and conflicting product identities leave the household intact.
+
 ## December 15, 2026 · Consumer 0.11.12
 
 One adult can join a forwarded supplies-only shopping trip. Their found quantities, the parent’s receipt and usable household inventory are separate steps. The signed webhook integration passed a 104-check local run. Both production hosts served the release and the privacy and opt-in instructions passed external readback.

@@ -1,3 +1,4 @@
+import { currentGift, evidenceText, giftContext, taskPrompt } from "./gift-context";
 import {preparationWindow} from "./preparation-window";
 // Event-driven readiness engine. Pure functions over JSON state: no Linq, no network, no clock.
 //
@@ -98,7 +99,11 @@ export function handleEvent(state: HouseholdState, event: InboundEvent, opts: En
   if(event.kind==="shopping_help" && !s.optedOut && event.stock && /^(?:AA|AAA|AAAA|C|D|9V|CR2032)$/.test(event.stock.size) && Number.isInteger(event.stock.add) && event.stock.add>0 && event.stock.add<=999){
     s.inventory[event.stock.size]=(s.inventory[event.stock.size]??0)+event.stock.add;
   }
+  const prompt = event.kind === "text" && typeof event.text === "string" && !s.optedOut && /^(PREP|EVIDENCE) (\d{1,6})$/i.exec(event.text.trim());
+  const item = prompt ? s.gifts.find(g => g.number === Number(prompt[2])) : undefined;
+  const promptContext = item && prompt && prompt[1]!.toUpperCase() === "PREP" ? giftContext(item) : undefined;
   const texts =
+    prompt ? [item ? (promptContext ? taskPrompt(item) : evidenceText(item)) : "Text LIST to see your item numbers."] :
     event.kind==="shopping_help" ? (s.optedOut?[]:[event.message,...(event.stock?shopText(s):[])]) :
     event.kind === "delegated_reply" ? (s.optedOut ? [] : [event.message]) : event.kind === "text"
       ? onText(s, id, event.text, opts)
@@ -106,12 +111,19 @@ export function handleEvent(state: HouseholdState, event: InboundEvent, opts: En
         ? onLookup(s, event.giftId, event.finding, opts.testLoopbackPages === true)
         : event.kind === "check"
           ? onCheck(s, event.giftId, event.outcome)
-          : onPhoto(s, id, event.extraction, event.unavailable === true, opts, event.issue);
+          : onPhoto(s, id, event.extraction, event.unavailable === true, opts, event.issue, event.context);
 
+  if (event.kind === "photo" || event.kind === "lookup" || event.kind === "check" ||
+      event.kind === "text" && typeof event.text === "string" && parseCommand(event.text).type === "done") for (const gift of s.gifts) {
+    const previous = state.gifts.find(g => g.id === gift.id);
+    if (previous && previous !== gift && (previous.revision ?? 0) === (gift.revision ?? 0) &&
+        JSON.stringify(previous) !== JSON.stringify(gift)) gift.revision = (previous.revision ?? 0) + 1;
+  }
   const isStop = event.kind === "text" && parseCommand(typeof event.text === "string" ? event.text : "").type === "stop";
   const outbound: Outbound[] = texts.map((text, i) => ({
     idempotencyKey: `bni:${id}:${i + 1}`,
     text,
+    ...(i === 0 && promptContext ? { giftContext: promptContext } : {}),
     ...(isStop && i === 0 ? { overrideOptout: true } : {}),
   }));
   s.events.push({ eventId: id, outbound, sentKeys: [] });
@@ -213,8 +225,10 @@ function wipe(s: HouseholdState): void {
   }
 }
 
-function onPhoto(s: HouseholdState, eventId: string, raw: unknown, unavailable: boolean, opts: EngineOptions, issue?: import("./types").PhotoIssue): string[] {
+function onPhoto(s: HouseholdState, eventId: string, raw: unknown, unavailable: boolean, opts: EngineOptions, issue?: import("./types").PhotoIssue, context?: import("./gift-context").GiftContext): string[] {
   if (s.optedOut) return [];
+  const target = context && currentGift(s, context);
+  if (context && !target) return ["This item changed. Text LIST and send the photo again with its current item number."];
   const parsed = parseExtraction(raw);
   if (unavailable || !parsed.ok) {
     s.lastPhotoIssue = issue ?? (unavailable ? "reader" : "unreadable");
@@ -223,6 +237,14 @@ function onPhoto(s: HouseholdState, eventId: string, raw: unknown, unavailable: 
   delete s.lastPhotoIssue;
   const x = parsed.value;
 
+  if (target) {
+    if (target.identified && x.identified && !sameProduct(target, x))
+      return ["That photo appears to show a different item. I kept both your item and its requirements as they were."];
+    const merged = mergeIntoGift(target, x);
+    s.gifts = s.gifts.map(g => g.id === merged.id ? merged : g);
+    if (!s.pending || s.pending.giftId === merged.id) s.pending = merged.question ? { giftId: merged.id, question: merged.question } : null;
+    return giftCorrected(merged);
+  }
   const pending = s.pending ? s.gifts.find((g) => g.id === s.pending!.giftId) : undefined;
   if (s.pending && !pending) s.pending = null;
 

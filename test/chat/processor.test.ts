@@ -5,7 +5,7 @@ import type { SendOutcome } from "../../src/linq/sender";
 import type { InboundMessage } from "../../src/linq/events";
 import type { MediaResult } from "../../src/linq/media";
 import type { VisionResult } from "../../src/azure/vision";
-import { roboPup } from "../fixtures/extractions";
+import { kidTablet, roboPup } from "../fixtures/extractions";
 import type { LookupOutcome } from "../../src/lookup/lookup";
 import type { LookupFinding } from "../../src/core";
 
@@ -717,4 +717,46 @@ it("records operational stages for a refused vision request without retaining re
   expect(stages.map(row => row.slice(1,3))).toContainEqual(["persist", "no_add"]);
   expect(JSON.stringify(stages)).not.toMatch(/secret|private|signature|envelope|chat_1|447700/);
   expect(h.visionCalls).toBe(1);
+});
+
+describe("item-specific evidence and label replies",()=>{
+  async function setup(){
+    h.disableLookup();h.visionScript=[visionOk(kidTablet)];h.p.enqueue(h.photo("g1"));await h.drain();
+    h.sendScript=[{ok:true,messageId:"linq-prompt"}];h.p.enqueue(h.text("p1","PREP 1"));await h.drain();
+    expect(h.sends.at(-1)?.text).toContain("DONE 1 charge");
+    h.p.enqueue(h.text("ev1","EVIDENCE 1"));await h.drain();
+    expect(h.sends.at(-1)?.text).toContain("Charge 4 hours before first use");
+  }
+  it("updates the referenced item while preserving a newer gift and its household evidence",async()=>{
+    await setup();h.visionScript=[visionOk(roboPup)];h.p.enqueue(h.photo("g2"));await h.drain();
+    h.visionScript=[visionOk({...kidTablet,other_items:[{name:"microSD card",count:2,included:"no",evidence:"Two microSD cards required"}]})];
+    h.p.enqueue({...h.photo("reply"),replyTo:"linq-prompt"});await h.drain();
+    expect(h.storage.getState()?.gifts.map(g=>g.identifier)).toEqual(["T7","RP-200"]);
+    expect(h.storage.getState()?.gifts[0]?.requirements.find(r=>r.kind==="supply")?.count).toBe(2);
+    const calls=h.visionCalls;h.p.enqueue({...h.photo("old"),replyTo:"linq-prompt"});await h.drain();
+    expect(h.visionCalls).toBe(calls);
+  });
+  it("declines a contradictory caption, unknown or expired thread without research or inventory changes",async()=>{
+    await setup();const n=h.visionCalls;
+    for (const [event,replyTo,text] of [["other","wrong","PHOTO 1"],["mismatch","linq-prompt","PHOTO 2"]]){
+      h.p.enqueue({...h.photo(event!),replyTo,text:text!});await h.drain();
+      expect(h.sends.at(-1)?.text).toContain("current item");
+    }
+    h.t+=3600001;
+    h.p.enqueue({...h.photo("expired"),replyTo:"linq-prompt"});await h.drain();
+    expect(h.visionCalls).toBe(n);expect(h.storage.getState()?.inventory).toEqual({});
+  });
+  it("uses captioned photos on any direct transport and withholds a different product's requirements",async()=>{
+    await setup();h.visionScript=[visionOk(roboPup)];h.p.enqueue({...h.photo("other"),text:"PHOTO 1"});await h.drain();
+    expect(h.sends.at(-1)?.text).toContain("different item");
+    expect(h.storage.getState()?.gifts.map(g=>g.identifier)).toEqual(["T7"]);
+  });
+  it("a new direct conversation cannot use an old thread or receive its queued answer",async()=>{
+    await setup();const n=h.visionCalls;
+    h.p.enqueue({...h.photo("other-chat"),linqChatId:"another",replyTo:"linq-prompt"});await h.drain();
+    expect(h.visionCalls).toBe(n);
+    h.p.enqueue(h.text("delete","DELETE"));await h.drain();
+    expect(h.storage.getMeta()?.threads?.length??0).toBe(0);
+    expect(h.storage.getState()?.gifts).toHaveLength(0);
+  });
 });

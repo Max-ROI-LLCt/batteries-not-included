@@ -1,7 +1,7 @@
 import LinqAPIV3, { APIError } from "@linqapp/sdk";
 
 export type SendOutcome =
-  | { ok: true }
+  | { ok: true; messageId?: string }
   /** optout = Linq error 2024 (recipient said STOP): honour it, never retry. */
   | { ok: false; kind: "optout" | "permanent" | "retryable"; status: number | null; code: number | null };
 
@@ -45,11 +45,11 @@ export function createSender(cfg: LinqClientConfig): Sender {
   return {
     async send(chatId, text, idempotencyKey, overrideOptout) {
       try {
-        await client.chats.messages.send(chatId, {
+        const sent = await client.chats.messages.send(chatId, {
           message: { parts: [{ type: "text", value: text }], idempotency_key: idempotencyKey },
           ...(overrideOptout ? { override_optout: true } : {}),
         });
-        return { ok: true };
+        return { ok: true, ...(sent?.chat_id === chatId && sent.message?.id ? {messageId:sent.message.id} : {}) };
       } catch (e) {
         return classifyError(e);
       }

@@ -133,7 +133,7 @@ const server = createServer((req, res) => {
       if (mock.failNextSend > 0) { mock.failNextSend--; mock.linq.push({ failed: true, key: j?.message?.idempotency_key }); res.writeHead(503, { "content-type": "application/json" }); return res.end(JSON.stringify({ error: { status: 503, code: 4004, message: "try later" }, success: false })); }
       mock.linq.push({ failed: false, key: j?.message?.idempotency_key, text: (j?.message?.parts ?? []).map((p) => p.value).join("\n"), override: j?.override_optout === true, chat: url });
       res.writeHead(200, { "content-type": "application/json" });
-      return res.end(JSON.stringify({ chat_id: "chat_1", message: { id: "m" + mock.linq.length } }));
+      return res.end(JSON.stringify({ chat_id: decodeURIComponent(url.match(/\/chats\/([^/]+)\/messages$/)[1]), message: { id: "m" + mock.linq.length } }));
     }
     if (req.method === "POST" && /\/chats\/[^/]+\/typing$/.test(url)) { mock.typing++; res.writeHead(204); return res.end(); }
     if (req.method === "DELETE" && /\/attachments\//.test(url)) { mock.deletes.push(url.split("/").pop()); res.writeHead(204); return res.end(); }
@@ -467,6 +467,27 @@ try {
     }
   }
 
+
+  const evidence=await helpTurn(helperOwner,"item-specific published evidence","EVIDENCE 1");
+  check("exact captured package passage returned",evidence.reply.includes("Requires 4 x AA batteries (not included)"));
+  const prompt=await helpTurn(helperOwner,"get the preparation prompt","PREP 1");
+  check("photo and plain text fallbacks",prompt.reply.includes("PHOTO 1") && prompt.reply.includes("EVIDENCE 1"));
+  const messageNumber=mock.linq.findIndex(m=>m.key?.includes(prompt.ev.event_id))+1;
+  const threaded=event(media());
+  threaded.data.chat.id=prompt.ev.data.chat.id;
+  threaded.data.sender_handle.handle=helperOwner;
+  threaded.data.reply_to={message_id:"m"+messageNumber,part_index:0};
+  const beforeRead=mock.azure;
+  await post(threaded);
+  check("signed photo reply used the recorded provider message",await waitFor(()=>sent().some(m=>m.key?.includes(threaded.event_id)&&/Robo-Pup/.test(m.text))) && mock.azure===beforeRead+1);
+  await post(threaded);
+  const list=await helpTurn(helperOwner,"list after repeated threaded photo","LIST");
+  check("one gift survives the label reply and redelivery",list.reply.includes("Robo-Pup") && !/Gift 2|2[.)] Robo-Pup/i.test(list.reply) && mock.azure===beforeRead+1);
+  const unknown=event(media());
+  unknown.data.chat.id=prompt.ev.data.chat.id;unknown.data.sender_handle.handle=helperOwner;
+  unknown.data.reply_to={message_id:"not-a-household-prompt",part_index:0};
+  await post(unknown);
+  check("unbound photo reply asks for item selection without another model call",await waitFor(()=>sent().some(m=>m.key?.includes(unknown.event_id)&&m.text.includes("current item"))) && mock.azure===beforeRead+1);
 
 } catch (e) {
   check("e2e ran to completion", false, String(e).slice(0, 200));

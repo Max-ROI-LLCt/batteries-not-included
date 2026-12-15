@@ -1,6 +1,9 @@
 import type { HouseholdState } from "../core";
 
 export interface Job {
+  sourceChat?: string;
+  target?: import("../core/gift-context").GiftContext;
+  invalidPhotoTarget?: boolean;
   delegatedReply?:string;
   shoppingReply?:import("./shopping-help").HelpReply;
   eventId: string;
@@ -32,6 +35,7 @@ export interface Job {
 
 export interface ChatMeta {
   linqChatId: string;
+  threads?: Array<{ message: string; target: import("../core/gift-context").GiftContext; expires: number }>;
   /** UTC day (YYYY-MM-DD) on which we last offered the contact card in this chat (at most once a day). */
   cardDay?: string;
   /** Sandbox CHECKs started in this chat today (UTC), for the per-chat cap. */
