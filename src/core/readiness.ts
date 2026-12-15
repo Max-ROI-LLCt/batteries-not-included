@@ -1,6 +1,7 @@
 import { PREP_LABEL } from "./gifts";
 import { batteryLabel, normalizeBatteryType, normalizeItemName } from "./text";
 import type {
+  Gift,
   HouseholdState,
   PrepJob,
   Readiness,
@@ -31,6 +32,10 @@ export function inventoryKey(state: HouseholdState, raw: string): string {
  * order, so a unit you own is never deducted twice. Unknown is never treated as zero: unknown
  * inclusion/count becomes "unresolved" and only ever makes the buy-quantity a lower bound.
  */
+export function batteryIsDisputed(gift: Gift, size: string): boolean {
+  return gift.disputedBatterySizes?.includes(size) ?? (gift.checked?.result === "conflict");
+}
+
 export function computeReadiness(state: HouseholdState): Readiness {
   const pool = new Map<string, number>(Object.entries(state.inventory));
   const ownedTools = new Set(state.ownedTools);
@@ -40,6 +45,16 @@ export function computeReadiness(state: HouseholdState): Readiness {
 
   const gifts = [...state.gifts].sort((a, b) => a.number - b.number);
   for (const g of gifts) {
+    const installed = {...g.installation?.cells};
+    // A CHECK may discover a disputed size that the original photo never mentioned.
+    for (const size of g.disputedBatterySizes ?? []) {
+      if (g.requirements.some(r=>r.kind==="battery" && r.name===size)) continue;
+      const key="battery:"+size;
+      const line=lines.get(key) ?? {kind:"battery" as const,name:size,needed:0,owned:state.inventory[size]??0,toBuy:0,estimated:false,unresolvedGifts:[] as number[]};
+      line.unresolvedGifts.push(g.number);
+      lines.set(key,line);
+      statuses.push({giftNumber:g.number,giftName:g.name,key,label:batteryLabel(size),state:"unresolved",detail:"sources disagree; verify before buying",coveredByOwned:0,shortfall:0});
+    }
     for (const r of g.requirements) {
       const base = { giftNumber: g.number, giftName: g.name, key: r.key };
       if (r.kind === "battery" || r.kind === "supply") {
@@ -63,7 +78,10 @@ export function computeReadiness(state: HouseholdState): Readiness {
           if (!line!.unresolvedGifts.includes(g.number)) line!.unresolvedGifts.push(g.number);
         };
 
-        if (r.included === "yes") {
+        // Older CHECK records only flag conflict on the gift. Withhold its battery totals until resolved.
+        if (r.kind === "battery" && batteryIsDisputed(g,r.name)) {
+          unresolved("sources disagree; verify before buying");
+        } else if (r.included === "yes") {
           if (r.resolution === "confirmed") {
             statuses.push({ ...base, label, state: "ready", detail: "included in the box", coveredByOwned: 0, shortfall: 0 });
           } else {
@@ -74,17 +92,24 @@ export function computeReadiness(state: HouseholdState): Readiness {
         } else if (r.count === null) {
           unresolved("needed, but the quantity is not known");
         } else {
+          const fitted = r.kind === "battery" && r.resolution === "confirmed" ? Math.min(installed[r.name] ?? 0, r.count) : 0;
+          installed[r.name] = (installed[r.name] ?? 0) - fitted;
+          const remaining = r.count - fitted;
+          if (remaining === 0 && fitted > 0) {
+            statuses.push({ ...base, label, state: "ready", detail: `${fitted} installed`, coveredByOwned: 0, shortfall: 0 });
+            continue;
+          }
           const have = pool.get(r.name) ?? 0;
-          const covered = Math.min(have, r.count);
+          const covered = Math.min(have, remaining);
           pool.set(r.name, have - covered);
-          const shortfall = r.count - covered;
-          line.needed += r.count;
+          const shortfall = remaining - covered;
+          line.needed += remaining;
           line.toBuy += shortfall;
           if (r.resolution !== "confirmed") line.estimated = true;
           if (shortfall > 0) {
             statuses.push({
               ...base, label, state: "needs_action",
-              detail: `need ${r.count}${r.resolution !== "confirmed" ? " (estimated)" : ""}, ${covered} covered by what you own, buy ${shortfall}`,
+              detail: `${fitted ? fitted + " installed; " : ""}need ${remaining}${r.resolution !== "confirmed" ? " (estimated)" : ""}, ${covered} covered by what you own, buy ${shortfall}`,
               coveredByOwned: covered, shortfall,
             });
           } else if (r.resolution !== "confirmed") {
@@ -94,7 +119,7 @@ export function computeReadiness(state: HouseholdState): Readiness {
               coveredByOwned: covered, shortfall: 0,
             });
           } else {
-            statuses.push({ ...base, label, state: "ready", detail: `${r.count} covered by what you own`, coveredByOwned: covered, shortfall: 0 });
+            statuses.push({ ...base, label, state: "ready", detail: `${fitted ? fitted + " installed; " : ""}${remaining} covered by what you own`, coveredByOwned: covered, shortfall: 0 });
           }
         }
       } else if (r.kind === "tool") {

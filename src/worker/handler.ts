@@ -23,6 +23,7 @@ export interface StorageProbe {
 /** The slice of the Worker environment this handler needs. */
 export interface AppEnv {
   MACHINE_DOCUMENTS?: Fetcher;
+  BRAND_ASSETS?: Fetcher;
   AGGREGATE: { getByName(name: string): StorageProbe };
   /** Public config (not a secret). Absent until a real line is assigned. */
   LINQ_PHONE_NUMBER?: string;
@@ -68,7 +69,7 @@ function htmlCsp(origin: string): string {
     `script-src 'self' ${origin}/.webmcp/bridge.js ${MS_SCRIPT_URL}`,
     `connect-src 'self' ${MS_ORIGIN}`, // the competition's visit counter posts a beacon here (see /privacy)
     "style-src 'unsafe-inline'",
-    "img-src data: blob:",
+    "img-src 'self' data: blob:",
     "base-uri 'none'",
     "form-action 'none'",
     "frame-ancestors 'none'",
@@ -168,7 +169,6 @@ export async function handleRequest(request: Request, env: AppEnv): Promise<Resp
   if (url.pathname === "/") {
     const feed = await publicFeed(env);
     const html = renderLanding({
-      timeZone:typeof request.cf?.timezone==="string" ? request.cf.timezone : "America/Chicago",
       phone: publicNumber(env),
       version: VERSION,
       storageOk: await storageOk(env),
@@ -217,8 +217,15 @@ export async function handleRequest(request: Request, env: AppEnv): Promise<Resp
   } else if (url.pathname === "/privacy") {
     res = new Response(renderPrivacy({ telemetryOn: env.TELEMETRY_ENABLED === "1", version: VERSION, checkOn: checkIsPublic(env as unknown as Record<string, string | undefined>), boardOn: env.BOARD_ENABLED === "1" }), {
       status: 200,
-      headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=300", "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'", ...SECURITY_HEADERS },
+      headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=300", "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'", ...SECURITY_HEADERS },
     });
+  } else if (url.pathname === "/season.js" || /^\/brand\/bni-(?:(?:icon|favicon)\.png|(?:december|everyday|avatar|banner)\.webp)$/.test(url.pathname)) {
+    if (!env.BRAND_ASSETS) return json({error:"artwork_unavailable"},503);
+    const asset=await env.BRAND_ASSETS.fetch(new Request(url.origin+url.pathname,{method}));
+    const headers=new Headers(asset.headers);
+    headers.set("cache-control","public, max-age=0, must-revalidate");
+    headers.set("x-content-type-options","nosniff");
+    res=new Response(asset.body,{status:asset.status,headers});
   } else if (url.pathname === "/brand/contact-card.png") {
     res = contactCardPng();
   } else if (url.pathname === "/start-qr.svg" && publicNumber(env) === QR_LINE) {

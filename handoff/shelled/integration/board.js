@@ -108,6 +108,15 @@
           if(url.protocol==='https:'){var link=text('a','View source page ('+(gift.sourcePage.host||url.hostname)+')','source-link');link.href=url.href;link.target='_blank';link.rel='noopener noreferrer';card.appendChild(link)}
         }catch(ignore){}
       }
+      if(gift.batteryInstallation){
+        var choices=gift.batteryInstallation==='installed'?[['undo','Undo battery installation']]:[['drawer','Installed from drawer'],['separate','Installed with separate batteries']];
+        choices.forEach(function(choice){
+          var button=text('button',choice[1]);button.type='button';
+          button.dataset.key='installation-'+gift.number+'-'+choice[0];
+          button.addEventListener('click',function(){mutate({type:'installation',giftNumber:gift.number,revision:gift.revision,source:choice[0]},button.dataset.key)});
+          card.appendChild(button);
+        });
+      }
       list.appendChild(card);
     });
     els.gifts.appendChild(list);
@@ -257,14 +266,16 @@
         if(gen!==state.gen)return;
         if(error&&error.status===401){endSession('expired');return}
         if(error&&error.status===409){endSession('unavailable');return}
-        if(error&&error.status===404){state.stale=true;return}
+        if(error&&error.status===422&&action.type==='installation'){state.stale='Check the battery requirement and your drawer count. Choose separate batteries if you used another supply.';return}
+        if(error&&error.status===404){state.stale='That item changed in your chat, so the board was refreshed.';return}
+        if(error&&error.status===412){state.stale='That item changed, so the board was refreshed.';return}
         state.failed[key]={action:action};
       });
     }).then(function(){
       if(gen!==state.gen)return;
       state.inflight--;
       if(state.inflight>0)return;
-      if(state.stale){state.stale=false;refresh('That item changed in your chat, so the board was refreshed.');return}
+      if(state.stale){var explanation=state.stale;state.stale=false;refresh(explanation);return}
       finishBatch();
     });
   }

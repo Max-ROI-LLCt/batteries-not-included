@@ -1,3 +1,4 @@
+import {setInstallation} from "./installation";
 import { currentGift, evidenceText, giftContext, taskPrompt } from "./gift-context";
 import {preparationWindow} from "./preparation-window";
 // Event-driven readiness engine. Pure functions over JSON state: no Linq, no network, no clock.
@@ -153,6 +154,14 @@ function onText(s: HouseholdState, eventId: string, text: unknown, opts: EngineO
   }
   if (s.optedOut) return [];
 
+  const install = typeof text === "string" && text.trim().match(/^(done|undo) (?:gift )?(\d+) install(?:ation)?(?: (?:from (?:the |my )?(drawer)|with (separate) batteries))?[.!]?$/i);
+  if (install) {
+    const gift = s.gifts.find(g => g.number === Number(install[2]));
+    if (!gift) return ["I couldn’t find that gift. Text LIST for its number."];
+    const done = install[1]!.toLowerCase() === "done";
+    const error = setInstallation(s, gift, done, install[3] ? "drawer" : install[4] ? "separate" : undefined);
+    return error ? [error] : [done ? "Installation recorded for "+gift.name+"." : "Installation cleared for "+gift.name+".", ...shopText(s)];
+  }
   switch (cmd.type) {
     case "help":
       return helpText(opts.check === true, opts.boardOpen === true);
@@ -344,6 +353,7 @@ function onCheck(s: HouseholdState, giftId: string, outcome: CheckOutcome): stri
   const prov = outcome.provenance;
   const record = (result: NonNullable<Gift["checked"]>["result"]) => ({ at: prov.retrievedAt, result, sha256: prov.sha256, sessionId: prov.sessionId, mode: prov.mode, bytes: prov.bytes, vmMs: prov.vmMs, url: prov.url });
   if (usable.length === 0) {
+    if (conflicts.length) g.disputedBatterySizes = [...new Set([...(g.disputedBatterySizes ?? []), ...conflicts])];
     g.checked = record(conflicts.length > 0 ? "conflict" : "no_finding");
     return checkNoFinding(g, conflicts);
   }
@@ -354,7 +364,9 @@ function onCheck(s: HouseholdState, giftId: string, outcome: CheckOutcome): stri
     r.kind === "battery" && r.name === f.type && r.count === f.count && r.included === f.included && r.resolution === "confirmed"
   )).map((f) => f.type);
   const updated = applied.changes.some((c) => !c.same);
-  const next = { ...applied.gift, checked: record(updated ? "updated" : disagrees.length || conflicts.length ? "conflict" : "confirmed") };
+  const unresolved = (g.disputedBatterySizes ?? []).filter(size => !usable.some(f => f.type === size));
+  const disputedBatterySizes = [...new Set([...unresolved, ...conflicts, ...disagrees])];
+  const next = { ...applied.gift, disputedBatterySizes, checked: record(updated ? "updated" : disagrees.length || conflicts.length ? "conflict" : "confirmed") };
   s.gifts = s.gifts.map((y) => (y.id === next.id ? next : y));
   s.pending = next.question ? { giftId: next.id, question: next.question } : s.pending?.giftId === next.id ? null : s.pending;
   return checkResultText(next, s, { changes: applied.changes, findings: usable, ids: outcome.identifiers, conflicts, disagrees });

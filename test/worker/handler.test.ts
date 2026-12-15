@@ -57,7 +57,7 @@ describe("GET /", () => {
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toMatch(/^text\/html/);
     const html = await res.text();
-    expect(html).toContain("Everything you need. <em>Before you need it.</em>");
+    expect(html).toContain("<span>Everything you need.</span> <em>Before you need it.</em>");
     expect(html).toContain("Texting hasn't opened yet");
     expect(html).toContain('aria-disabled="true"');
     expect(html).not.toMatch(/href="sms:/);
@@ -70,7 +70,7 @@ describe("GET /", () => {
     expect(html).not.toMatch(/<li class="[ps]">/); // the feed is empty until real traffic
     // our own script plus the official competition counter, exactly as the dashboard snippet specifies (and nothing else)
     expect(html).toContain('<script src="https://app.merryshipmas.com/u.js" data-project="batteries-not-included" defer></script>');
-    expect([...html.matchAll(/<script[^>]*>/g)].map((m) => m[0])).toEqual(['<script src="/app.js" defer>', '<script src="https://app.merryshipmas.com/u.js" data-project="batteries-not-included" defer>']);
+    expect([...html.matchAll(/<script[^>]*>/g)].map((m) => m[0])).toEqual(['<script type="module" src="/season.js">', '<script src="/app.js" defer>', '<script src="https://app.merryshipmas.com/u.js" data-project="batteries-not-included" defer>']);
   });
 
   it("is responsive and ships hardened headers", async () => {
@@ -98,7 +98,7 @@ describe("GET /", () => {
     for (const bad of ['+1555"><script>alert(1)</script>', "5551234567", "+0123456789", "", "   ", "tel:+15551234567"]) {
       const html = await (await get("/", okEnv({ LINQ_PHONE_NUMBER: bad, PUBLIC_LAUNCH: "1" }))).text();
       expect(html).not.toMatch(/href="sms:/);
-      expect(html).not.toMatch(/href="sms:/); expect(html).not.toMatch(/<script(?![^>]*src="(\/app\.js|https:\/\/app\.merryshipmas\.com\/u\.js)")/);
+      expect(html).not.toMatch(/href="sms:/); expect(html).not.toMatch(/<script(?![^>]*src="(\/app\.js|\/season\.js|https:\/\/app\.merryshipmas\.com\/u\.js)")/);
       expect(html).toContain("Texting hasn't opened yet");
     }
   });
@@ -162,9 +162,9 @@ describe("redesigned landing page", () => {
     const html = await (await get("/", okEnv())).text();
     expect(html).toContain("Example · Camera");
     expect(html).toContain("In your drawer");
-    expect(html).toContain("<dd>4 AA</dd>");
-    expect(html).toContain("<dd>Buy 2 AA</dd>");
-    expect(html).toContain("<dd>2 AA</dd>");
+    expect(html).toContain("Needs 4 AA");
+    expect(html).toContain("<strong>Buy 2 AA</strong>");
+    expect(html).toContain("In your drawer: 2 AA");
   });
 
   it("leads with texting and keeps machine, evidence and version links in the footer", async () => {
@@ -264,7 +264,7 @@ describe("BOARD on the public pages and in HELP", () => {
     const off = renderLanding({ phone: "+14152946420", version: "x", storageOk: true });
     expect(off).not.toMatch(/Text BOARD|id="board"/);
     const on = renderLanding({ phone: "+14152946420", version: "x", storageOk: true, boardPublic: true });
-    expect(on).toMatch(/Text BOARD for your Christmas Eve board/);
+    expect(on).toMatch(/Text BOARD for your private preparation board/);
     expect(on).toMatch(/works for 7 days/);
     expect(on).toMatch(/Anyone who has the link can see your list/);
     expect(renderPrivacy({ telemetryOn: true, version: "x" })).not.toMatch(/Christmas Eve Board \(BOARD\)/);

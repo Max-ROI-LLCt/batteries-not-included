@@ -1,6 +1,14 @@
 # Ship log — chronological build and evidence history
 
-## December 15, 2026 · Consumer 0.11.14 release candidate
+## December 15, 2026 · Consumer 0.11.15 release candidate
+
+The homepage uses the owner’s approved header icon and December and everyday illustrations. The viewer’s local date and optional occasion choice control the scene. A camera example below the illustration still calculates its shopping total from the household engine.
+
+The private Board and messaging can now record how batteries were installed. Two gifts need four AA each. A household with six AA can install four from the drawer, see two still available and buy two for the other gift. Separate cells fulfill only the selected gift. Undo returns only cells recorded as coming from the drawer. Disputed quantities remain open.
+
+## December 15, 2026 · Consumer 0.11.14
+
+Released at 16:32 UTC from a1226e2. Cloudflare revision 67d49913-3b43-49d8-9678-de16ca4ac9a6 restored both human and machine entrances after a live document-read failure. Both hosts were checked. Merry Shipmas recorded v14 at 16:34 UTC.
 
 The first screen leads to the Linq text conversation and shows how four required AA cells and two in the drawer produce a two-cell shopping list. The separate Machine entrance links to free evidence, delegated jobs and the Fetch agent. Availability comes from the machine service. Four viewport journeys exercise keyboard navigation and the household demonstration. The private Board, shared inventory, seasonal preparation and commercial checkout settings are unchanged.
 

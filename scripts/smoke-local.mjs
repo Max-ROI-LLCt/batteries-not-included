@@ -59,8 +59,9 @@ const timed = async (url, init) => {
 await withDev(8791, ["--var", "PUBLIC_LAUNCH:0"], async (base) => {
   const home = await timed(`${base}/`);
   check("GET / -> 200 text/html", home.res.status === 200 && /^text\/html/.test(home.res.headers.get("content-type") ?? ""), `${home.ms}ms, ${home.body.length} bytes`);
-  check("landing: headline + honest pre-launch state", home.body.includes("Everything you need. <em>Before you need it.</em>") && home.body.includes("Texting hasn't opened yet"));
-  check("landing: the configured line number is NOT shown before PUBLIC_LAUNCH=1 (no sms: link, no number); our script plus the official u.js", !/href="sms:/.test(home.body) && !home.body.includes("4152946420") && JSON.stringify([...home.body.matchAll(/<script[^>]*>/gi)].map((m) => m[0])) === '["<script src=\\"/app.js\\" defer>","<script src=\\"https://app.merryshipmas.com/u.js\\" data-project=\\"batteries-not-included\\" defer>"]');
+  check("landing: headline + honest pre-launch state", home.body.includes("<span>Everything you need.</span> <em>Before you need it.</em>") && home.body.includes("Texting hasn't opened yet"));
+  const scripts = [...home.body.matchAll(/<script[^>]*src="([^"]+)"[^>]*>/g)].map(match=>match[1]);
+  check("landing: no unlaunched number, and only the two public scripts and official visit counter", !/href="sms:/.test(home.body) && !home.body.includes("4152946420") && JSON.stringify(scripts) === JSON.stringify(["/season.js","/app.js","https://app.merryshipmas.com/u.js"]));
   check("landing: CSP + nosniff headers present", /default-src 'none'/.test(home.res.headers.get("content-security-policy") ?? "") && home.res.headers.get("x-content-type-options") === "nosniff");
 
   const h1 = await timed(`${base}/api/health`);

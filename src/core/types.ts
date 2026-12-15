@@ -73,6 +73,8 @@ export interface Requirement {
 
 export interface Gift {
   revision?: number;
+  disputedBatterySizes?: string[];
+  installation?: import("./installation").Installation;
   namedAfterPhoto?: boolean;
   id: string;
   /** User-facing, monotonically increasing, never reused (REMOVE 2). */

@@ -245,6 +245,26 @@ section("2. Shopping list: AA 2 -> 4 -> 12, tools, unresolved AAA, input validat
   await ctx.close();
 }
 
+// Installation choices use the same persisted stock as SHOP and the private Board.
+for (const width of [390,1280]) {
+  const chat = await newChat();
+  const {ctx,page} = await session(chat,{width,hasTouch:width===390});
+  await ready(page);
+  const install = (choice) => page.locator('button[data-key="installation-1-'+choice+'"]').click();
+  await install("drawer");
+  await page.waitForFunction(() => document.querySelector("#status").textContent.includes("Check the battery"));
+  check(width+" insufficient drawer keeps the private session open", chat.state.inventory.AA===2 && !chat.state.gifts[0].installation);
+  await install("separate"); await savedAfter(page);
+  check(width+" separate batteries fulfill the gift without consuming drawer AA",chat.state.inventory.AA===2 && chat.state.gifts[0].installation?.source==="separate");
+  await install("undo"); await savedAfter(page);
+  await tab(page,"shopping"); await setOwned(page,"AA",6); await savedAfter(page);
+  await tab(page,"gifts"); await install("drawer"); await savedAfter(page);
+  check(width+" actual drawer cells are consumed",chat.state.inventory.AA===2 && chat.state.gifts[0].installation?.cells.AA===4);
+  await install("undo"); await savedAfter(page);
+  check(width+" undo restores four counted cells exactly once",chat.state.inventory.AA===6 && !chat.state.gifts[0].installation);
+  await ctx.close();
+}
+
 // ---------------------------------------------------------------- 3. tonight
 section("3. Tonight: label-associated checkboxes, authoritative counts, done state");
 {

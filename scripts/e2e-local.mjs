@@ -280,15 +280,17 @@ try {
   check("no reply key was delivered twice", new Set(goodKeys).size === goodKeys.length);
 
   // 8. unsafe media host
-  const az3 = mock.azure, s3 = sent().length;
-  await post(event(media("localhost:" + MOCK_PORT))); // not on the allowlist (127.0.0.1:PORT only)
-  check("media from a non-allowlisted host: never fetched, user asked to resend", await waitFor(() => sent().length > s3) && mock.azure === az3);
+  const az3 = mock.azure;
+  const badHost = event(media("localhost:" + MOCK_PORT));
+  const repliesTo = ev => sent().filter(message => message.key?.includes(ev.event_id));
+  await post(badHost);
+  check("media from a non-allowlisted host: never fetched, user asked to resend", await waitFor(() => repliesTo(badHost).length > 0) && mock.azure === az3);
 
-  // 9. Azure outage -> honest message, nothing added
+  // Keep the simulated outage active until the reply for this specific photo arrives.
   mock.azureStatus = 500;
-  const s4 = sent().length;
-  await post(event(media()));
-  check("vision provider down: honest 'can't read photos' reply", await waitFor(() => sent().length > s4, 30000) && /can't read|couldn't read|try again|resend|send it again/i.test(sent().slice(s4).map((m) => m.text).join(" ")));
+  const outage = event(media());
+  await post(outage);
+  check("vision provider down: honest 'can't read photos' reply", await waitFor(() => repliesTo(outage).some(message => /can't read|couldn't read|try again|resend|send it again/i.test(message.text)),30000));
   mock.azureStatus = 200;
 
   // 10. metrics (read-only ops, token-gated)
@@ -300,8 +302,8 @@ try {
     const cb = { sent: sent().length, sessions: luxor.sessions, pages: mock.pages };
     const ck = event(text("CHECK 2"));
     await post(ck);
-    check("CHECK: progress message, then the sandbox result", await waitFor(() => sent().length >= cb.sent + 3, 30000));
-    const ctexts = sent().slice(cb.sent).map((m) => m.text);
+    check("CHECK: progress message, then the sandbox result", await waitFor(() => repliesTo(ck).length >= 3, 30000));
+    const ctexts = repliesTo(ck).map((m) => m.text);
     check("CHECK: first reply is the short progress note", /^Checking gift 2/.test(ctexts[0] ?? ""), (ctexts[0] ?? "").slice(0, 90));
     check("CHECK: result states the retailer listing said 3 AA included and that it matches the list", /Checked in an isolated sandbox: the retailer listing/.test(ctexts.join(" ")) && /3 AA batteries \(included\)/.test(ctexts.join(" ")) && /matches your list/.test(ctexts.join(" ")), ctexts.join(" | ").replace(/\n/g, " / ").slice(0, 220));
     check("CHECK: exactly one sandbox, one document write, one parser run, session terminated", luxor.sessions === cb.sessions + 1 && (EXEC_MODE || (luxor.writes >= 1 && luxor.runs >= 2)) && luxor.terminated >= 1, `sessions=${luxor.sessions} terminated=${luxor.terminated} ops=${JSON.stringify((await (await fetch(`${base}/ops/checks`, { headers: { authorization: `Bearer ${ADMIN}` } })).json()).checks?.at(-1) ?? null)}`);
@@ -359,7 +361,7 @@ try {
   await post(storeRequest);
   const storeReply = () => sent().find((m) => m.key?.includes(storeRequest.event_id))?.text ?? "";
   const confirmedAA = wj.view.gifts.flatMap((g) => g.requirements).filter((r) => r.key === "battery:AA" && r.resolution === "confirmed" && r.detail !== "included in the box").reduce((sum, r) => sum + r.count, 0);
-  check("forwardable store list uses the board inventory through the messaging webhook", await waitFor(() => storeReply().includes("Christmas store list")) && storeReply().includes(`Pick up ${confirmedAA - 7} × AA batteries`) && !/Robo-Pup|Zeta|https?:/.test(storeReply()));
+  check("forwardable store list uses the board inventory through the messaging webhook", await waitFor(() => storeReply().includes("Shopping list")) && storeReply().includes(`Pick up ${confirmedAA - 7} × AA batteries`) && !/Robo-Pup|Zeta|https?:/.test(storeReply()));
   // 10c. E2E_BROWSER=1: the REAL generated board page in genuine Chromium against this real workerd + Durable Object household
   if (process.env.E2E_BROWSER === "1") {
     const { chromium } = await import("playwright-core");

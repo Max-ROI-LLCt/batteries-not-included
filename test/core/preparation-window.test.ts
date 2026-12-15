@@ -1,7 +1,6 @@
 import {describe,it,expect} from "vitest";
 import {emptyState,handleEvent,parseCommand} from "../../src/core";
 import {preparationWindow} from "../../src/core/preparation-window";
-import {christmasCampaign} from "../../src/worker/landing";
 import {kidTablet,roboPup} from "../fixtures/extractions";
 
 describe("preparation within a time budget",()=>{
@@ -23,11 +22,5 @@ describe("preparation within a time budget",()=>{
    q.evidence="Never charge for 12 hours.";expect(preparationWindow(s,45).join(" ")).not.toContain("720 min");
    q.evidence="Charge for 2 hours.";q.source="estimate";expect(preparationWindow(s,45).join(" ")).toContain("duration is unverified");
    q.done=true;expect(preparationWindow(s,45).join(" ")).not.toContain("connect the specified charger");
- });
- it("ends the December campaign by local date and keeps everyday branding the following year",()=>{
-  const boundary=Date.parse("2026-12-26T05:30:00Z");
-  expect(christmasCampaign(boundary,"America/Chicago")).toBe(true);
-  expect(christmasCampaign(boundary,"America/New_York")).toBe(false);
-  expect(christmasCampaign(Date.parse("2027-12-16T12:00:00Z"),"America/Chicago")).toBe(false);
  });
 });

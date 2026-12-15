@@ -11,6 +11,7 @@
   "main": "src/worker/index.ts",
   "compatibility_date": "2026-12-01",
   "workers_dev": true,
+  "assets": { "directory": "./public", "binding": "BRAND_ASSETS", "run_worker_first": true },
   // Older, still-valid BOARD links carry the capability in their path. Keep custom logs and /ops diagnostics.
   "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false } },
   "services":[{"binding":"READINESS_HUMAN","service":"bni-machine-readiness","entrypoint":"HumanBridge"},{"binding":"MACHINE_DOCUMENTS","service":"bni-machine-readiness"}],

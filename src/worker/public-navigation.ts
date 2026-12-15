@@ -8,7 +8,7 @@ export const catalogLinks = `<${PUBLIC_ORIGIN}/.well-known/api-catalog>; rel="ap
 export const discoveryTags = `<link rel="service-desc" type="application/json" href="${machineBase}/openapi.json"><link rel="service-doc" type="text/html" href="${PUBLIC_ORIGIN}/capabilities/machines"><link rel="api-catalog" type="application/linkset+json" href="${PUBLIC_ORIGIN}/.well-known/api-catalog">`;
 
 export function publicNavigation(section: "human" | "machine") {
-  return `<nav class="top" aria-label="Main"><a class="brand" href="/"><span>Batteries Not Included<small>by Kingan Logic</small></span></a>
+  return `<nav class="top" aria-label="Main"><a class="brand" href="/"><img src="/brand/bni-icon.png" width="44" height="44" alt=""><span>Batteries Not Included<small>by Kingan Logic</small></span></a>
 <div class="toggle" aria-label="Entrances"><a href="/"${section === 'human' ? ' aria-current="page"' : ''}>Human</a><a href="/capabilities/machines"${section === 'machine' ? ' aria-current="page"' : ''}>Machine</a></div>
 <div class="links"><a href="/try/">Try the demo</a><a href="/privacy">Privacy</a></div></nav>`;
 }

@@ -1,5 +1,6 @@
 // Christmas Eve Board: the read model and the write actions behind the private board page. Pure functions over the same
 // HouseholdState the text commands use, so a board tick and a text "DONE" are the same mutation and LIST reflects both.
+import { setInstallation } from "./installation";
 import { PREP_LABEL } from "./gifts";
 import { computeReadiness, computeTonight, inventoryKey } from "./readiness";
 import { batteryLabel, normalizeItemName } from "./text";
@@ -13,6 +14,8 @@ export interface BoardView {
     /** Exact page the researched requirements came from (https only), when there is one. */
     sourcePage: { url: string; host: string } | null;
     question: string | null;
+    batteryInstallation?: "installed" | "available";
+    revision: number;
     requirements: Array<{
       key: string;
       kind: "battery" | "supply" | "tool" | "prep";
@@ -42,8 +45,13 @@ export function boardView(state: HouseholdState): BoardView {
       number: g.number,
       name: g.name,
       identifier: g.identifier,
+      revision: g.revision ?? 0,
       sourcePage: g.sourcePage ? { url: g.sourcePage.url, host: g.sourcePage.host } : null,
       question: g.question,
+      ...(g.installation ? {batteryInstallation:"installed" as const} :
+        g.requirements.some(q=>q.kind==="battery" && q.included==="no") &&
+        g.requirements.filter(q=>q.kind==="battery").every(q=>q.resolution==="confirmed" && q.included!=="unknown" && q.count && q.name!=="UNKNOWN") &&
+        !(g.disputedBatterySizes?.length || g.checked?.result==="conflict") ? {batteryInstallation:"available" as const} : {}),
       requirements: g.requirements
         .filter((q) => !(q.kind === "prep" && q.included === "unknown" && q.source === "unknown")) // never seen anywhere: not shown as a task
         .map((q) => {
@@ -81,11 +89,12 @@ export function boardView(state: HouseholdState): BoardView {
 }
 
 export type BoardAction =
+  | { type:"installation"; giftNumber:number; revision:number; source:"drawer"|"separate"|"undo" }
   | { type: "prep"; giftNumber: number; job: PrepJob; done: boolean }
   | { type: "owned"; item: string; qty: number }
   | { type: "tool"; name: string; owned: boolean };
 
-export type BoardActionResult = { ok: true } | { ok: false; error: "invalid" | "not_found" | "opted_out" };
+export type BoardActionResult = { ok: true } | { ok: false; error: "invalid" | "not_found" | "opted_out" | "stale_installation" | "verify_installation" };
 
 const JOBS: readonly string[] = ["charge", "setup", "assemble"];
 
@@ -93,6 +102,12 @@ const JOBS: readonly string[] = ["charge", "setup", "assemble"];
 export function parseBoardAction(raw: unknown): BoardAction | null {
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return null;
   const o = raw as Record<string, unknown>;
+  if (o.type==="installation") {
+    if (typeof o.revision!=="number" || !Number.isSafeInteger(o.revision) || o.revision<0 ||
+        typeof o.giftNumber!=="number" || !Number.isSafeInteger(o.giftNumber) || o.giftNumber<1 ||
+        (o.source!=="drawer" && o.source!=="separate" && o.source!=="undo")) return null;
+    return {type:"installation",giftNumber:o.giftNumber,source:o.source,revision:o.revision};
+  }
   if (o["type"] === "prep") {
     const n = o["giftNumber"];
     if (typeof n !== "number" || !Number.isInteger(n) || n < 1 || n > 1_000_000) return null;
@@ -116,6 +131,14 @@ export function parseBoardAction(raw: unknown): BoardAction | null {
 /** Idempotent "set" semantics: replaying the same action never changes the outcome twice. Mutates `s` only on success. */
 export function applyBoardAction(s: HouseholdState, a: BoardAction): BoardActionResult {
   if (s.optedOut) return { ok: false, error: "opted_out" };
+  if (a.type === "installation") {
+    const gift=s.gifts.find(g=>g.number===a.giftNumber);
+    if (!gift) return {ok:false,error:"not_found"};
+    if ((gift.revision ?? 0) !== a.revision) return {ok:false,error:"stale_installation"};
+    const error=setInstallation(s,gift,a.source!=="undo",a.source==="undo"?undefined:a.source);
+    if(error) return {ok:false,error:"verify_installation"};
+    return {ok:true};
+  }
   if (a.type === "prep") {
     const g = s.gifts.find((x) => x.number === a.giftNumber);
     const q = g?.requirements.find((r) => r.kind === "prep" && r.name === a.job && r.included === "yes");

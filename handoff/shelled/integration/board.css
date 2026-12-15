@@ -16,3 +16,11 @@
 
 .print-controls{display:flex;flex-wrap:wrap;gap:.75rem;padding:1rem 6vw}.print-controls button{min-height:48px}#printout{display:none}
 @media print {body>*{display:none!important}body>#printout{display:block!important;background:white;color:#14261e;font:12pt/1.45 Georgia,serif}#printout h1{font-size:22pt}#printout h2{break-after:avoid}#printout p{break-inside:avoid}}
+
+.topbar { background: #001410; color: #fff6dc; }
+.topbar .wordmark { color: inherit; font-family: system-ui, sans-serif; }
+.wordmark small { display: block; color: #ffd376; font-size: .73em; }
+.topbar .text-button { color: #fff6dc; }
+.topbar button:focus-visible { outline-color: #32f4c1; }
+button[data-key^="installation-"] { min-height: 44px; padding: .4rem .8rem; margin: .4rem .4rem 0 0; border: 1px solid #175d4b; border-radius: .5rem; background: #fff6dc; color: #001410; font: 600 .86rem system-ui, sans-serif; cursor: pointer; }
+button[data-key$="-drawer"] { background: #32f4c1; }

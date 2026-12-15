@@ -179,6 +179,8 @@ export async function handleBoard(request: Request, env: BoardEnv): Promise<Resp
     if (!action) return json({ error: "invalid" }, 400);
     const r = await chat.boardWrite(s.secretHash, action);
     if (r.ok) return json({ ok: true, view: r.view });
+    if (r.error === "stale_installation") return json({error:r.error},412);
+    if (r.error === "verify_installation") return json({error:r.error},422);
     return json({ error: r.error }, r.error === "unauthorized" ? 401 : r.error === "not_found" ? 404 : 409);
   }
 
