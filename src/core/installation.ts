@@ -1,3 +1,4 @@
+import { componentRequirements } from "./battery-evidence";
 import type { Gift, HouseholdState } from "./types";
 
 export type Installation = { source: "drawer" | "separate"; cells: Record<string, number> };
@@ -15,14 +16,17 @@ export function setInstallation(state: HouseholdState, gift: Gift, done: boolean
     gift.revision = (gift.revision ?? 0) + 1;
     return null;
   }
-  if (gift.installation) return null;
-  const batteries = gift.requirements.filter(r => r.kind === "battery");
+  const batteries = gift.requirements.flatMap(componentRequirements).filter(r => r.kind === "battery");
   if (!batteries.length || gift.disputedBatterySizes?.length || batteries.some(r => r.name === "UNKNOWN" || r.resolution !== "confirmed" || !r.count || r.included === "unknown" || gift.checked?.result === "conflict")) {
     return "The battery requirements are still open. Verify them before recording installation.";
   }
   const cells: Record<string, number> = {};
   for (const r of batteries) {
     if (r.included === "no") cells[r.name] = (cells[r.name] ?? 0) + r.count!;
+  }
+  if (gift.installation) {
+    const changed = Object.entries(cells).some(([size,count]) => (gift.installation!.cells[size] ?? 0) < count);
+    return changed ? "The recorded installation covers the earlier count. Undo it, then record the full installation with the updated quantities." : null;
   }
   if (Object.keys(cells).length && !source) return "Choose batteries from your drawer or batteries supplied separately.";
   if (source === "drawer") {

@@ -1,3 +1,4 @@
+import { componentRequirements } from "./battery-evidence";
 // Plain-text reply rendering. SMS/iMessage text: no markdown, short messages, at most four.
 import { PREP_LABEL, type BatteryChange } from "./gifts";
 import { batteryLabel, countedBatteries } from "./text";
@@ -49,14 +50,15 @@ export function helpText(check = false, board = false): string[] {
 /** Findings (what the box/sources actually say) vs. things we could not see. Unseen prep is NOT a task.
  *  `head` = the source already named in the message heading: it is not repeated on every line. */
 function requirementParts(g: Gift, head?: Source): { found: string[]; unseen: string[] } {
-  const found: string[] = [];
+  const found: string[] = (g.optionalPowerNotes ?? []).map(quote => "Optional power: " + quote);
   const prepYes: string[] = [];
   const prepUnseen: string[] = [];
-  for (const r of g.requirements) {
+  for (const r of g.requirements.flatMap(componentRequirements)) {
     const q = r.resolution === "confirmed" ? "" : " (estimate, unconfirmed)";
     const via = r.source === head ? "" : r.source === "manufacturer" ? " (maker's site)" : r.source === "listing" ? " (retailer listing)" : "";
     if (r.kind === "battery" || r.kind === "supply") {
-      const what = r.kind === "battery" ? countedBatteries(r.name, r.count) : r.count === null ? r.name : `${r.count} ${r.name}`;
+      const breakdown = r.parts?.map(p => p.count + " for " + p.name).join(", ");
+      const what = r.kind === "battery" ? countedBatteries(r.name, r.count) + (breakdown ? " (" + breakdown + ")" : "") : r.count === null ? r.name : `${r.count} ${r.name}`;
       if (r.included === "yes") found.push(`${what} — ${r.resolution === "confirmed" ? "included" : "probably included, unconfirmed"}${via}`);
       else if (r.included === "unknown") found.push(`${what} — not clear if included${via}`);
       else if (r.count === null) found.push(`${what} — needed, how many isn't clear${via}`);
@@ -103,9 +105,10 @@ export function giftCorrected(g: Gift): string[] {
 }
 
 const statusText = (g: Gift, st: RequirementStatus): string => {
-  const r = g.requirements.find((q) => q.key === st.key);
+  const r = g.requirements.flatMap(componentRequirements).find((q) => q.key === st.key);
   const what = r && (r.kind === "battery" || r.kind === "supply") && r.count !== null ? `${r.count} ${st.label}` : st.label;
-  return `${what} (${st.detail})`;
+  const parts = r?.parts?.map(part => part.count + " for " + part.name).join(", ");
+  return `${what} (${parts ? parts + "; " : ""}${st.detail})`;
 };
 
 export function listText(state: HouseholdState): string[] {
@@ -123,6 +126,7 @@ export function listText(state: HouseholdState): string[] {
     if (mine.length === 0) lines.push(`${g.number}. ${g.name}: nothing found yet about what it needs`);
     else if (open.length === 0) lines.push(`${g.number}. ${g.name}: ${g.question ? "still to check. " + g.question : "ready."} ${ready.map((s) => statusText(g, s)).join("; ")}`);
     else lines.push(`${g.number}. ${g.name}: ${open.map((s) => statusText(g, s)).join("; ")}${ready.length ? `. Ready: ${ready.map((s) => statusText(g, s)).join("; ")}` : ""}`);
+    if (g.optionalPowerNotes?.length) lines.push(...g.optionalPowerNotes.map(note => "Optional power: " + note));
   }
   return chunk(lines);
 }

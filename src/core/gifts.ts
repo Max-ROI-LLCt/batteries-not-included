@@ -1,3 +1,4 @@
+import { componentRequirements, conflictingComponents, optionalPower, preserveComponentScope, reconcileBatteries } from "./battery-evidence";
 import { normalizeBatteryType, normalizeItemName, normalizeName } from "./text";
 import type { Extraction, Gift, PrepJob, Requirement, Resolution, Source, Tri } from "./types";
 
@@ -42,14 +43,20 @@ export interface Built {
   negated: { key: string; source: Source }[];
 }
 
+function powerNotes(x: Extraction, previous: string[] = []): Pick<Gift, "optionalPowerNotes"> {
+  const notes = [...new Set([...previous, ...x.batteries.filter(b => optionalPower(b.evidence)).map(b => b.evidence)])];
+  return notes.length ? { optionalPowerNotes: notes.slice(-12) } : {};
+}
+
 export function buildRequirements(x: Extraction): Built {
   const requirements: Requirement[] = [];
 
-  for (const b of x.batteries) {
+  for (const b of reconcileBatteries(x.batteries.filter(row => !optionalPower(row.evidence)))) {
     const name = normalizeBatteryType(b.type);
     const source = defaultSource(b.source, b.evidence);
     requirements.push({
       key: `battery:${name}`,
+      ...(b.parts ? { parts: b.parts } : {}),
       kind: "battery",
       name,
       count: b.count,
@@ -124,11 +131,12 @@ export function buildRequirements(x: Extraction): Built {
 
 /** Questions the core can always ask without the model. */
 export function deriveQuestion(g: Pick<Gift, "identified" | "name" | "requirements">): string | null {
+  if (g.requirements.some(r => r.evidence.startsWith(conflictingComponents))) return "The battery counts disagree. Can you check the component labels before buying?";
   if (!g.identified) {
     return "I couldn't tell what this is. Can you send a clearer photo of the front or the label?";
   }
   const lbl = (r: Requirement) => (r.kind === "battery" ? (r.name === "UNKNOWN" ? "the batteries" : `the ${r.name} batteries`) : `the ${r.name}`);
-  for (const r of g.requirements) {
+  for (const r of g.requirements.flatMap(componentRequirements)) {
     if (r.kind !== "battery" && r.kind !== "supply") continue;
     if (r.included === "unknown") return `Does the box say if ${lbl(r)} are included?`;
     if (r.included === "no" && r.count === null) {
@@ -138,7 +146,7 @@ export function deriveQuestion(g: Pick<Gift, "identified" | "name" | "requiremen
     }
   }
   // A qualified guess is still a question: nothing printed backs it up yet.
-  for (const r of g.requirements) {
+  for (const r of g.requirements.flatMap(componentRequirements)) {
     if ((r.kind === "battery" || r.kind === "supply") && r.included === "no" && r.count !== null && r.resolution === "estimated") {
       return `I'm guessing ${r.count} ${r.name}, but nothing printed confirms it. A photo of the label would settle it.`;
     }
@@ -148,6 +156,30 @@ export function deriveQuestion(g: Pick<Gift, "identified" | "name" | "requiremen
     return "If it needs batteries, send the back or side of the box. I haven't assumed anything.";
   }
   return null;
+}
+
+/** Normalise duplicated size keys that older clients persisted. A previously overwritten quote cannot be reconstructed. */
+export function normalizeSavedGift(gift: Gift): Gift {
+  const seen = new Set<string>();
+  const duplicates = new Set(gift.requirements.filter(r => {
+    if (r.kind !== "battery") return false;
+    if (seen.has(r.key)) return true;
+    seen.add(r.key);
+    return false;
+  }).map(r => r.key));
+  if (!duplicates.size) return gift;
+  const requirements = gift.requirements.filter(r => !duplicates.has(r.key));
+  for (const key of duplicates) {
+    const rows = gift.requirements.filter(r => r.key === key);
+    const comparable = rows.some(r => r.source === "user") ? rows.filter(r => r.source === "user") : rows;
+    const specs = comparable.map(r => ({ type:r.name, count:r.count, included:r.included, evidence:r.evidence, source:r.source }));
+    const [row] = reconcileBatteries(specs);
+    if (!row) continue;
+    const original = comparable.reduce((a,b) => rank(a.source) <= rank(b.source) ? a : b);
+    requirements.push({ ...original, count:row.count, included:row.included, evidence:row.evidence,
+      parts:row.parts, resolution:resolveConsumable(row.count,row.included,original.source,row.evidence) });
+  }
+  return { ...gift, requirements, question:deriveQuestion({...gift,requirements}) };
 }
 
 /** A gift whose power needs are not yet backed by anything confirmed: worth an automatic online lookup. */
@@ -164,6 +196,7 @@ export function newGift(number: number, eventId: string, x: Extraction): Gift {
     identifier: x.model_or_identifier_if_visible,
     identified: x.identified,
     requirements,
+    ...powerNotes(x),
     estimatedPrepMinutes: x.estimated_prep_minutes,
     question: null,
     createdByEvent: eventId,
@@ -195,6 +228,11 @@ export function mergeIntoGift(gift: Gift, x: Extraction, canonicalName: string |
   }
 
   for (const n of built.requirements) {
+    // Records created by earlier versions can contain multiple rows with the same size key.
+    if (n.kind === "battery" && n.resolution === "confirmed" && n.parts?.length &&
+        reqs.filter(r => r.key === n.key).every(r => rank(r.source) <= rank(n.source))) {
+      reqs = reqs.filter((r,i,all) => r.key !== n.key || i === all.findIndex(item => item.key === n.key));
+    }
     const i = reqs.findIndex((r) => r.key === n.key);
     if (i === -1) {
       reqs.push(n);
@@ -203,10 +241,10 @@ export function mergeIntoGift(gift: Gift, x: Extraction, canonicalName: string |
     const old = reqs[i]!;
     if (rank(n.source) >= rank(old.source)) {
       // Don't let an equal-rank "unknown" overwrite a known value.
-      if (n.resolution === "unknown" && old.resolution !== "unknown" && rank(n.source) === rank(old.source)) {
+      if (n.resolution === "unknown" && !n.evidence.startsWith(conflictingComponents) && old.resolution !== "unknown" && rank(n.source) === rank(old.source)) {
         continue;
       }
-      reqs[i] = { ...n, done: old.done };
+      reqs[i] = { ...preserveComponentScope(old, n), done: old.done };
     }
   }
 
@@ -218,6 +256,7 @@ export function mergeIntoGift(gift: Gift, x: Extraction, canonicalName: string |
   const next: Gift = {
     ...gift,
     requirements: reqs,
+    ...powerNotes(x, gift.optionalPowerNotes),
     identified: gift.identified || x.identified,
     name: canonicalName ?? (!gift.identified && x.identified && x.product_name ? x.product_name : gift.name),
     identifier: gift.identifier ?? x.model_or_identifier_if_visible,
@@ -263,11 +302,12 @@ export function applyManufacturerBatteries(gift: Gift, items: Array<{ type: stri
     if (i === -1) { reqs.push(n); changes.push({ type: n.name, before: null, after: describe(n), same: false }); continue; }
     const old = reqs[i]!;
     if (rank(n.source) < rank(old.source)) { changes.push({ type: n.name, before: describe(old), after: describe(old), same: true }); continue; } // the user's word stands
-    const same = old.count === n.count && old.included === n.included && old.resolution === "confirmed";
-    reqs[i] = { ...n, done: old.done };
-    changes.push({ type: n.name, before: describe(old), after: describe(n), same });
+    const scoped = preserveComponentScope(old,n);
+    const same = old.count === scoped.count && old.included === scoped.included && old.resolution === scoped.resolution;
+    reqs[i] = { ...scoped, done: old.done };
+    changes.push({ type: n.name, before: describe(old), after: describe(reqs[i]!), same });
   }
-  const next: Gift = { ...gift, requirements: reqs };
+  const next: Gift = { ...gift, ...powerNotes(blank, gift.optionalPowerNotes), requirements: reqs };
   next.question = deriveQuestion(next);
   return { gift: next, changes };
 }

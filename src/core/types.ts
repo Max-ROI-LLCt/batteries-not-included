@@ -14,7 +14,10 @@ export type PrepJob = "charge" | "setup" | "assemble";
 
 // ---- Recognition output (what a vision model / fixture hands to the core) ----
 
+export interface BatteryPart { name: string; count: number; included: Tri }
 export interface BatterySpec {
+  component?: string | null;
+  parts?: BatteryPart[];
   type: string;
   count: number | null;
   included: Tri;
@@ -54,6 +57,7 @@ export interface Extraction {
 // ---- Household state ----
 
 export interface Requirement {
+  parts?: BatteryPart[];
   /** Stable identity within a gift: `${kind}:${normalised name}`. Used for merge/replace. */
   key: string;
   kind: RequirementKind;
@@ -72,6 +76,7 @@ export interface Requirement {
 }
 
 export interface Gift {
+  optionalPowerNotes?: string[];
   revision?: number;
   disputedBatterySizes?: string[];
   installation?: import("./installation").Installation;

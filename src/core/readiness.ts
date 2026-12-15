@@ -1,3 +1,4 @@
+import { componentRequirements } from "./battery-evidence";
 import { PREP_LABEL } from "./gifts";
 import { batteryLabel, normalizeBatteryType, normalizeItemName } from "./text";
 import type {
@@ -55,7 +56,7 @@ export function computeReadiness(state: HouseholdState): Readiness {
       lines.set(key,line);
       statuses.push({giftNumber:g.number,giftName:g.name,key,label:batteryLabel(size),state:"unresolved",detail:"sources disagree; verify before buying",coveredByOwned:0,shortfall:0});
     }
-    for (const r of g.requirements) {
+    for (const r of g.requirements.flatMap(componentRequirements)) {
       const base = { giftNumber: g.number, giftName: g.name, key: r.key };
       if (r.kind === "battery" || r.kind === "supply") {
         const label = r.kind === "battery" ? batteryLabel(r.name) : r.name;

@@ -21,7 +21,7 @@ export function currentGift(state: HouseholdState, context: GiftContext): Gift |
 
 export function evidenceText(gift: Gift): string {
   const quotes = gift.requirements.filter(r => r.evidence).map(r => r.name + " (" + r.source + "): “" + r.evidence + "”");
-  return [gift.name, ...quotes.slice(0, 6), gift.sourcePage?.url, quotes.length ? null : "No supporting passage is saved for this item."].filter(Boolean).join("\n");
+  return [gift.name, ...quotes.slice(0, 6), ...(gift.optionalPowerNotes ?? []).slice(0, 2), gift.sourcePage?.url, quotes.length || gift.optionalPowerNotes?.length ? null : "No supporting passage is saved for this item."].filter(Boolean).join("\n");
 }
 
 export function taskPrompt(gift: Gift): string {

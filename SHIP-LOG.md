@@ -1,5 +1,11 @@
 # Ship log — chronological build and evidence history
 
+## December 15, 2026 · Consumer 0.11.17 release candidate
+
+Both 0.11.16 hosts reproduced a browser household that lost its installation between SHOP and undo. In the release candidate a drawer of three AAA drops to one after installing two, stays at one on the next turn, and returns to three on undo. Browser test households remain isolated from private chats.
+
+The household engine now retains distinct device and remote battery requirements, reconciles a printed total, and separates included and optional backup cells. Learning Resources LER2938 requires three AAA in Botley and two in the remote. With two available, SHOP and the Board calculate three more. Conflicting counts stay open. Older gifts with both original passages can be repaired on read. If an earlier save discarded a passage, a fresh source is needed to recover it.
+
 ## December 15, 2026 · Consumer 0.11.15 release candidate
 
 The homepage uses the owner’s approved header icon and December and everyday illustrations. The viewer’s local date and optional occasion choice control the scene. A camera example below the illustration still calculates its shopping total from the household engine.

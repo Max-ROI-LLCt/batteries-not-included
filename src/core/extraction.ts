@@ -82,6 +82,7 @@ export function parseExtraction(raw: unknown): ParseResult {
       if (type === "UNKNOWN" && !BATTERY_WORDS.test(evidence)) return [];
       return [{
         type: rawType,
+        component: sanitizeText(b["component"], 48) || null,
         count: count(b["count"], `batteries[${i}].count`),
         included: tri(b["included"], `batteries[${i}].included`),
         evidence,

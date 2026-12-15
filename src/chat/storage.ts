@@ -1,3 +1,4 @@
+import { normalizeSavedGift } from "../core/gifts";
 import type { HouseholdState } from "../core";
 import type { ChatMeta, ChatStorage, Job } from "./types";
 
@@ -47,7 +48,13 @@ export class SqlChatStorage implements ChatStorage {
   private kvPut(key: string, value: string) {
     this.sql.exec("INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", key, value);
   }
-  getState() { const v = this.kvGet("state"); return v ? (JSON.parse(v) as HouseholdState) : null; }
+  getState() {
+    const json = this.kvGet("state");
+    if (!json) return null;
+    const state = JSON.parse(json) as HouseholdState;
+    state.gifts = state.gifts.map(normalizeSavedGift);
+    return state;
+  }
   putState(s: HouseholdState) { this.kvPut("state", JSON.stringify(s)); }
   getBoard() { const v = this.kvGet("board"); return v ? (JSON.parse(v) as { hash: string; expiresAt: number }) : null; }
   putBoard(b: { hash: string; expiresAt: number }) { this.kvPut("board", JSON.stringify(b)); }

@@ -1,3 +1,4 @@
+import { componentRequirements } from "./battery-evidence";
 // Christmas Eve Board: the read model and the write actions behind the private board page. Pure functions over the same
 // HouseholdState the text commands use, so a board tick and a text "DONE" are the same mutation and LIST reflects both.
 import { setInstallation } from "./installation";
@@ -14,6 +15,7 @@ export interface BoardView {
     /** Exact page the researched requirements came from (https only), when there is one. */
     sourcePage: { url: string; host: string } | null;
     question: string | null;
+    optionalPowerNotes?: string[];
     batteryInstallation?: "installed" | "available";
     revision: number;
     requirements: Array<{
@@ -48,11 +50,12 @@ export function boardView(state: HouseholdState): BoardView {
       revision: g.revision ?? 0,
       sourcePage: g.sourcePage ? { url: g.sourcePage.url, host: g.sourcePage.host } : null,
       question: g.question,
+      ...(g.optionalPowerNotes?.length ? {optionalPowerNotes:g.optionalPowerNotes} : {}),
       ...(g.installation ? {batteryInstallation:"installed" as const} :
-        g.requirements.some(q=>q.kind==="battery" && q.included==="no") &&
-        g.requirements.filter(q=>q.kind==="battery").every(q=>q.resolution==="confirmed" && q.included!=="unknown" && q.count && q.name!=="UNKNOWN") &&
+        g.requirements.flatMap(componentRequirements).some(q=>q.kind==="battery" && q.included==="no") &&
+        g.requirements.flatMap(componentRequirements).filter(q=>q.kind==="battery").every(q=>q.resolution==="confirmed" && q.included!=="unknown" && q.count && q.name!=="UNKNOWN") &&
         !(g.disputedBatterySizes?.length || g.checked?.result==="conflict") ? {batteryInstallation:"available" as const} : {}),
-      requirements: g.requirements
+      requirements: g.requirements.flatMap(componentRequirements)
         .filter((q) => !(q.kind === "prep" && q.included === "unknown" && q.source === "unknown")) // never seen anywhere: not shown as a task
         .map((q) => {
           const st = r.statuses.find((s) => s.giftNumber === g.number && s.key === q.key);
@@ -62,7 +65,7 @@ export function boardView(state: HouseholdState): BoardView {
             label: q.kind === "battery" ? batteryLabel(q.name) : q.kind === "prep" ? PREP_LABEL[q.name as PrepJob] : q.name,
             count: q.count,
             state: st?.state ?? "unresolved",
-            detail: st?.detail ?? "",
+            detail: [st?.detail, q.parts?.map(p => p.count + " for " + p.name).join(", ")].filter(Boolean).join(". "),
             source: q.source,
             resolution: q.resolution,
             done: q.done,

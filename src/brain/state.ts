@@ -1,6 +1,7 @@
+import { normalizeSavedGift } from "../core/gifts";
 // The public web test keeps NO server-side state. A multi-turn demo carries its household state in the browser and
 // posts it back each time, so that state is untrusted input: rebuild a fresh, bounded object from known fields only.
-import type { Gift, HouseholdState, Requirement } from "../core";
+import type { BatteryPart, Gift, HouseholdState, Requirement } from "../core";
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const str = (v: unknown, max = 200): string | null => (typeof v === "string" && v.length <= max ? v : null);
@@ -18,7 +19,19 @@ function requirement(v: unknown): Requirement | null {
   const kind = oneOf(v["kind"], KINDS), included = oneOf(v["included"], TRI), source = oneOf(v["source"], SOURCES), resolution = oneOf(v["resolution"], RES);
   const count = v["count"] === null ? null : int(v["count"], 100000);
   if (!key || !name || evidence === null || !kind || !included || !source || !resolution || (v["count"] !== null && count === null) || typeof v["done"] !== "boolean") return null;
-  return { key, kind, name, count, included, source, evidence, resolution, done: v["done"] };
+  let parts: BatteryPart[] | undefined;
+  if (v.parts !== undefined) {
+    if (kind !== "battery" || !Array.isArray(v.parts) || v.parts.length > 12) return null;
+    parts = [];
+    for (const part of v.parts) {
+      if (!isObj(part)) return null;
+      const label = str(part.name, 60), quantity = int(part.count, 1000), supplied = oneOf(part.included, TRI);
+      if (!label || quantity === null || !supplied || parts.some(p => p.name.toLowerCase() === label.toLowerCase())) return null;
+      parts.push({ name: label, count: quantity, included: supplied });
+    }
+    if (count !== null && parts.reduce((n,p) => n+p.count, 0) !== count) return null;
+  }
+  return { key, kind, name, count, included, source, evidence, resolution, done: v["done"], ...(parts ? {parts} : {}) };
 }
 
 function gift(v: unknown): Gift | null {
@@ -33,8 +46,38 @@ function gift(v: unknown): Gift | null {
   if ((v["identifier"] !== null && identifier === null) || (v["question"] !== null && question === null) || (v["estimatedPrepMinutes"] !== null && minutes === null)) return null;
   const g: Gift = { id, number, name, identifier, identified: v["identified"], requirements: requirements as Requirement[], estimatedPrepMinutes: minutes, question, createdByEvent: "web" };
   if (v["lookup"] === "done") g.lookup = "done"; // a client can never smuggle in a pending lookup
+  if (v.revision !== undefined) {
+    const revision = int(v.revision, Number.MAX_SAFE_INTEGER);
+    if (revision === null) return null;
+    g.revision = revision;
+  }
   if (v.namedAfterPhoto === true) g.namedAfterPhoto = true;
-  return g;
+  if (v.optionalPowerNotes !== undefined) {
+    if (!Array.isArray(v.optionalPowerNotes) || v.optionalPowerNotes.length > 12 ||
+        v.optionalPowerNotes.some(note => !str(note,160))) return null;
+    g.optionalPowerNotes = v.optionalPowerNotes as string[];
+  }
+  if (v.disputedBatterySizes !== undefined) {
+    if (!Array.isArray(v.disputedBatterySizes) || v.disputedBatterySizes.length > 12 ||
+        v.disputedBatterySizes.some(size => typeof size !== "string" || !/^[A-Z0-9]{1,12}$/.test(size))) return null;
+    g.disputedBatterySizes = [...new Set(v.disputedBatterySizes as string[])];
+  } else if (isObj(v.checked) && v.checked.result === "conflict") {
+    // Older browser states stored only the gift-wide CHECK verdict.
+    g.disputedBatterySizes = [...new Set(g.requirements.filter(r => r.kind === "battery").map(r => r.name))];
+  }
+  if (v.installation !== undefined) {
+    if (!isObj(v.installation) || !isObj(v.installation.cells) || Object.keys(v.installation.cells).length > 12) return null;
+    const method = oneOf(v.installation.source, ["drawer","separate"] as const);
+    if (!method) return null;
+    const cells:Record<string,number> = {};
+    for (const [size,q] of Object.entries(v.installation.cells)) {
+      const quantity = int(q,10000);
+      if (!/^[A-Z0-9]{1,12}$/.test(size) || quantity === null) return null;
+      cells[size]=quantity;
+    }
+    g.installation={source:method,cells};
+  }
+  return normalizeSavedGift(g);
 }
 
 export const MAX_STATE_BYTES = 40_000;
