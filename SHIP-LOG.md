@@ -1,5 +1,11 @@
 # Ship log — chronological build and evidence history
 
+## December 15, 2026 · Consumer 0.11.18 release candidate
+
+CHECK previously treated different counts for a robot and its remote as contradictory. It now compares distinct component passages using the household’s shared reconciliation, including the case where batteries are supplied for one component. A later confirmation about the remote alone preserves the robot’s separate count. Older stored requirements with an explicitly optional backup passage are recovered as notes without changing the drawer.
+
+In the browser, EVIDENCE now retains the saved public product URL after SHOP or another text turn. Links carrying credentials and nonpublic destinations are discarded. Focused tests reproduced the CHECK and browser failures before the changes. The native reader and handset execution have separate qualification records.
+
 ## December 15, 2026 · Consumer 0.11.17
 
 The 0.11.16 public browser household lost its installation between SHOP and undo. The alternate homepage redirected that browser journey to the canonical origin. With the released repair, a drawer of three AAA drops to one after installing two, stays at one on the next turn, and returns to three on undo. Browser test households remain isolated from private chats.

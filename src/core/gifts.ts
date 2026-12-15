@@ -160,6 +160,12 @@ export function deriveQuestion(g: Pick<Gift, "identified" | "name" | "requiremen
 
 /** Normalise duplicated size keys that older clients persisted. A previously overwritten quote cannot be reconstructed. */
 export function normalizeSavedGift(gift: Gift): Gift {
+  const optional = gift.requirements.filter(r => r.kind === "battery" && r.source !== "user" && optionalPower(r.evidence));
+  if (optional.length) {
+    const notes = [...new Set([...(gift.optionalPowerNotes ?? []), ...optional.map(r => r.evidence)])];
+    gift = { ...gift, optionalPowerNotes: notes.slice(-12), requirements: gift.requirements.filter(r => !optional.includes(r)) };
+    gift.question = deriveQuestion(gift);
+  }
   const seen = new Set<string>();
   const duplicates = new Set(gift.requirements.filter(r => {
     if (r.kind !== "battery") return false;

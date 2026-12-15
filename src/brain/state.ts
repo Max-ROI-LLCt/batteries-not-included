@@ -1,3 +1,5 @@
+import { checkPageUrl } from "../lookup/page";
+import { safePageUrl } from "../core/text";
 import { normalizeSavedGift } from "../core/gifts";
 // The public web test keeps NO server-side state. A multi-turn demo carries its household state in the browser and
 // posts it back each time, so that state is untrusted input: rebuild a fresh, bounded object from known fields only.
@@ -34,6 +36,12 @@ function requirement(v: unknown): Requirement | null {
   return { key, kind, name, count, included, source, evidence, resolution, done: v["done"], ...(parts ? {parts} : {}) };
 }
 
+function publicEvidenceUrl(url: string): boolean {
+  const parsed = checkPageUrl(url, {});
+  if (!parsed) return false;
+  return ![...parsed.searchParams.keys()].some(k => /(?:token|signature|credential|x-amz-|x-goog-|^sig$|^key$)/i.test(k));
+}
+
 function gift(v: unknown): Gift | null {
   if (!isObj(v)) return null;
   const id = str(v["id"], 40), name = str(v["name"], 120), number = int(v["number"], 100000);
@@ -45,6 +53,12 @@ function gift(v: unknown): Gift | null {
   const minutes = v["estimatedPrepMinutes"] === null ? null : int(v["estimatedPrepMinutes"], 600);
   if ((v["identifier"] !== null && identifier === null) || (v["question"] !== null && question === null) || (v["estimatedPrepMinutes"] !== null && minutes === null)) return null;
   const g: Gift = { id, number, name, identifier, identified: v["identified"], requirements: requirements as Requirement[], estimatedPrepMinutes: minutes, question, createdByEvent: "web" };
+  if (isObj(v.sourcePage)) {
+    const page = safePageUrl(v.sourcePage.url);
+    const kind = oneOf(v.sourcePage.kind, ["manufacturer", "listing"] as const);
+    // This browser-only state can display a public page. Its fields never authorize a fetch or sandbox run.
+    if (page && publicEvidenceUrl(page.url)) g.sourcePage = { ...page, ...(kind ? { kind } : {}) };
+  }
   if (v["lookup"] === "done") g.lookup = "done"; // a client can never smuggle in a pending lookup
   if (v.revision !== undefined) {
     const revision = int(v.revision, Number.MAX_SAFE_INTEGER);

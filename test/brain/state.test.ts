@@ -37,3 +37,30 @@ describe("cleanClientState", () => {
     expect(s.inventory).toEqual({ AAA: 3 });
   });
 });
+
+it("returns the product's source with EVIDENCE after a browser round trip", () => {
+  const example = { identified: true, product_name: "Example", model_or_identifier_if_visible: "Ex123",
+    batteries: [{type: "AA", count: 2, included: "no", evidence: "Requires two AA batteries."}],
+    tools: [], other_items: [], charge_needed: "unknown", account_or_app_setup: "unknown", assembly: "unknown",
+    estimated_prep_minutes: null, question_for_user: null };
+  const state = handleEvent(fresh(), {kind: "photo", eventId: "synthetic", extraction: example}).state;
+  const page = "https://manufacturer.example/manuals/Ex123.pdf";
+  state.gifts[0]!.sourcePage = {url: page, host: "manufacturer.example", region: null, kind: "manufacturer"};
+  const restored = cleanClientState(publicClientState(state), fresh)!;
+  const turn = handleEvent(restored, {kind: "text", eventId: "inspect", text: "EVIDENCE 1"});
+  expect(turn.replies.map(r => r.text).join(" ")).toContain(page);
+});
+
+it("keeps the household usable when a browser supplies a private or unsafe source link", () => {
+  const state = handleEvent(fresh(), {kind: "photo", eventId: "synthetic", extraction: {
+    identified: true, product_name: "Sample", model_or_identifier_if_visible: null, batteries: [], tools: [],
+    other_items: [], charge_needed: "unknown", account_or_app_setup: "unknown", assembly: "unknown",
+    estimated_prep_minutes: null, question_for_user: null,
+  }}).state;
+  for (const url of ["https://127.0.0.1/guide", "https://manual.example/doc?X-Amz-Signature=sample", "http://manual.example/doc"]) {
+    state.gifts[0]!.sourcePage = {url, host: "untrusted", region: null};
+    const clean = cleanClientState(publicClientState(state), fresh);
+    expect(clean?.gifts).toHaveLength(1);
+    expect(clean!.gifts[0]!.sourcePage).toBeUndefined();
+  }
+});

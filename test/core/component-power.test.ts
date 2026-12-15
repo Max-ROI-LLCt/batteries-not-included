@@ -78,3 +78,15 @@ describe("component battery evidence in a household",()=>{
     }
   });
 });
+
+it("moves an older saved optional backup entry out of required shopping without adding cells", () => {
+  const s = photo([total]);
+  const mandatory = s.gifts[0]!.requirements.find(r => r.kind === "battery")!;
+  const legacy = { ...mandatory, key: "battery:AA", name: "AA", count: 2, evidence: "Optional backup batteries: two AA cells." };
+  s.gifts[0]!.requirements.push(legacy);
+  s.gifts[0] = normalizeSavedGift(s.gifts[0]!);
+  expect(boardView(s).shopping.map(row => row.item)).toEqual(["AAA"]);
+  expect(s.gifts[0]!.optionalPowerNotes).toContain(legacy.evidence);
+  expect(s.inventory).toEqual({});
+  expect(normalizeSavedGift(s.gifts[0]!)).toEqual(s.gifts[0]!);
+});

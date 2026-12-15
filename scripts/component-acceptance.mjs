@@ -33,23 +33,36 @@ try {
     const home = await page.goto(origin + "/capabilities/machines", { waitUntil: "domcontentloaded" });
     assert.equal(home.status(), 200);
     assert.equal(new URL(page.url()).origin, origin);
-    const steps = await page.evaluate(async ({ initial, commands }) => {
-      let state = initial;
-      const steps = [];
-      for (const text of commands) {
-        const resp = await fetch("/api/brain", { method: "POST", headers: { "content-type": "application/json" },
-          body: JSON.stringify({ state, text }) });
-        if (!resp.ok) throw Error("Household step returned HTTP " + resp.status);
-        const turn = await resp.json();
-        if (turn.lookup !== "none") throw Error("Unexpected external lookup");
-        state = turn.state;
-        steps.push([state.inventory.AAA ?? 0, state.gifts[0]?.installation?.cells?.AAA ?? 0,
-          state.gifts[0]?.requirements.filter(r => r.kind === "battery").length]);
+    const source = "https://m.media-amazon.com/images/I/C1iYuJD1etS.pdf";
+    const camera = { ...state.gifts[0], name: "VTech KidiZoom Camera Pix Plus", identifier: "80-548900",
+      sourcePage: { url: source, host: "m.media-amazon.com", region: null, kind: "manufacturer" },
+      requirements: [{ ...battery(4, "no", "Batteries 4 X AA (AM-3/LR6) batteries (not included)"),
+        name: "AA", key: "battery:AA" }],
+    };
+    const journeys = await page.evaluate(async ({ initial, camera, commands }) => {
+      async function run(state, texts) {
+        const steps = [];
+        let answer = "";
+        for (const text of texts) {
+          const res = await fetch("/api/brain", { method: "POST", headers: { "content-type": "application/json" },
+            body: JSON.stringify({ state, text }) });
+          if (!res.ok) throw Error("Household step returned HTTP " + res.status);
+          const turn = await res.json();
+          if (turn.lookup !== "none") throw Error("Unexpected external lookup");
+          state = turn.state;
+          steps.push([state.inventory.AAA ?? 0, state.gifts[0]?.installation?.cells?.AAA ?? 0,
+            state.gifts[0]?.requirements.filter(r => r.kind === "battery").length]);
+          answer = turn.replies.map(r => r.text).join(" ");
+        }
+        return { steps, answer };
       }
-      return steps;
-    }, { initial: state, commands });
-    assert.deepEqual(steps, [[3,0,1], [1,2,1], [1,2,1], [3,0,1], [3,0,1]]);
-    console.log(origin, "PASS: component normalization, installation, SHOP, undo, SHOP.");
+      return { stock: await run(initial, commands), evidence: await run(camera, ["SHOP", "EVIDENCE 1"]) };
+    }, { initial: state, camera: { ...state, inventory: {}, gifts: [camera] }, commands });
+    assert.deepEqual(journeys.stock.steps, [[3,0,1], [1,2,1], [1,2,1], [3,0,1], [3,0,1]]);
+    const evidence = journeys.evidence.answer;
+    assert.ok(evidence.includes(source), "EVIDENCE must retain the saved public manual URL after SHOP");
+    assert.ok(evidence.includes("4 X AA"));
+    console.log(origin, "PASS: component normalization, installation, undo, and the saved source after SHOP.");
     await context.close();
   }
 } finally {

@@ -1,3 +1,4 @@
+import { componentRequirements, optionalPower, printedComponent, reconcileBatteries } from "./battery-evidence";
 import {setInstallation} from "./installation";
 import { currentGift, evidenceText, giftContext, taskPrompt } from "./gift-context";
 import {preparationWindow} from "./preparation-window";
@@ -340,29 +341,38 @@ function onCheck(s: HouseholdState, giftId: string, outcome: CheckOutcome): stri
   if (!g || s.optedOut) return [];
   if (!outcome.ok) return checkFailed(g, outcome.reason);
 
-  // Group verified statements by battery type; a page that states different counts for the same type is a conflict, not a guess.
-  const byType = new Map<string, Extract<CheckOutcome, { ok: true }>["findings"]>();
-  for (const f of outcome.findings) byType.set(f.type, [...(byType.get(f.type) ?? []), f]);
-  const usable: Extract<CheckOutcome, { ok: true }>["findings"] = [];
-  const conflicts: string[] = [];
-  for (const [type, list] of byType) {
-    const first = list[0]!;
-    if (list.every((f) => f.count === first.count && f.included === first.included)) usable.push(first);
-    else conflicts.push(type);
-  }
+  const optional = outcome.findings.filter(f => optionalPower(f.quote));
+  const mandatory = outcome.findings.filter(f => !optionalPower(f.quote));
+  const rows = reconcileBatteries(mandatory.map(f => ({ ...f, evidence: f.quote })));
+  const usable = rows.flatMap(row => row.count === null ? [] : [{
+    type: row.type, count: row.count, included: row.included, quote: row.evidence, parts: row.parts,
+  }]);
+  const conflicts = rows.filter(row => row.count === null).map(row => row.type);
   const prov = outcome.provenance;
   const record = (result: NonNullable<Gift["checked"]>["result"]) => ({ at: prov.retrievedAt, result, sha256: prov.sha256, sessionId: prov.sessionId, mode: prov.mode, bytes: prov.bytes, vmMs: prov.vmMs, url: prov.url });
   if (usable.length === 0) {
     if (conflicts.length) g.disputedBatterySizes = [...new Set([...(g.disputedBatterySizes ?? []), ...conflicts])];
     g.checked = record(conflicts.length > 0 ? "conflict" : "no_finding");
+    if (optional.length && g.sourcePage?.kind === "manufacturer") {
+      const notes = optional.map(f => f.quote);
+      g.optionalPowerNotes = [...new Set([...(g.optionalPowerNotes ?? []), ...notes])].slice(-12);
+      if (!mandatory.length) return [`The manufacturer describes optional power for ${g.name}. ${notes.join(" ")} It adds nothing to required shopping.`];
+    }
     return checkNoFinding(g, conflicts);
   }
   // Legacy pages have no publisher classification. A comparison is still valuable, but a retailer or
   // unclassified document must never overwrite a box label or become a manufacturer requirement.
-  const applied = g.sourcePage?.kind === "manufacturer" ? applyManufacturerBatteries(g, usable) : { gift: g, changes: [] };
-  const disagrees = usable.filter((f) => !applied.gift.requirements.some((r) =>
-    r.kind === "battery" && r.name === f.type && r.count === f.count && r.included === f.included && r.resolution === "confirmed"
-  )).map((f) => f.type);
+  const eligible = new Set(usable.map(row => row.type));
+  const verified = [...mandatory.filter(f => eligible.has(f.type)), ...optional];
+  const applied = g.sourcePage?.kind === "manufacturer" ? applyManufacturerBatteries(g, verified) : { gift: g, changes: [] };
+  const disagrees = usable.filter(f => !applied.gift.requirements.some(r => {
+    if (r.kind !== "battery" || r.name !== f.type) return false;
+    if (r.count === f.count && r.included === f.included &&
+        componentRequirements(r).every(part => part.resolution === "confirmed")) return true;
+    const subject = printedComponent(f.quote)?.toLowerCase();
+    return !!subject && r.parts?.some(part => part.name.toLowerCase() === subject && part.count === f.count &&
+      (f.included === "unknown" || part.included === f.included));
+  })).map(f => f.type);
   const updated = applied.changes.some((c) => !c.same);
   const unresolved = (g.disputedBatterySizes ?? []).filter(size => !usable.some(f => f.type === size));
   const disputedBatterySizes = [...new Set([...unresolved, ...conflicts, ...disagrees])];

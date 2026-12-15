@@ -3,7 +3,7 @@ import { componentRequirements } from "./battery-evidence";
 import { PREP_LABEL, type BatteryChange } from "./gifts";
 import { batteryLabel, countedBatteries } from "./text";
 import { computeReadiness, computeTonight } from "./readiness";
-import type { CheckOutcome, Gift, HouseholdState, PrepJob, Requirement, RequirementStatus, Source } from "./types";
+import type { BatteryPart, CheckOutcome, Gift, HouseholdState, PrepJob, Requirement, RequirementStatus, Source } from "./types";
 
 export const MAX_MESSAGES = 4;
 const MAX_CHARS = 450;
@@ -259,13 +259,17 @@ const STATED: Record<string, string> = { yes: "included", no: "not included", un
 type VerifiedCheck = Extract<CheckOutcome, { ok: true }>;
 export function checkResultText(g: Gift, state: HouseholdState, result: {
   changes: BatteryChange[];
-  findings: VerifiedCheck["findings"];
+  findings: Array<VerifiedCheck["findings"][number] & { parts?: BatteryPart[] }>;
   ids: VerifiedCheck["identifiers"];
   conflicts: string[];
   disagrees: string[];
 }): string[] {
   const { changes, findings, ids, conflicts, disagrees } = result;
-  const said = findings.map((r) => `${countedBatteries(r.type, r.count)} (${STATED[r.included]})`);
+  const said = findings.map(r => {
+    const parts = r.parts?.map(p => p.count + " for " + p.name + (r.included === "unknown" ? " (" + STATED[p.included] + ")" : ""));
+    return countedBatteries(r.type, r.count) + (parts?.length ? ": " + parts.join(", ") : "") +
+      (r.included === "unknown" && parts?.length ? "" : " (" + STATED[r.included] + ")");
+  });
   const idText = ids?.item ? ` (item ${ids.item})` : "";
   const head = `Checked in an isolated sandbox: ${pageLabel(g)} for ${g.name}${idText} says ${said.join(" and ")}.`;
   const link = g.sourcePage ? `\n${g.sourcePage.url}` : "";

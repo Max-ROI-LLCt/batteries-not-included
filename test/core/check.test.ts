@@ -145,3 +145,28 @@ describe("HELP advertises CHECK only when it is available to this chat", () => {
     expect(on).toMatch(/3 per day/);
   });
 });
+
+describe("scoped manufacturer findings through the CHECK command", () => {
+  const robot = {type: "AAA", count: 3, included: "no" as const, quote: "Botley requires (3) three AAA batteries."};
+  const remote = {type: "AAA", count: 2, included: "no" as const, quote: "The Remote Programmer requires (2) two AAA batteries."};
+  const apply = (state: HouseholdState, findings: Array<typeof robot>, id: string) =>
+    step(state, {kind: "check", eventId: id, giftId: "gift-1", outcome: ok(findings)});
+  it("uses both named parts, preserves their citations, and keeps a later remote-only confirmation scoped", () => {
+    const result = apply(withGift(), [robot, remote, remote], "verified-pair");
+    const gift = result.state.gifts[0]!;
+    expect(gift.checked?.result).toBe("updated");
+    expect(gift.requirements.find(r => r.name === "AAA")?.count).toBe(5);
+    expect(texts(result).join(" ")).toContain("3 for Botley");
+    expect(texts(result).join(" ")).toContain("2 for Remote Programmer");
+    const later = apply(result.state, [remote], "same-remote");
+    expect(later.state.gifts[0]!.disputedBatterySizes).not.toContain("AAA");
+    expect(later.state.gifts[0]!.requirements.find(r => r.name === "AAA")?.count).toBe(5);
+  });
+  it("keeps same-size but separately included cells outside mandatory shopping totals", () => {
+    const result = step(withGift(), {kind: "check", eventId: "mixed-inclusions", giftId: "gift-1",
+      outcome: ok([{...robot, included: "yes", quote: "Botley requires three AAA batteries (included)."}, remote])});
+    const shop = step(result.state, {kind: "text", eventId: "shop", text: "SHOP"});
+    expect(texts(shop).join(" ")).toMatch(/buy 2/i);
+    expect(result.state.gifts[0]!.disputedBatterySizes).not.toContain("AAA");
+  });
+});
