@@ -1,3 +1,4 @@
+export { PilotDocument } from "../luxor/pilot-relay";
 import { handleRequest, type AppEnv } from "./handler";
 import { handleOps, type OpsEnv } from "./ops";
 import { handleWebhook, type WebhookEnv } from "../linq/webhook";

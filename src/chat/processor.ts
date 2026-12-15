@@ -22,6 +22,7 @@ const MEDIA_TRANSIENT_ATTEMPTS = 3;
 const VISION_SECOND_TRY_BEFORE_MS = 6_000;
 
 export interface ProcessorDeps {
+  delegated?:{respond(text:string):Promise<string>;revoke():Promise<void>};
   storage: ChatStorage;
   now(): number;
   sender: Sender;
@@ -134,13 +135,19 @@ export class ChatProcessor {
     }
 
     // 3. Apply the event to chat state exactly once (duplicate-aware) and persist state + reply plan.
+    const delegatedText=job.kind==="text" && /^(?:SHARE|CONFIRM) (?:p-)?[a-f0-9]{24}(?: |$)/i.test(job.text??"");
+    if(delegatedText && !alreadyApplied && !s.getState()?.optedOut && !job.delegatedReply){
+      job.delegatedReply=this.d.delegated?await this.d.delegated.respond(job.text!):"Job clarification is currently closed.";
+      s.putJob(job);
+    }
     const event: InboundEvent =
-      job.kind === "text"
+      delegatedText ? {kind:"delegated_reply",eventId:job.eventId,message:job.delegatedReply??""} : job.kind === "text"
         ? { eventId: job.eventId, kind: "text", text: job.text ?? "" }
         : {
             eventId: job.eventId,
             kind: "photo",
             extraction: job.vision?.state === "done" ? job.vision.extraction : null,
+            issue: job.vision?.state === "failed" ? job.vision.issue : undefined,
             unavailable: job.vision?.state === "failed" && job.vision.reason === "unavailable",
           };
     const checkOn = this.d.check !== undefined && (this.d.check.mode === "on" || job.owner === true);
@@ -171,13 +178,18 @@ export class ChatProcessor {
       this.observe(job, "persist", result.state.gifts.length > previousCount ? "added" :
         job.vision?.state === "done" && parseExtraction(job.vision.extraction).ok && !result.state.optedOut ? "processed" : "no_add");
 
-    // 4. Send each unsent reply with its stable idempotency key.
+    // Revoke a shared answer even when delivery of the STOP/DELETE acknowledgment is delayed.
+    let revokePending=false;
+    if(this.d.delegated && (cmd==="stop" || cmd==="delete")){
+      try {await this.d.delegated.revoke();} catch {revokePending=true;}
+    }
     let status = await this.sendAll(job, job.eventId, result.replies);
     if (status === "retry") return "retry";
+    if (revokePending) {this.backoff(job);return "retry";}
 
     // 4b. Photo of a gift whose box did not settle its power needs: automatic online lookup (checkpointed; the result
     //     is a separate, duplicate-safe event with its own idempotency keys). Skipped if the user opted out or sends were dropped.
-    if (status === "ok" && job.kind === "photo" && this.d.lookup) {
+    if (status === "ok" && this.d.lookup && (job.kind === "photo" || job.kind === "text")) {
       const giftId =
         job.lookup?.giftId ?? s.getState()?.gifts.find((g) => g.lookup === "pending" && g.createdByEvent === job.eventId)?.id;
       if (giftId) {
@@ -303,10 +315,12 @@ export class ChatProcessor {
     const g = s.getState()?.gifts.find((x) => x.id === giftId);
     let finding: LookupFinding | null = null;
     if (g) {
+      job.lookup = { giftId, finding: null };
+      s.putJob(job);
       if (await lookup.budget()) {
         const t0 = this.d.now();
         let r = await lookup.run(g.name, g.identifier);
-        if (!r.ok && r.retryable && this.d.now() - t0 < 6_000) r = await lookup.run(g.name, g.identifier);
+        if (!r.ok && r.retryable && this.d.now() - t0 < 6_000 && await lookup.budget()) r = await lookup.run(g.name, g.identifier);
         await this.d.recordMetric("lookup", r.ms, r.ok);
         this.d.log("lookup", { ok: r.ok, why: r.why, ms: r.ms });
         finding = r.ok ? r.finding : null;
@@ -325,14 +339,14 @@ export class ChatProcessor {
 
   private async readPhoto(job: Job): Promise<"ok" | "retry"> {
     const { storage: s } = this.d;
-    const fail = (reason: "unreadable" | "unavailable") => {
-      job.vision = { state: "failed", reason };
+    const fail = (issue: import("../core/types").PhotoIssue) => {
+      job.vision = { state: "failed", issue, reason: issue === "budget" || issue === "reader" ? "unavailable" : "unreadable" };
       if (job.media) job.media.url = null;
       s.putJob(job);
       return "ok" as const;
     };
     const url = job.media?.url ?? null;
-    if (!url) return fail("unreadable");
+    if (!url) return fail("download");
 
     const mime = (value?: string) => /^(?:image\/(?:jpeg|png|gif|webp|heic|heif|tiff))$/.test(value ?? "") ? value!.slice(6) : "other";
     this.observe(job, "declared", mime(job.media?.declared));
@@ -347,7 +361,7 @@ export class ChatProcessor {
         return "retry";
       }
       this.d.log("media_rejected", { reason: m.reason });
-      return fail("unreadable");
+      return fail(m.reason === "too_large" ? "size" : m.reason === "type" ? "format" : "download");
     }
 
     this.observe(job, "sniffed", mime(m.mime), 0, this.d.now() - start);
@@ -355,7 +369,7 @@ export class ChatProcessor {
     if (!(await this.d.visionBudget())) {
       this.observe(job, "budget", "exhausted");
       this.d.log("vision_budget_exhausted");
-      return fail("unavailable");
+      return fail("budget");
     }
 
     this.observe(job, "budget", "admitted");
@@ -382,7 +396,7 @@ export class ChatProcessor {
       return "ok";
     }
     this.d.log("vision_failed", { kind: v.kind, status: v.status ?? 0 });
-    return fail(v.kind === "bad_output" ? "unreadable" : "unavailable");
+    return fail(v.kind === "bad_output" ? "unreadable" : "reader");
   }
 
   private markSent(eventId: string, key: string): void {

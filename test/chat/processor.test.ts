@@ -371,6 +371,22 @@ describe("sequencing and housekeeping", () => {
 describe("automatic lookup stage", () => {
   async function start() { h.p.enqueue(h.text("e0", "START")); await h.drain(); h.sends.length = 0; }
 
+  it("explains a failed photo, researches the supplied name and deduplicates its delivery", async () => {
+    await start();
+    h.mediaResult = { ok:false, reason:"network" };
+    h.p.enqueue(h.photo("image")); await h.drain();
+    h.p.enqueue(h.text("why", "Why can you not read photos?")); await h.drain();
+    expect(h.sends.at(-1)?.text).toMatch(/retrieve.*attachment.*gift name/i);
+    expect(h.storage.getState()?.gifts).toHaveLength(0);
+    const message=h.text("named","It's Zeta Widget Brain Rot Brian");
+    h.p.enqueue(message); await h.drain();
+    h.p.enqueue(message); await h.drain();
+    expect(h.lookupCalls).toBe(1);
+    expect(h.visionCalls).toBe(0);
+    expect(h.storage.getState()?.gifts).toHaveLength(1);
+    expect(h.sends.map(s=>s.text).join(" ")).toMatch(/3 AA batteries/);
+  });
+
   it("photo with no power info: vision, immediate reply, lookup, then a sourced second reply; one search, one vision", async () => {
     await start();
     h.visionScript = [visionOk(NO_INFO)];
@@ -537,6 +553,9 @@ describe("Christmas Eve Board link", () => {
     expect(new Set(linkMsgs.map((s) => s.text)).size).toBe(1);
     expect(calls.issued).toBe(1);
     expect(h.sends.map((s) => s.text).join(" ")).toMatch(/Text BOARD again for a new link/);
+    expect(JSON.stringify(h.storage.getState())).not.toContain("/b/");
+    h.p.enqueue(h.text("e1", "BOARD")); await h.drain();
+    expect(calls.issued).toBe(1); // a late duplicate must leave the delivered link usable
   });
   it("each new BOARD message rotates; DELETE and STOP revoke", async () => {
     const calls = withBoard();
@@ -685,4 +704,17 @@ describe("sandbox CHECK stage (fakes: proves staging, caps, idempotency, never a
     expect(kinds).toContain("check_completed");
     expect(kinds.filter((k) => !/^[a-z_]+$/.test(k))).toEqual([]);
   });
+});
+
+it("records operational stages for a refused vision request without retaining request data in the trace", async () => {
+  const h = new Harness();
+  const stages: unknown[][] = [];
+  h.deps.observePhoto = async (...args) => { stages.push(args); };
+  h.visionScript = [{ ok: false, kind: "http", status: 400, retryable: false, detail: "private provider text", ms: 817 }];
+  h.p.enqueue(h.photo("envelope", "https://cdn.linqapp.com/private?signature=secret"));
+  await h.drain();
+  expect(stages.map(row => row.slice(1,4))).toContainEqual(["provider", "http", 400]);
+  expect(stages.map(row => row.slice(1,3))).toContainEqual(["persist", "no_add"]);
+  expect(JSON.stringify(stages)).not.toMatch(/secret|private|signature|envelope|chat_1|447700/);
+  expect(h.visionCalls).toBe(1);
 });

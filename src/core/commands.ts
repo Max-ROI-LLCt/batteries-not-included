@@ -9,7 +9,7 @@ export type Command =
   | { type: "shop" }
   | { type: "store" }
   | { type: "invite" }
-  | { type: "tonight" }
+  | { type: "tonight"; minutes?:number }
   | { type: "board" }
   | { type: "mirror"; on: boolean }
   | { type: "check"; arg: string }
@@ -57,6 +57,9 @@ export function parseCommand(text: string): Command {
   if (["shop", "shopping", "shopping list", "show my shopping list", "what to buy", "what do i need to buy", "what should i buy", "what do i need to get"].includes(request)) {
     return { type: "shop" };
   }
+  const budget=/\b(\d{1,3})\s*(?:minutes?|mins?)\b/.exec(request);
+  if (budget && /\b(?:tonight|prep(?:are|aration)?|what (?:can|should|do) i do|what do i need to do|how much can i get done)\b/.test(request) && Number(budget[1])>0)
+    return {type:"tonight",minutes:Number(budget[1])};
   if (["tonight", "tonight's list", "tonights list", "what to do tonight", "to do tonight", "what do i do tonight", "what should i do tonight", "tonight's tasks"].includes(request)) {
     return { type: "tonight" };
   }

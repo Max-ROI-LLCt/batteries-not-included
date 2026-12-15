@@ -72,6 +72,7 @@ export interface Requirement {
 }
 
 export interface Gift {
+  namedAfterPhoto?: boolean;
   id: string;
   /** User-facing, monotonically increasing, never reused (REMOVE 2). */
   number: number;
@@ -108,7 +109,10 @@ export interface EventRecord {
   sentKeys: string[];
 }
 
+export type PhotoIssue = "budget" | "format" | "size" | "download" | "reader" | "unreadable";
+
 export interface HouseholdState {
+  lastPhotoIssue?: PhotoIssue;
   version: 1;
   nextGiftNumber: number;
   gifts: Gift[];
@@ -158,6 +162,7 @@ export type CheckOutcome =
   | { ok: false; reason: "budget" | "limit" | "unavailable" | "timeout" | "document" | "unreadable" };
 
 export type InboundEvent =
+  | {kind:"delegated_reply"; eventId:string;message:string}
   | { eventId: string; kind: "text"; text: string }
   /** Applies the result of a sandbox CHECK for a gift. */
   | { eventId: string; kind: "check"; giftId: string; outcome: CheckOutcome }
@@ -170,6 +175,7 @@ export type InboundEvent =
       extraction: unknown;
       /** The photo could not be read because our reader was unavailable (outage, timeout, budget), not because it was unclear. */
       unavailable?: boolean;
+      issue?: PhotoIssue;
     };
 
 export interface HandleResult {

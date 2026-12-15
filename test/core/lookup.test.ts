@@ -44,7 +44,7 @@ describe("automatic lookup in the core", () => {
     expect(all).not.toMatch(/Name corrected/); // the verified name is simply used
     expect(all).toContain("https://zeta.example/en-US/products/zeta-brain-rot-brian"); // exact page, no fragment
     expect(all).not.toContain("#specs");
-    expect(g.sourcePage).toEqual({ url: "https://zeta.example/en-US/products/zeta-brain-rot-brian", host: "zeta.example", region: "US" });
+    expect(g.sourcePage).toEqual({ kind: "manufacturer", url: "https://zeta.example/en-US/products/zeta-brain-rot-brian", host: "zeta.example", region: "US" });
     expect(texts(b)[1]).toMatch(/Nothing to buy for this one: the batteries come in the box/);
     expect(all).not.toMatch(/unknown/i);
     expect(b.state.pending).toBeNull(); // nothing left to ask

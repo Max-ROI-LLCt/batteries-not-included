@@ -1,3 +1,4 @@
+import { BOARD_ORIGIN } from "../../src/site";
 import { describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -58,7 +59,7 @@ describe("board import: refuses anything that could leak the board or call out",
 });
 
 describe("/board serves an imported page under the board CSP", () => {
-  it("serves the imported HTML and script with private headers and a same-origin-only CSP", async () => {
+  it("serves the imported HTML and script with private headers and a per-document script nonce", async () => {
     vi.resetModules();
     const r = importBoard({ html: read("index.html")!, readLocal: read });
     if (!r.ok) throw new Error("fixture");
@@ -68,11 +69,13 @@ describe("/board serves an imported page under the board CSP", () => {
     const secretHash = await sha256Hex("s".repeat(43));
     const cookie = await signSession("salt-salt-salt-salt-salt-salt-12", { chatId: "c".repeat(32), secretHash, expiresAt: Date.now() + 60_000 });
     const env = { BOARD_ENABLED: "1", ID_SALT: "salt-salt-salt-salt-salt-salt-12", CHAT: { getByName: () => ({ boardCheck: async () => ({ expiresAt: Date.now() + 60_000 }) }) } } as never;
-    const page = await handleBoard(new Request("https://b.example/board", { headers: { cookie: `__Host-bni_board=${cookie}` } }), env);
+    const page = await handleBoard(new Request(BOARD_ORIGIN + "/board", { headers: { cookie: `__Host-bni_board=${cookie}` } }), env);
     expect(page.status).toBe(200);
-    expect(page.headers.get("content-security-policy")).toMatch(/script-src 'self'/);
+    const nonce = (await page.text()).match(/nonce="([\w-]{43})" src="\/board\.js"/)?.[1];
+    expect(nonce).toBeDefined();
+    expect(page.headers.get("content-security-policy")).toContain(`script-src 'nonce-${nonce}' 'strict-dynamic'`);
     expect(page.headers.get("cache-control")).toMatch(/no-store/);
-    const js = await handleBoard(new Request("https://b.example/board.js"), env);
+    const js = await handleBoard(new Request(BOARD_ORIGIN + "/board.js"), env);
     expect(js.status).toBe(200);
     expect(await js.text()).toContain("/api/board");
     vi.doUnmock("../../src/board/ui");

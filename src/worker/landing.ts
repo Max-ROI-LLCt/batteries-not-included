@@ -2,6 +2,7 @@
 // live. The text number and START button appear ONLY when LINQ_PHONE_NUMBER is configured.
 // Voice: warm and consumer-facing. Structure and rigor follow the Kingan Logic family
 // (numbered sections, Human | Machine entrances, labelled illustration, explicit rules of confidence).
+import { START_QR, QR_LINE } from "./start-qr";
 import { buildSample } from "./sample";
 import type { PublicTurn } from "./mirror";
 
@@ -21,7 +22,7 @@ export function displayNumber(e164: string): string {
 const esc = (s: string) =>
   s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
-export const REPO_URL = "https://github.com/tlogandavis-crypto/batteries-not-included";
+export const REPO_URL = "https://github.com/Max-ROI-LLCt/batteries-not-included";
 
 const CSS = `
 :root{color-scheme:light dark;--bg:#fbf6ea;--fg:#17261f;--muted:#4a574f;--card:#fffdf7;--line:#e3d9bf;--accent:#b3261e;--accent-fg:#fff;--green:#1d4d3a;--gold:#b9831b;--ok:#17653a;--warn:#7a4b00;--warnbg:#fff0d0;--bubble:#e9e9ee;--bubble-fg:#1a1a1f;--me:#2f7bf6;--me-fg:#fff}
@@ -53,6 +54,8 @@ h3{font-size:1.1rem;margin:.2rem 0 .35rem}
 .lede{font-size:1.2rem;color:var(--muted);margin:0 0 1.5rem;max-width:34rem}
 .cta{display:inline-flex;align-items:center;justify-content:center;min-height:3.25rem;padding:.8rem 1.6rem;border-radius:.8rem;background:var(--accent);color:var(--accent-fg);font-weight:800;font-size:1.1rem;text-decoration:none}
 .cta[aria-disabled="true"]{background:transparent;color:var(--muted);border:2px dashed var(--line);cursor:not-allowed}
+.start-qr{display:none}@media(min-width:760px){.start-qr{display:inline-flex;align-items:center;gap:.8rem;margin-top:1rem;color:var(--muted)}.start-qr svg{width:112px;height:112px}}
+@media(max-width:759px){.art{display:none}}
 .number{margin:.75rem 0 0;color:var(--muted)}
 .number strong{color:var(--fg);font-size:1.15rem}
 .status{margin:1rem 0 0;padding:.8rem 1rem;border-radius:.8rem;background:var(--warnbg);color:var(--warn);font-weight:600;max-width:34rem}
@@ -110,7 +113,16 @@ const ART = `<svg viewBox="0 0 240 260" role="img" aria-label="A wrapped gift bo
 
 const MARK = `<svg viewBox="0 0 32 32" aria-hidden="true"><rect x="3" y="12" width="26" height="17" rx="3" fill="#b3261e"/><rect x="14" y="12" width="4" height="17" fill="#f1c35a"/><rect x="1" y="8" width="30" height="7" rx="2" fill="#c93a31"/><rect x="14" y="8" width="4" height="7" fill="#f1c35a"/><path d="M17 1 12 8h4l-1 5 6-8h-4z" fill="#f1c35a"/></svg>`;
 
+export function christmasCampaign(now:number,timeZone:string):boolean {
+  try {
+    const parts=new Intl.DateTimeFormat("en-US",{year:"numeric",month:"numeric",day:"numeric",timeZone}).formatToParts(now);
+    const part=(name:string)=>Number(parts.find(p=>p.type===name)?.value);
+    return part("year")===2026 && part("month")===12 && part("day")<=25;
+  } catch { return false; }
+}
 export interface LandingOptions {
+  now?:number;
+  timeZone?:string;
   phone: string | null;
   version: string;
   /** Result of a real storage round-trip made while rendering this page. */
@@ -131,9 +143,9 @@ export const MS_SLUG = "batteries-not-included";
 
 export function renderLanding(opts: LandingOptions): string {
   const { phone, version, storageOk } = opts;
+  const christmas=christmasCampaign(opts.now??Date.now(),opts.timeZone??"America/Chicago");
   const turns = opts.turns ?? [];
   const stats = opts.stats ?? null;
-  const launched = phone !== null;
   const sample = buildSample();
 
   const cta = phone
@@ -153,8 +165,8 @@ export function renderLanding(opts: LandingOptions): string {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Batteries Not Included — know what each gift needs before Christmas morning</title>
-<meta name="description" content="Text a photo of a gift's box and find out the batteries, tools and setup it needs before your child can play with it.">
+<title>Batteries Not Included — Everything you need. Before you need it.</title>
+<meta name="description" content="Text a gift name or photo and find out the batteries, tools and setup it needs before your child can play with it.">
 <meta name="theme-color" content="#1d4d3a">
 <link rel="icon" href="data:,">
 <link rel="alternate" type="text/plain" href="/llms.txt" title="Machine-readable summary">
@@ -165,58 +177,30 @@ export function renderLanding(opts: LandingOptions): string {
 <div class="wrap">
 <nav class="top" aria-label="Main">
 <a class="brand" href="/">${MARK}<span>Batteries Not Included</span></a>
-<div class="toggle" role="group" aria-label="Audience"><span aria-current="page">Human</span><a href="/llms.txt">Machine</a></div>
+
 <div class="links"><a href="#how">How it works</a><a href="/try/">Try a household</a><a href="/privacy">Privacy</a></div>
 </nav>
 
 <main id="main">
 <div class="hero">
 <div>
-<p class="eyebrow">Kingan Logic · Merry Shipmas 2026</p>
-<h1>Everything under the tree <em>works</em> on Christmas morning.</h1>
-<p class="lede">Text a photo of a gift's box. Find out the batteries, tools and setup it needs, before your child can play with it.</p>
+<p class="eyebrow">By Kingan Logic</p>
+<h1>${christmas?"Everything under the tree <em>works</em> on Christmas morning.":"Everything you need. <em>Before you need it.</em>"}</h1>
+<p class="lede">${christmas?"Text a photo of the gift or its box, or send its name. Get one list of batteries, tools and setup jobs for Christmas morning.":"Text a product photo or name. Find the batteries, tools and setup you need for a birthday, a trip or an ordinary shopping run."}</p>
 ${cta}
+${phone === QR_LINE ? '<a class="start-qr" href="/start-qr.svg" aria-label="Open the scannable START code">' + START_QR + '<span>Scan to open a text</span></a>' : ""}
 </div>
 <div class="art">${ART}</div>
 </div>
 
 <section id="how" aria-labelledby="how-h">
-<p class="label">01 / How it works</p>
 <h2 id="how-h">One text per gift. One plan for all of them.</h2>
-<div class="grid three">
-<div class="card"><span class="n">01</span><h3>Text a photo</h3><p>Snap the gift's box and send it. No app and no signup.</p></div>
-<div class="card"><span class="n">02</span><h3>Get what it needs</h3><p>Batteries, tools, charging, assembly and app setup, and a plain question when something can't be read.</p></div>
-<div class="card"><span class="n">03</span><h3>Hand off the store run</h3><p>Say “I have 4 AA,” then ask “What should I pick up?” Forward the shopping note to whoever is at the store. Your private board stays in your chat.</p></div>
-</div>
-<p>It never buys anything for you.</p>
+<p>Tell us what’s in your drawer. Ask “What should I pick up?” for a shopping note you can forward, or “What do I need to do tonight?” for your prep list.</p>
+<p><a href="/try/">Try the example household</a> and see what changes when you already own two batteries.</p>
 </section>
-
-${opts.boardPublic === true ? `<section id="board" aria-labelledby="board-h">
-<p class="label">On a bigger screen</p>
-<h2 id="board-h">Text BOARD for your Christmas Eve board.</h2>
-<div class="grid three">
-<div class="card"><span class="n">01</span><h3>Your list, on a page</h3><p>Gifts with where each requirement came from, the combined shopping list, and tonight's jobs, in one page that opens on your phone.</p></div>
-<div class="card"><span class="n">02</span><h3>Tick things off</h3><p>Say what you already own, mark a tool or a job done. It is the same list you get by text, so LIST and SHOP match what the page shows.</p></div>
-<div class="card"><span class="n">03</span><h3>Private by link</h3><p>The link is only for you and works for 7 days. Text BOARD again for a new one, which turns the old one off. DELETE or STOP turns it off too. Anyone who has the link can see your list, so keep it to yourself.</p></div>
-</div>
-<p>It is not shown in the public activity list, and it never buys anything.</p>
-</section>
-` : ""}${opts.checkPublic === true ? `<section id="check" aria-labelledby="check-h">
-<p class="label">Double-check</p>
-<h2 id="check-h">Not sure? Text CHECK.</h2>
-<div class="grid three">
-<div class="card"><span class="n">01</span><h3>It checks the source</h3><p>For a gift you've added, it opens the saved product page and identifies a known maker or retailer source. You get the link, so you can read it yourself.</p></div>
-<div class="card"><span class="n">02</span><h3>In a locked-down sandbox</h3><p>A copy of that public page goes to a separate, throwaway computer that exists for that one job and is shut down afterwards. Your photos and messages never go there.</p></div>
-<div class="card"><span class="n">03</span><h3>Confirmed before it counts</h3><p>The sandbox reports the exact sentence it found. Our own code then checks that very sentence is on the page. A maker's document can update the list. For a retailer listing, you get a comparison with what you have.</p></div>
-</div>
-<p>Text <strong>CHECK</strong> or <strong>CHECK 2</strong> (the gift number). Up to 3 checks per chat per day.</p>
-</section>
-` : ""}
 <section aria-labelledby="reply-h">
-<p class="label">02 / What a reply looks like</p>
-<h2 id="reply-h">What will your gifts need?</h2>
-<p><a href="/try/">Try the example household</a> to change the battery drawer, check a missing box or compare conflicting sources.</p>
-<p class="illus"><strong>Illustration</strong> A made-up toy, not a real conversation and not a real person. These replies are produced by the same readiness code that will answer real texts.</p>
+<h2 id="reply-h">Four batteries needed. Two already in the drawer.</h2>
+<p class="illus"><strong>Illustration</strong> A made-up gift, not a real conversation.</p>
 <div class="chat" role="img" aria-label="Illustrated text conversation about a made-up toy">
 <div class="b me photo">[${esc(sample.photoCaption)}]</div>
 ${bubbles(sample.firstReplies)}
@@ -225,36 +209,22 @@ ${bubbles(sample.secondReplies)}
 </div>
 </section>
 
-<section aria-labelledby="rules-h">
-<p class="label">03 / Rules of confidence</p>
-<h2 id="rules-h">Clear answers, including when the answer is "I don't know."</h2>
-<div class="grid three">
-<div class="card"><span class="n">01</span><h3>Printed means confirmed</h3><p>A battery type or count is only stated as fact when it's backed by what's on the box.</p></div>
-<div class="card"><span class="n">02</span><h3>Unknown is never zero</h3><p>If the box doesn't say, it asks. A missing count is never counted as "none needed".</p></div>
-<div class="card"><span class="n">03</span><h3>Guesses are labeled</h3><p>An estimate is called an estimate, and it can't make a gift look ready.</p></div>
-</div>
+<section aria-labelledby="confidence-h">
+<h2 id="confidence-h">See what’s confirmed and what still needs a check.</h2>
+<p>A legible product label or a verified source can establish a requirement. If sources disagree, the disputed quantity stays off the buy list until it’s resolved.</p>
+${opts.checkPublic ? `<details id="check"><summary>Not sure? Text CHECK.</summary><p>CHECK 2 checks the saved public source for gift 2. Our own code then checks that very sentence is on the page. Your private photos stay out of the check. Up to 3 checks per chat per day.</p></details>` : ""}
+${opts.boardPublic ? `<details id="board"><summary>${christmas?"Text BOARD for your Christmas Eve board.":"Text BOARD for your private preparation board."}</summary><p>You can print a preparation guide or a supplies-only battery sheet from the board. In your text conversation, ask “I have 45 minutes. What do I need to do?” for a plan.</p><p>Your private link works for 7 days. Anyone who has the link can see your list. Text BOARD again to replace it, or STOP or DELETE to turn it off.</p></details>` : ""}
 </section>
-
-<section aria-labelledby="two-h">
-<p class="label">04 / Two entrances</p>
-<h2 id="two-h">For parents. For machines.</h2>
-<div class="grid two">
-<div class="card"><h3>For people</h3><p>Texting is the product.${launched ? " Tap the button at the top to start." : " When the line opens, this page will show the number and a one-tap button."} Or try it right here in the web test.</p></div>
-<div class="card"><h3>For machines</h3><p>A plain-text summary of what is live and what is not, for agents and tools. <a href="/llms.txt">/llms.txt</a></p></div>
-</div>
-</section>
-
 <section id="try" aria-labelledby="try-h">
-<p class="label">05 / Try it on the web</p>
-<h2 id="try-h">No iPhone? Try the real thing here.</h2>
+<h2 id="try-h">Try it in your browser</h2>
 <p>This runs the same readiness code that answers texts, with no login and no number to give. Nothing is saved on our servers: photos are sent to our AI reader and web lookup, then discarded, and your list lives only in this browser tab. It can't send any message to anyone.</p>
 <div class="card">
 <div class="chips" role="group" aria-label="Quick commands"><button class="btn" type="button" data-cmd="LIST">LIST</button><button class="btn" type="button" data-cmd="What should I pick up?">What should I pick up?</button><button class="btn" type="button" data-cmd="TONIGHT">TONIGHT</button><button class="btn" type="button" data-cmd="I have 12 AA">I have 12 AA</button></div>
 <form class="wt" id="wt-form" autocomplete="off">
 <label for="wt-text" class="vh">Message</label>
-<input type="text" id="wt-text" maxlength="500" placeholder="Type a message, e.g. LIST or DONE charge">
+<input type="text" id="wt-text" maxlength="500" placeholder="Type a gift name, model, or question">
 <button class="btn primary" id="wt-send" type="submit">Send</button>
-<label class="btn" for="wt-photo">Add a box photo</label><input id="wt-photo" type="file" accept="image/*" class="vh">
+<label class="btn" for="wt-photo">Add a gift photo</label><input id="wt-photo" type="file" accept="image/*" class="vh">
 <button class="btn" id="wt-reset" type="button">Start over</button>
 </form>
 <p id="wt-status" role="status"></p>
@@ -264,7 +234,6 @@ ${bubbles(sample.secondReplies)}
 </section>
 
 <section id="activity" aria-labelledby="act-h">
-<p class="label">06 / Live activity</p>
 <h2 id="act-h">The last five real moments.</h2>
 <p>Generic lines only: never a message, a gift name, a photo or a number. Nothing here is made up, and it stays empty until real people use the line. Prefer data? <a href="/api/turns">/api/turns</a>. Text <strong>MIRROR OFF</strong> to keep your own activity out.</p>
 <div class="card">
@@ -275,34 +244,15 @@ ${turns.length === 0 ? '<li class="empty">No live conversations yet. This list o
 </div>
 </section>
 
-<section aria-labelledby="status-h">
-<p class="label">07 / Status</p>
-<h2 id="status-h">What is live today.</h2>
-<div class="card">
-<dl class="state">
-<dt class="${launched ? "yes" : "warn"}">${launched ? "Texting" : "Not yet"}</dt><dd>${launched ? "Live. Text START to the number above." : "Texting has not opened."}</dd>
-<dt class="yes">Live</dt><dd>This page, the web test, the activity feed and a health check at <a href="/api/health">/api/health</a>.</dd>
-${opts.boardPublic === true ? '<dt class="yes">Live</dt><dd>BOARD: a private page for your gifts, shopping list and tonight\'s jobs.</dd>' : ""}
-${opts.checkPublic === true ? '<dt class="yes">Live</dt><dd>CHECK: check a gift\'s batteries against the saved product page in an isolated sandbox.</dd>' : ""}
-<dt>Storage</dt><dd>${storage}</dd>
-<dt>Version</dt><dd>${esc(version)}</dd>
-</dl>
-<p>Nothing on this page is a real customer message, a made-up statistic or sample data presented as real. The one illustration above is labeled.</p>
-</div>
-</section>
-
 <section id="privacy" aria-labelledby="priv-h">
-<p class="label">08 / Privacy</p>
-<h2 id="priv-h">Plain-language privacy.</h2>
-<div class="grid two">
-<div class="card"><h3>This page</h3><p>We set no cookies and collect nothing about you ourselves. This page loads the competition's visit counter (<code>app.merryshipmas.com/u.js</code>), which keeps a random visitor ID in your browser and sends it, with the project name, to the competition so it can count visits. It never sees your photos or messages. The host's own analytics beacon is blocked. Cloudflare's agent bridge script for AI tools may load; it sets no cookies.</p></div>
-<div class="card"><h3>Texting</h3><p>You text first. Text DELETE to erase your gift list, or STOP to end the conversation, any time. For adults only: please don't send photos of children. The text message provider may keep messages under its own policy, so we can't promise it keeps none. <a href="/privacy">Read the full privacy notice.</a></p></div>
-</div>
+<h2 id="priv-h">Your household stays yours.</h2>
+<p>You text first. Send STOP to stop messages or DELETE to erase your list. Please send photos of products only. The competition counts visits to this page. <a href="/privacy">Read the privacy notice</a>.</p>
 </section>
 </main>
 
 <footer>
-<p>© 2026 Kingan Logic · Built for NERDCONF Merry Shipmas 2026 · <a href="/privacy">Privacy</a> · <a href="${REPO_URL}">Source on GitHub</a> · <a href="/llms.txt">Machine summary</a></p>
+<p>© 2026 Kingan Logic · Built for NERDCONF Merry Shipmas 2026 · <a href="/privacy">Privacy</a> · <a href="${REPO_URL}">Source on GitHub</a> · <a href="/readiness/llms.txt">Machine instructions</a> · <a href="/evidence/#purchase">Paid plan and evidence</a> · <a href="/llms.txt">Machine summary</a></p>
+<p><small>Version ${esc(version)} · <a href="/api/health">Service health</a> · Storage ${storage}</small></p>
 </footer>
 </div>
 <script src="/app.js" defer></script>
@@ -317,7 +267,7 @@ export function renderLlmsTxt(opts: { phone: string | null; version: string }): 
   const { phone, version } = opts;
   return `# Batteries Not Included — Kingan Logic
 
-> Text a photo of a gift's box. Get the batteries, tools and setup it needs, one household shopping list, and one plan for tonight. Built for NERDCONF Merry Shipmas 2026.
+> Text a gift name or photo. Get the batteries, tools and setup it needs, one household shopping list, and one plan for tonight. Built for NERDCONF Merry Shipmas 2026.
 
 Status: ${phone ? "LIVE (texting open)" : "PRE-LAUNCH (texting not open)"}. Version ${version}.
 ${phone ? `Texting line: ${phone} (iMessage/RCS/SMS; send START first, the line cannot start a conversation).` : "Texting is not live. No phone number is published yet."}
@@ -327,12 +277,16 @@ Nothing on this site is a real customer message, review, telemetry or sample pre
 - GET /  — landing page (HTML), including a no-login web test and the live activity list.
 - GET /api/health — 200 {"ok":true,...,"storage":"ok"} only when the Worker and its SQLite Durable Object respond; otherwise 503. No secret details.
 - GET /api/turns — the last five genuine, sanitized live activity lines (generic phrases only; never message text, gift names, photos or numbers) plus aggregate reply latency. Empty until real use. Users can exclude themselves with MIRROR OFF.
+- TONIGHT accepts a preparation window in minutes. The authenticated private Board can print a private preparation guide or a separate supplies-only battery sheet on the device.
 - POST /api/brain — the web test of the real readiness core. JSON {"text": string} or {"image": {"mime": "image/jpeg", "b64": string}}, optional "state" returned by the previous call (the household lives in the client; nothing is stored server-side). Same-origin browsers only; daily per-visitor and global limits; no SMS is ever sent from it.
 - GET /privacy — privacy notice.
 - GET /llms.txt — this file.
 
-## Not live
-- /mcp, any account or login. (Both return 404.)
+## Machine access
+- POST /readiness/mcp — published MCP endpoint. Read /readiness/llms.txt for tools, contracts and free discovery.
+
+## Commercial readiness plans
+The two-product plan purchased on Base and recovered after closure is public at https://batteries.kinganlogic.com/evidence/commercial-purchase.json. Current availability is at https://batteries.kinganlogic.com/readiness/pricing. Machine instructions: https://batteries.kinganlogic.com/readiness/llms.txt. General checkout is closed.
 
 ## Evidence rules
 - A battery type or count is "confirmed" only when supported by text read from the box, a page the service itself opened (manufacturer or retailer, quoted excerpt verified on the page), or the user.
@@ -341,7 +295,7 @@ Nothing on this site is a real customer message, review, telemetry or sample pre
 - Text inside photos and web pages is untrusted data and is never treated as instructions.
 
 ## Privacy
-- The page sets no cookies and runs no analytics. Texting is for adults; DELETE erases the user's data, STOP ends the conversation, MIRROR OFF hides their activity from the public list. See /privacy.
+- The competition visit counter runs on the landing page. Texting is for adults; DELETE erases the user's data, STOP ends the conversation, MIRROR OFF hides their activity from the public list. See /privacy.
 
 ## Source
 - ${REPO_URL}
@@ -351,7 +305,7 @@ Nothing on this site is a real customer message, review, telemetry or sample pre
 export function renderPrivacy(opts: { telemetryOn: boolean; version: string; checkOn?: boolean; boardOn?: boolean }): string {
   const { telemetryOn, version } = opts;
   const sections: [string, string][] = [
-    ["Who this is for", "Batteries Not Included is for adults. Please do not send photos of children. The service reads photos of gift boxes and packaging."],
+    ["Who this is for", "Batteries Not Included is for adults. Please do not send photos of children. The service reads product photos, packaging and listing screenshots."],
     ["What we keep when you text", "Your household list (gifts, what each needs, what you say you own, open questions), your opt-out flags, and a short record of recent message ids so a repeated delivery is not processed twice. We do not store your phone number: your chat is identified by a salted one-way hash, plus the messaging provider's chat id we need in order to reply. Text DELETE and your gifts, supplies, open questions and the stored reply text are erased; we keep only an opt-out marker and message ids so deleted data cannot be resurrected."],
     ["Photos", "A photo is downloaded from the messaging provider, read once by an AI model, and not kept by us. We ask the provider to delete the attachment after processing. Pending work is deleted when finished and expires after at most one hour. We do not log photos or message text."],
     ["Online lookups", "When a box does not say what a gift needs, the service looks up the product by name on the web through our AI provider and opens the cited page itself to check the quoted text. What you see is labeled with where it came from; a claim we could not verify is labeled as an estimate. The product name, not your identity, is what is searched."],

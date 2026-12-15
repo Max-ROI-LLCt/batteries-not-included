@@ -85,6 +85,21 @@ describe("CHECK: applying a sandbox-verified outcome", () => {
     g.requirements.find((q) => q.kind === "battery")!.source = "user";
     const r = step(s, { eventId: "c:check", kind: "check", giftId: "gift-1", outcome: ok([{ type: "AA", count: 9, included: "no" }]) });
     expect(r.state.gifts[0]!.requirements.find((q) => q.kind === "battery")).toMatchObject({ count: 3, source: "user" });
+    expect(texts(r)[0]).toContain("says 9 AA batteries (not included)");
+    expect(texts(r)[1]).toContain("I kept your list");
+    expect(r.state.gifts[0]!.checked?.result).toBe("conflict");
+  });
+  it.each(["listing", undefined] as const)("compares a %s page without promoting it to maker evidence", (kind) => {
+    const s = withGift();
+    const g = s.gifts[0]!;
+    if (kind) g.sourcePage!.kind = kind;
+    else delete g.sourcePage!.kind;
+    const before = structuredClone(g.requirements);
+    const r = step(s, { eventId: "retailer:check", kind: "check", giftId: g.id, outcome: ok([{ type: "AA", count: 2, included: "no" }]) });
+    expect(texts(r)[0]).toContain(kind ? "retailer listing" : "saved product page");
+    expect(texts(r)[0]).toContain("2 AA batteries (not included)");
+    expect(texts(r)[1]).toContain("I kept your list");
+    expect(r.state.gifts[0]!.requirements).toEqual(before);
   });
   it("different counts for one type on the same page are a conflict, never a guess", () => {
     const r = step(withGift(), { eventId: "c:check", kind: "check", giftId: "gift-1", outcome: ok([{ type: "AA", count: 3, included: "yes" }, { type: "AA", count: 4, included: "yes" }]) });

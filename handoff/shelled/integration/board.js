@@ -20,6 +20,7 @@
 
   /* ---- session end: remove every private thing from the page and make late responses harmless ---- */
   function endSession(kind){
+    clear(document.getElementById("printout"));
     state.gen++;state.ended=kind;state.view=null;state.expiresAt=null;state.failed={};state.drafts={};state.inflight=0;state.queue=Promise.resolve();
     try{state.controller.abort()}catch(ignore){}
     state.controller=new AbortController();
@@ -43,7 +44,7 @@
     var reqs=gift.requirements||[];
     if(!reqs.length)return 'nothing';
     if(reqs.some(function(r){return r.state==='needs_action'}))return 'attention';
-    if(reqs.some(function(r){return r.state==='unresolved'}))return 'check';
+    if(gift.question||reqs.some(function(r){return r.state==='unresolved'}))return 'check';
     return 'ready';
   }
   function giftBadge(s){return s==='ready'?['Ready','ready']:s==='attention'?['Needs action','attention']:s==='check'?['Still to check','check']:['Nothing found yet','check']}
@@ -64,6 +65,7 @@
   function renderReadiness(){
     clear(els.readiness);
     var gifts=state.view.gifts||[];
+    if(!gifts.length)return;
     var ready=gifts.filter(function(g){return giftState(g)==='ready'}).length;
     var line=document.createElement('div');line.className='readiness-line';
     line.appendChild(text('span','Gift readiness'));line.appendChild(text('strong',ready+' of '+gifts.length+' ready'));
@@ -94,7 +96,8 @@
         var li=document.createElement('li');li.className='req req-'+req.state;
         li.appendChild(text('span',STATE_TEXT[req.state]||'To check','req-state'));
         var body=document.createElement('span');body.className='req-text';
-        body.appendChild(text('span',(req.label||'')+(req.detail?' — '+req.detail:'')));
+        var quantity=(req.kind==='battery'||req.kind==='supply')&&req.count!=null?req.count+' × ':'';
+        body.appendChild(text('span',quantity+(req.label||'')+(req.detail?' — '+req.detail:'')));
         body.appendChild(text('small',sourceNote(req),'req-source'));
         li.appendChild(body);reqList.appendChild(li);
       });
@@ -123,7 +126,13 @@
     var listed={};rows.forEach(function(r){listed[r.item]=true});
     var other=Object.keys(inv).filter(function(k){return !listed[k]});
     if(!rows.length){
-      renderMessageAppend(els.shopping,(view.gifts||[]).length&&counts.unresolved>0?'Nothing confirmed to buy yet. Some gifts still need a check, so this is not "nothing needed".':(view.gifts||[]).length?'Nothing to buy right now based on what is known.':'Nothing to shop for yet. Text a photo of a gift’s box.');
+      var shoppingMessage='Nothing to shop for yet. Text a photo of a gift’s box.';
+      if(view.gifts.length){
+        if(counts.unresolved||view.gifts.some(function(g){return g.question||!g.requirements.length}))shoppingMessage='Nothing confirmed to buy yet. Check the open details in Gifts.';
+        else if(view.tools.some(function(t){return !t.owned}))shoppingMessage='No supplies to buy. Check the tools below before wrapping.';
+        else shoppingMessage='You can skip the store run. All known supplies are covered.';
+      }
+      renderMessageAppend(els.shopping,shoppingMessage);
     }else{
       var table=document.createElement('table');table.className='shopping-table';
       var thead=document.createElement('thead'),tr=document.createElement('tr');
@@ -175,7 +184,12 @@
     var head=document.createElement('div');head.className='section-heading';
     head.appendChild(text('h2','Tonight'));head.appendChild(text('span',jobs.length?plural(t.openCount,'job','jobs')+' to do':'','quiet'));
     els.tonight.appendChild(head);
-    if(!jobs.length){renderMessageAppend(els.tonight,(state.view.gifts||[]).length?'No preparation jobs on the list for tonight.':'Nothing to prepare yet. Text a photo of a gift’s box.');return}
+    if(!jobs.length){
+      var gifts=state.view.gifts||[];
+      var message=gifts.length?'No preparation jobs on the list for tonight.':'Nothing to prepare yet. Text a photo of a gift’s box.';
+      if(gifts.length&&gifts.every(function(g){return giftState(g)==='ready'}))message+=' Every listed gift is ready to wrap.';
+      renderMessageAppend(els.tonight,message);return
+    }
     var groups=[],byGift={};
     jobs.forEach(function(job){var g=byGift[job.giftNumber];if(!g){g=byGift[job.giftNumber]={number:job.giftNumber,name:job.giftName,jobs:[]};groups.push(g)}g.jobs.push(job)});
     var list=document.createElement('div');list.className='task-list';
@@ -302,6 +316,33 @@
     event.preventDefault();showTab(TABS[n]);document.getElementById('tab-'+TABS[n]).focus();
   });
 
+  function printPlan(suppliesOnly){
+    var view=state.view, output=document.getElementById('printout');clear(output);
+    if(!view || state.ended || state.inflight || location.hash || !state.expiresAt || Date.now()>=new Date(state.expiresAt).getTime())return;
+    output.appendChild(text('h1',suppliesOnly?'Supplies to find':'Your preparation guide'));
+    function line(value){output.appendChild(text('p',value))}
+    var listed=0;
+    (view.shopping||[]).forEach(function(s){
+      // Free-form labels can reveal a product. Only known battery sizes go on the helper sheet.
+      if(suppliesOnly && (s.kind!=='battery'||!/^(AA|AAA|AAAA|C|D|9V|CR2032)$/.test(s.item)))return;
+      if(s.estimated||s.unresolvedGifts.length){line(s.label+': verify before buying.');listed++;return}
+      if(s.toBuy>0){line('Buy '+s.toBuy+' '+s.label+'.');listed++}
+    });
+    if(!listed)line('No confirmed purchases on this sheet.');
+    if(!suppliesOnly){
+      output.appendChild(text('h2','Setup and evidence'));
+      (view.gifts||[]).forEach(function(g){
+        output.appendChild(text('h3',g.name));
+        g.requirements.forEach(function(r){line(r.label+': '+r.detail)});
+        if(g.sourcePage){line('Source: '+g.sourcePage.url)}
+        if(g.question)line('Still to check: '+g.question);
+      });
+    }
+    window.print();
+  }
+  document.getElementById('print-guide').addEventListener('click',function(){printPlan(false)});
+  document.getElementById('print-supplies').addEventListener('click',function(){printPlan(true)});
+  window.addEventListener('afterprint',function(){clear(document.getElementById('printout'))});
   els.signout.addEventListener('click',function(){
     var wasView=state.view!==null;
     endSession('signedout');
@@ -314,6 +355,11 @@
     if(document.visibilityState==='visible'&&state.view&&state.inflight===0&&Object.keys(state.failed).length===0)refresh();
   });
 
+  var today=new Date();
+  if(!(today.getFullYear()===2026 && today.getMonth()===11 && today.getDate()<=25)){
+    document.title='Preparation Board';
+    document.getElementById('page-title').textContent='Your preparation board';
+  }
   showTab('gifts');renderMessage(els.gifts,'Loading your board…');
   load();
 }());

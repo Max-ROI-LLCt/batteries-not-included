@@ -77,7 +77,7 @@ export async function handleWebhook(request: Request, env: WebhookEnv, ctx?: { w
     console.log(JSON.stringify({ event: "webhook_accepted", outcome, kind: parsed.message.media ? "photo" : "text" }));
     logArrival(outcome, parsed.message.media ? "photo" : "text", etypeOf(json));
     // Real-user ping (off until the contract is confirmed). Only for a newly queued human message; never blocks the reply.
-    if (outcome === "queued" && ctx) ctx.waitUntil(reportIfEligible(env, parsed.message.sender, parsed.message.text, fetchImpl));
+    if (outcome === "queued" && ctx && !/^(?:SHARE|CONFIRM) (?:p-)?[a-f0-9]{24}\b/i.test(parsed.message.text ?? "")) ctx.waitUntil(reportIfEligible(env, parsed.message.sender, parsed.message.text, fetchImpl));
     return reply(200, { ok: true, outcome });
   } catch {
     console.error("webhook: persistence failed"); // no error text: it could contain internals

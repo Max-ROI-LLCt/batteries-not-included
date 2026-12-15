@@ -57,7 +57,7 @@ describe("fetchMedia", () => {
     expect(calls).toBe(1);
   });
   it("maps non-2xx to status", async () => {
-    expect(await fetchMedia(url, limits, async () => new Response("no", { status: 403 }))).toEqual({ ok: false, reason: "status" });
+    expect(await fetchMedia(url, limits, async () => new Response("no", { status: 403 }))).toEqual({ ok: false, reason: "status", status: 403 });
   });
   it("rejects an oversized declared length", async () => {
     expect(await fetchMedia(url, limits, ok(JPEG, { "content-length": "999999" }))).toEqual({ ok: false, reason: "too_large" });

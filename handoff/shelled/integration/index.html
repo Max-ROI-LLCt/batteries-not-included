@@ -16,9 +16,7 @@
       <button class="text-button" id="signout" type="button">Sign out</button>
     </header>
     <section class="masthead" aria-labelledby="page-title">
-      <p class="eyebrow">CHRISTMAS EVE BOARD</p>
-      <h1 id="page-title">Make room for<br><span>Christmas morning.</span></h1>
-      <p class="lede">Your private preparation plan, kept in step with the things that still need doing.</p>
+      <h1 id="page-title">Christmas Eve <span>Board</span></h1>
       <div id="readiness" class="readiness"></div>
     </section>
     <div class="tabs" aria-label="Board sections" role="tablist">
@@ -31,8 +29,12 @@
     <section id="panel-gifts" class="panel" role="tabpanel" aria-labelledby="tab-gifts" tabindex="0"></section>
     <section id="panel-shopping" class="panel" role="tabpanel" aria-labelledby="tab-shopping" tabindex="0" hidden></section>
     <section id="panel-tonight" class="panel" role="tabpanel" aria-labelledby="tab-tonight" tabindex="0" hidden></section>
-    <footer class="footer">A calm little board for the people making Christmas happen.</footer>
+    <section class="print-controls" aria-label="Preparation documents">
+      <button type="button" class="action-button" id="print-guide">Print preparation guide</button>
+      <button type="button" class="action-button" id="print-supplies">Print supplies only</button>
+    </section>
   </main>
+  <article id="printout" aria-label="Printable preparation guide"></article>
   <script src="board.js" defer></script>
 </body>
 </html>

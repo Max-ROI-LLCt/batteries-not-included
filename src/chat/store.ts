@@ -41,7 +41,9 @@ export class ChatStore extends DurableObject<Env> {
     const visionTimeout = Number(e["VISION_TIMEOUT_MS"] ?? DEFAULT_VISION_TIMEOUT_MS) || DEFAULT_VISION_TIMEOUT_MS;
     const effort = e["AZURE_REASONING_EFFORT"] as "minimal" | "low" | "medium" | "high" | undefined;
     const agg = (this.env as unknown as { AGGREGATE: DurableObjectNamespace<import("../worker/storage").AggregateStore> }).AGGREGATE.getByName(AGGREGATE_NAME);
+    const bridge=(this.env as unknown as {READINESS_HUMAN?:{respond(chat:string,text:string):Promise<string>;revoke(chat:string):Promise<void>}}).READINESS_HUMAN;
     return new ChatProcessor({
+      ...(bridge?{delegated:{respond:(text:string)=>bridge.respond(this.ctx.id.toString(),text),revoke:()=>bridge.revoke(this.ctx.id.toString())}}:{}),
       storage: this.storage,
       now: () => Date.now(),
       sender: createSender({ apiKey: e["LINQ_API_KEY"]!, ...(testMode && e["LOCAL_LINQ_BASE_URL"] ? { baseURL: e["LOCAL_LINQ_BASE_URL"] } : {}) }),

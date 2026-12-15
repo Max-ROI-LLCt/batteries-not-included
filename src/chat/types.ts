@@ -1,6 +1,7 @@
 import type { HouseholdState } from "../core";
 
 export interface Job {
+  delegatedReply?:string;
   eventId: string;
   kind: "text" | "photo";
   /** Webhook arrival (ms epoch). Basis of the receipt-to-reply latency measurement. */
@@ -16,7 +17,7 @@ export interface Job {
   photoTrace?: string;
   visionAttempts?: number;
   /** Checkpoint so a retry never repeats a (paid) vision call. */
-  vision?: { state: "done"; extraction: unknown } | { state: "failed"; reason: "unreadable" | "unavailable" };
+  vision?: { state: "done"; extraction: unknown } | { state: "failed"; reason: "unreadable" | "unavailable"; issue?: import("../core/types").PhotoIssue };
   /** Checkpoint of the online lookup so a retry never repeats a (paid) search. */
   lookup?: { giftId: string; finding: import("../core").LookupFinding | null };
   /** The message came from the owner's own number (set by the webhook; used only to stage CHECK). */

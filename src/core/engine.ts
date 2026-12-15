@@ -1,3 +1,4 @@
+import {preparationWindow} from "./preparation-window";
 // Event-driven readiness engine. Pure functions over JSON state: no Linq, no network, no clock.
 //
 // Delivery model (matches the at-least-once alarm design in CLAUDE.md):
@@ -23,10 +24,12 @@ import {
   helpText,
   listText,
   shopText,
+  chunk,
   storeText,
   tonightText,
   welcome,
 } from "./render";
+import { photoRecovery, nameAfterPhoto } from "./photo-recovery";
 import { normalizeItemName, safePageUrl, tokenize } from "./text";
 import type { CheckOutcome, Gift, HandleResult, HouseholdState, InboundEvent, Outbound, PrepJob } from "./types";
 
@@ -93,13 +96,13 @@ export function handleEvent(state: HouseholdState, event: InboundEvent, opts: En
     }
   }
   const texts =
-    event.kind === "text"
+    event.kind === "delegated_reply" ? (s.optedOut ? [] : [event.message]) : event.kind === "text"
       ? onText(s, id, event.text, opts)
       : event.kind === "lookup"
         ? onLookup(s, event.giftId, event.finding, opts.testLoopbackPages === true)
         : event.kind === "check"
           ? onCheck(s, event.giftId, event.outcome)
-          : onPhoto(s, id, event.extraction, event.unavailable === true, opts);
+          : onPhoto(s, id, event.extraction, event.unavailable === true, opts, event.issue);
 
   const isStop = event.kind === "text" && parseCommand(typeof event.text === "string" ? event.text : "").type === "stop";
   const outbound: Outbound[] = texts.map((text, i) => ({
@@ -114,12 +117,13 @@ export function handleEvent(state: HouseholdState, event: InboundEvent, opts: En
 
 // ---------------------------------------------------------------------------------------
 
-function onText(s: HouseholdState, _eventId: string, text: unknown, opts: EngineOptions): string[] {
+function onText(s: HouseholdState, eventId: string, text: unknown, opts: EngineOptions): string[] {
   const cmd = parseCommand(typeof text === "string" ? text : "");
 
   // STOP wins over everything and is always acknowledged (the one permitted reply while opted out).
   if (cmd.type === "stop") {
     s.optedOut = true;
+    delete s.lastPhotoIssue;
     s.pending = null;
     return ["You're unsubscribed and I won't message you again. Text START any time to resume."];
   }
@@ -145,7 +149,7 @@ function onText(s: HouseholdState, _eventId: string, text: unknown, opts: Engine
     case "invite":
       return [`Getting gifts ready? Text Batteries Not Included a photo of the box to check batteries, tools and setup before you wrap it. Start your own list here: ${PUBLIC_ORIGIN}/`];
     case "tonight":
-      return tonightText(s);
+      return cmd.minutes ? chunk(preparationWindow(s,cmd.minutes)) : tonightText(s);
     case "mirror":
       s.mirrorOptOut = !cmd.on;
       return [cmd.on
@@ -153,7 +157,7 @@ function onText(s: HouseholdState, _eventId: string, text: unknown, opts: Engine
         : "Done. Your activity is hidden from the public feed from now on."];
     case "board":
       return opts.boardLink
-        ? [`Your private Christmas Eve board opens on our workers.dev site. See your gifts, shopping list and tonight's jobs:\n${opts.boardLink}`, "The link works for 7 days and anyone who has it can see your list, so keep it to yourself. Text BOARD again for a new link; that turns this one off."]
+        ? [`Your private preparation board opens on our workers.dev site. See your gifts, print your guide or supplies-only sheet, and plan tonight's work:\n${opts.boardLink}`, "The link works for 7 days and anyone who has it can see your list, so keep it to yourself. Text BOARD again for a new link; that turns this one off."]
         : ["The Christmas Eve Board isn't open yet. LIST, SHOP and TONIGHT work now."];
     case "check": {
       if (!opts.check) return ["CHECK isn't available yet. Text LIST to see what I know so far."];
@@ -169,6 +173,20 @@ function onText(s: HouseholdState, _eventId: string, text: unknown, opts: Engine
     case "remove":
       return onRemove(s, cmd.ref);
     default: {
+      if (s.lastPhotoIssue) {
+        const name = opts.lookup && typeof text === "string" && nameAfterPhoto(text);
+        if (!name) return [photoRecovery(s.lastPhotoIssue, opts.lookup === true)];
+        const model = name.match(/\b(?:[a-z]{1,5}-?\d{2,6}[a-z]?|\d{2}-\d{5,6})\b/i)?.[0] ?? null;
+        const gift = newGift(s.nextGiftNumber++, eventId, { product_name:name, model_or_identifier_if_visible:model,
+          identified:true, batteries:[], tools:[], other_items:[], assembly:"unknown", charge_needed:"unknown",
+          account_or_app_setup:"unknown", estimated_prep_minutes:null, question_for_user:null });
+        gift.lookup = "pending";
+        gift.namedAfterPhoto = true;
+        s.gifts.push(gift);
+        s.pending = null;
+        delete s.lastPhotoIssue;
+        return ["I’ll check published battery and setup details for " + name + "."];
+      }
       const open = s.pending ? ` Still open: ${s.pending.question}` : "";
       return [`I didn't catch that. Send a photo of a gift's box, or text HELP for commands.${open}`];
     }
@@ -177,6 +195,7 @@ function onText(s: HouseholdState, _eventId: string, text: unknown, opts: Engine
 
 /** DELETE: erase gift data, inventory, pending work. Keep only the opt-out flag and dedup ids. */
 function wipe(s: HouseholdState): void {
+  delete s.lastPhotoIssue;
   s.gifts = [];
   s.inventory = {};
   s.ownedTools = [];
@@ -190,15 +209,14 @@ function wipe(s: HouseholdState): void {
   }
 }
 
-function onPhoto(s: HouseholdState, eventId: string, raw: unknown, unavailable: boolean, opts: EngineOptions): string[] {
+function onPhoto(s: HouseholdState, eventId: string, raw: unknown, unavailable: boolean, opts: EngineOptions, issue?: import("./types").PhotoIssue): string[] {
   if (s.optedOut) return [];
-  if (unavailable) {
-    return ["I can't read photos right now, and nothing was added to your list. Please send it again in a few minutes."];
-  }
   const parsed = parseExtraction(raw);
-  if (!parsed.ok) {
-    return ["I couldn't read that photo reliably. Could you send another one, closer and well lit?"];
+  if (unavailable || !parsed.ok) {
+    s.lastPhotoIssue = issue ?? (unavailable ? "reader" : "unreadable");
+    return [photoRecovery(s.lastPhotoIssue, opts.lookup === true)];
   }
+  delete s.lastPhotoIssue;
   const x = parsed.value;
 
   const pending = s.pending ? s.gifts.find((g) => g.id === s.pending!.giftId) : undefined;
@@ -236,7 +254,11 @@ function onLookup(s: HouseholdState, giftId: string, finding: import("./types").
   const usable = finding && parsed && parsed.ok ? parsed.value : null;
   const stamp = <T extends { source?: import("./types").Source }>(l: T[]): T[] => l.map((e) => ({ ...e, source: finding!.source === "estimate" ? ("estimate" as const) : finding!.source }));
   const hasContent = usable && (usable.batteries.length > 0 || usable.tools.length > 0 || usable.other_items.length > 0 || usable.charge_needed === "yes" || usable.assembly === "yes" || usable.account_or_app_setup === "yes");
-  if (!finding || !usable || !hasContent) {
+  if (!finding || !usable || !hasContent || g.namedAfterPhoto && finding.source === "estimate") {
+    if (g.namedAfterPhoto) {
+      g.question = null;
+      return ["I saved " + g.name + ", but couldn’t verify its battery or setup requirements online. The shopping list has no new purchases for it."];
+    }
     if (g.question === null) g.question = deriveGiftQuestion(g);
     if (g.question) s.pending = { giftId: g.id, question: g.question };
     return lookupNothing(g);

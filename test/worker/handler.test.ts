@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { BOARD_ORIGIN, PUBLIC_ORIGIN } from "../../src/site";
 import { handleRequest, VERSION, type AppEnv } from "../../src/worker/handler";
 import { checkIsPublic } from "../../src/luxor/access";
 import { displayNumber, renderLanding, renderPrivacy, validPublicNumber } from "../../src/worker/landing";
@@ -61,7 +62,7 @@ describe("GET /", () => {
     expect(html).toContain('aria-disabled="true"');
     expect(html).not.toMatch(/href="sms:/);
     expect(html).toContain("/api/health");
-    expect(html).toContain(`<dd>${VERSION}</dd>`);
+    expect(html).toContain(`<small>Version ${VERSION}`);
     expect(html).toContain("Online");
     // no fabricated activity, users, reviews or telemetry
     expect(html).not.toMatch(/\b(reviews|testimonial)\b/i);
@@ -104,6 +105,15 @@ describe("GET /", () => {
 });
 
 describe("routing", () => {
+  it("the private hostname sends public pages back to the brand without a query or inherited fragment", async () => {
+    for (const path of ["/", "/privacy"]) {
+      const r = await handleRequest(new Request(BOARD_ORIGIN + path + "?extra=yes"), okEnv());
+      expect(r.status).toBe(303);
+      expect(r.headers.get("location")).toBe(PUBLIC_ORIGIN + path + "#");
+      expect(r.headers.get("referrer-policy")).toBe("no-referrer");
+      expect(await r.text()).toBe("");
+    }
+  });
   it("HEAD mirrors GET status and headers with no body", async () => {
     const res = await get("/api/health", okEnv(), "HEAD");
     expect(res.status).toBe(200);
@@ -157,14 +167,22 @@ describe("redesigned landing page", () => {
     expect(html).toContain("Robo-Pup Walker");
   });
 
-  it("has landmarks, a skip link, numbered sections and Human | Machine entrances", async () => {
+  it("leads with texting and keeps machine, evidence and version links in the footer", async () => {
     const html = await (await get("/", okEnv())).text();
     expect(html).toContain('<a class="skip" href="#main">');
-    expect(html).toContain("<main");
-    for (const n of ["01 / How it works", "02 / What a reply looks like", "03 / Rules of confidence", "04 / Two entrances", "05 / Try it on the web", "06 / Live activity", "07 / Status", "08 / Privacy"]) {
-      expect(html).toContain(n);
+    expect(html).toContain('id="wt-form"');
+    const footer = html.split("<footer>")[1];
+    for (const item of ["/readiness/llms.txt", "/evidence/#purchase", "/api/health", `Version ${VERSION}`]) expect(footer).toContain(item);
+    expect(html.split("<footer>")[0]).not.toContain(`Version ${VERSION}`);
+  });
+
+  it("serves the direct START QR only for the launched number it encodes", async () => {
+    for (const phone of [undefined, "+15551234567", "+14152946420"]) {
+      const env = okEnv({ PUBLIC_LAUNCH: "1", LINQ_PHONE_NUMBER: phone });
+      expect((await get("/start-qr.svg", env)).status).toBe(phone === "+14152946420" ? 200 : 404);
+      expect((await (await get("/", env)).text()).includes('href="/start-qr.svg"')).toBe(phone === "+14152946420");
     }
-    expect(html).toContain('<a href="/llms.txt">Machine</a>');
+    expect((await get("/start-qr.svg", okEnv({ LINQ_PHONE_NUMBER: "+14152946420" }))).status).toBe(404);
   });
 
   it("makes no claim of live users, reviews or telemetry", async () => {
@@ -183,7 +201,7 @@ describe("GET /llms.txt and /robots.txt", () => {
     const body = await res.text();
     expect(body).toContain("PRE-LAUNCH");
     expect(body).toContain("Texting is not live. No phone number is published yet.");
-    expect(body).toContain("/mcp, any account or login");
+    expect(body).toContain("POST /readiness/mcp");
     expect(body).toContain("Unknown is never zero");
     expect(body).toContain(`Version ${VERSION}`);
   });

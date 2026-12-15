@@ -112,7 +112,7 @@ const server = createServer((req, res) => {
     if (req.method === "GET" && url.startsWith("/page/")) {
       mock.pages++;
       res.writeHead(200, { "content-type": "text/html" });
-      return res.end(mock.pageHasQuote ? "<html><h1>Zeta Widget Brain Rot Brian</h1><p>Batteries 3 &times; AA required, included</p></html>" : "<html><p>nothing relevant</p></html>");
+      return res.end(mock.pageHasQuote ? "<html><h1>Zeta Widget Brain Rot Brian</h1><p>Model ZW-21</p><p>Batteries 3 &times; AA required, included</p></html>" : "<html><p>Zeta Widget Brain Rot Brian, model ZW-21. No battery specification.</p></html>");
     }
     if (req.method === "POST" && url.endsWith("/responses") && body.includes("web_search_preview")) {
       mock.search++;
@@ -126,7 +126,7 @@ const server = createServer((req, res) => {
       mock.azure++;
       if (mock.azureStatus !== 200) { res.writeHead(mock.azureStatus, { "content-type": "application/json" }); return res.end(JSON.stringify({ error: { code: "x", message: "x" } })); }
       res.writeHead(200, { "content-type": "application/json" });
-      return res.end(JSON.stringify({ output: [{ type: "message", content: [{ type: "output_text", text: JSON.stringify(mock.visionMode === "noinfo" ? { ...EXTRACTION, product_name: "Zeta Widget Brian", batteries: [] , charge_needed: "unknown" } : EXTRACTION) }] }], usage: { input_tokens: 1700, output_tokens: 120 } }));
+      return res.end(JSON.stringify({ output: [{ type: "message", content: [{ type: "output_text", text: JSON.stringify(mock.visionMode === "noinfo" ? { ...EXTRACTION, product_name: "Zeta Widget Brian", model_or_identifier_if_visible: "ZW-21", batteries: [], charge_needed: "unknown" } : EXTRACTION) }] }], usage: { input_tokens: 1700, output_tokens: 120 } }));
     }
     if (req.method === "POST" && /\/chats\/[^/]+\/messages$/.test(url)) {
       let j = {}; try { j = JSON.parse(body); } catch { /* ignore */ }
@@ -201,7 +201,7 @@ try {
   const start = event(text("START"));
   const rs = await post(start);
   check("signed START -> 200 queued, acknowledged quickly", rs.status === 200 && rs.json?.outcome === "queued" && rs.ms < 1500, `${rs.ms}ms`);
-  check("START: welcome sent through the processor (alarm)", await waitFor(() => sent().length >= 1));
+  check("START: full welcome sent through the processor (alarm)", await waitFor(() => sent().some((m) => m.key?.includes(start.event_id) && /DELETE/.test(m.text))));
   check("START reply: plain text, explains privacy/DELETE/STOP", /DELETE/.test(sent().map((m) => m.text).join(" ")) && /STOP/.test(sent().map((m) => m.text).join(" ")));
   check("replies went to the inbound chat id and carry event-derived idempotency keys", sent().every((m) => /chat_local_1/.test(m.chat) && m.key?.includes(start.event_id)));
   const afterStart = sent().length;
@@ -256,6 +256,15 @@ try {
   await sleep(1500);
   check("late redelivery of a completed photo event: no new vision call, no new reply", mock.azure === azBefore && sent().length === sBefore);
 
+  const photoOps = await fetch(base + "/ops/photos", { headers: { authorization: "Bearer " + ADMIN } });
+  const trace = await photoOps.json();
+  const added = trace.stages?.find(row => row.stage === "persist" && row.result === "added");
+  const steps = trace.stages?.filter(row => row.trace === added?.trace).map(row => row.stage) ?? [];
+  check("ops: a photo has an end-to-end trace through persistence", photoOps.ok && ["declared","sniffed","size","budget","provider","schema","persist"].every(s => steps.includes(s)));
+  check("ops: photo traces contain only operational fields", trace.stages?.length > 0 && trace.stages.every(row =>
+    Object.keys(row).every(k => ["ts","trace","stage","result","http","ms","attempt"].includes(k))) &&
+    !JSON.stringify(trace).includes("/media/") && !JSON.stringify(trace).includes("Robo-Pup"));
+
   // 7. send failure then success: same idempotency key retried, one vision call
   mock.failNextSend = 1;
   const az2 = mock.azure, s2 = sent().length;
@@ -293,7 +302,7 @@ try {
     check("CHECK: progress message, then the sandbox result", await waitFor(() => sent().length >= cb.sent + 3, 30000));
     const ctexts = sent().slice(cb.sent).map((m) => m.text);
     check("CHECK: first reply is the short progress note", /^Checking gift 2/.test(ctexts[0] ?? ""), (ctexts[0] ?? "").slice(0, 90));
-    check("CHECK: result states the maker's page said 3 AA included and that it matches the list", /Checked in an isolated sandbox/.test(ctexts.join(" ")) && /3 AA batteries \(included\)/.test(ctexts.join(" ")) && /matches your list/.test(ctexts.join(" ")), ctexts.join(" | ").replace(/\n/g, " / ").slice(0, 220));
+    check("CHECK: result states the retailer listing said 3 AA included and that it matches the list", /Checked in an isolated sandbox: the retailer listing/.test(ctexts.join(" ")) && /3 AA batteries \(included\)/.test(ctexts.join(" ")) && /matches your list/.test(ctexts.join(" ")), ctexts.join(" | ").replace(/\n/g, " / ").slice(0, 220));
     check("CHECK: exactly one sandbox, one document write, one parser run, session terminated", luxor.sessions === cb.sessions + 1 && (EXEC_MODE || (luxor.writes >= 1 && luxor.runs >= 2)) && luxor.terminated >= 1, `sessions=${luxor.sessions} terminated=${luxor.terminated} ops=${JSON.stringify((await (await fetch(`${base}/ops/checks`, { headers: { authorization: `Bearer ${ADMIN}` } })).json()).checks?.at(-1) ?? null)}`);
     const cbody = luxor.createBodies.at(-1) ?? {};
     if (!EXEC_MODE) check("CHECK: the sandbox was created closed to inbound and (transfer mode) outbound, with no env or secrets", cbody.allowInbound === false && cbody.allowOutbound === false && !("env" in cbody) && !JSON.stringify(cbody).includes("fake-"), JSON.stringify(cbody).slice(0, 160));
@@ -332,11 +341,11 @@ try {
   // 10b. Christmas Eve Board backend (no UI yet): link by text, cookie exchange, state, write, revocation
   const b0 = sent().length;
   await post(event(text("BOARD")));
-  check("BOARD: a private link is sent", await waitFor(() => sent().length > b0 && sent().slice(b0).some((m) => /\/b\/[0-9a-f]{32}\.[A-Za-z0-9_-]{43}/.test(m.text))));
-  const link = sent().slice(b0).map((m) => m.text.match(/\/b\/[0-9a-f]{32}\.[A-Za-z0-9_-]{43}/)?.[0]).find(Boolean);
-  const ex = await fetch(`${base}${link}`, { redirect: "manual" });
+  check("BOARD: a private link is sent on the isolated Worker host", await waitFor(() => sent().length > b0 && sent().slice(b0).some((m) => /https:\/\/batteries-not-included\.t-logandavis\.workers\.dev\/b\/#[0-9a-f]{32}\.[A-Za-z0-9_-]{43}/.test(m.text))));
+  const link = sent().slice(b0).map((m) => m.text.match(/\/b\/#[0-9a-f]{32}\.[A-Za-z0-9_-]{43}/)?.[0]).find(Boolean);
+  const ex = await fetch(`${base}/api/board/session`, { method: "POST", headers: { origin: base, "content-type": "application/json" }, body: JSON.stringify(link.split("#")[1]) });
   const ck = (ex.headers.get("set-cookie") ?? "").split(";")[0];
-  check("board link exchanges for a private cookie and a clean redirect", ex.status === 303 && ex.headers.get("location") === "/board" && /^__Host-bni_board=/.test(ck) && !JSON.stringify([...ex.headers]).includes(link.split(".")[1]));
+  check("fragment exchanges in a POST for a private cookie", ex.status === 204 && !ex.headers.has("location") && /^__Host-bni_board=/.test(ck) && !JSON.stringify([...ex.headers]).includes(link.split(".")[1]));
   const bv = await (await fetch(`${base}/api/board`, { headers: { cookie: ck } })).json();
   check("board shows the same gifts as LIST (real workerd Durable Object state)", Array.isArray(bv.view?.gifts) && bv.view.gifts.length >= 1 && /Robo-Pup/.test(JSON.stringify(bv.view.gifts)), JSON.stringify(bv).slice(0, 120));
   const wr = await fetch(`${base}/api/board/action`, { method: "POST", headers: { cookie: ck, origin: base, "content-type": "application/json" }, body: JSON.stringify({ type: "owned", item: "AA", qty: 7 }) });
@@ -345,6 +354,11 @@ try {
   const b1 = sent().length;
   await post(event(text("SHOP")));
   check("text SHOP reflects the board change", await waitFor(() => sent().length > b1) && /you have 7/.test(sent().slice(b1).map((m) => m.text).join(" ")));
+  const storeRequest = event(text("What should I pick up?"));
+  await post(storeRequest);
+  const storeReply = () => sent().find((m) => m.key?.includes(storeRequest.event_id))?.text ?? "";
+  const confirmedAA = wj.view.gifts.flatMap((g) => g.requirements).filter((r) => r.key === "battery:AA" && r.resolution === "confirmed" && r.detail !== "included in the box").reduce((sum, r) => sum + r.count, 0);
+  check("forwardable store list uses the board inventory through the messaging webhook", await waitFor(() => storeReply().includes("Christmas store list")) && storeReply().includes(`Pick up ${confirmedAA - 7} × AA batteries`) && !/Robo-Pup|Zeta|https?:/.test(storeReply()));
   // 10c. E2E_BROWSER=1: the REAL generated board page in genuine Chromium against this real workerd + Durable Object household
   if (process.env.E2E_BROWSER === "1") {
     const { chromium } = await import("playwright-core");
@@ -378,7 +392,7 @@ try {
     check("BROWSER: no console errors, CSP violations or external requests", seen.length === 0 && ((await page.evaluate(() => window.__csp || [])).length === 0) && bad.length === 0, JSON.stringify([seen, bad]));
     const ob = await (await fetch(`${base}/ops/board`, { headers: { authorization: `Bearer ${ADMIN}` } })).json();
     const obs = JSON.stringify(ob);
-    check("BROWSER: /ops/board shows the tap reached the page from outside the browser (link accepted, page ok, sec_fetch_site cross-site), content-free", ob.board?.some((r) => r.outcome === "board_link_accepted") && ob.board?.some((r) => r.outcome === "board_page_ok") && !obs.includes(link.split(".")[1]) && !obs.includes(link.split("/b/")[1].split(".")[0]), obs.slice(0, 300));
+    check("BROWSER: /ops/board shows the tap reached the page from outside the browser (link accepted, page ok, sec_fetch_site cross-site), content-free", ob.board?.some((r) => r.outcome === "board_link_accepted") && ob.board?.some((r) => r.outcome === "board_page_ok") && !obs.includes(link.split(".")[1]) && !obs.includes(link.split("#")[1].split(".")[0]), obs.slice(0, 300));
     await page.click("#signout");
     check("BROWSER: sign out clears the page of gift data", !/Robo-Pup|AA batteries/.test(await page.locator("body").innerText()));
     await ctx.close(); await br.close();
@@ -391,6 +405,17 @@ try {
   check("an invalid link gives the same 404 as an expired one", (await fetch(`${base}/b/${"0".repeat(32)}.${"A".repeat(43)}`)).status === 404);
 
   // 11. STOP then silence
+  const fallbackStart = sent().length, searchesBefore = mock.search;
+  await post(event(media("rejected.example")));
+  check("attachment failure offers a name or model", await waitFor(() => sent().slice(fallbackStart).some(m => /gift name or model/.test(m.text))));
+  await post(event(text("Why can you not read photos?")));
+  check("the follow-up explains that retrieval failed", await waitFor(() => sent().slice(fallbackStart + 1).some(m => /retrieve that attachment/.test(m.text))));
+  const namedFallback = event(text("It’s Zeta Widget Brain Rot Brian"));
+  await post(namedFallback);
+  check("the name fallback obtains the source-checked battery reply", await waitFor(() => sent().slice(fallbackStart + 2).some(m => /3 AA batteries/.test(m.text))));
+  await post(namedFallback);
+  await post(event(text("LIST")));
+  check("redelivery keeps one lookup for the new gift", await waitFor(() => sent().at(-1)?.text.includes("Zeta")) && mock.search === searchesBefore + 1);
   const s5 = sent().length;
   await post(event(text("STOP")));
   check("STOP acknowledged with override_optout", await waitFor(() => sent().length > s5) && sent().slice(s5).every((x) => x.override));

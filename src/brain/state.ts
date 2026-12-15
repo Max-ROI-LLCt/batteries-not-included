@@ -33,6 +33,7 @@ function gift(v: unknown): Gift | null {
   if ((v["identifier"] !== null && identifier === null) || (v["question"] !== null && question === null) || (v["estimatedPrepMinutes"] !== null && minutes === null)) return null;
   const g: Gift = { id, number, name, identifier, identified: v["identified"], requirements: requirements as Requirement[], estimatedPrepMinutes: minutes, question, createdByEvent: "web" };
   if (v["lookup"] === "done") g.lookup = "done"; // a client can never smuggle in a pending lookup
+  if (v.namedAfterPhoto === true) g.namedAfterPhoto = true;
   return g;
 }
 
@@ -43,6 +44,7 @@ export function cleanClientState(raw: unknown, empty: () => HouseholdState): Hou
   if (raw === undefined || raw === null) { const f = empty(); f.mirrorOptOut = true; return f; }
   if (!isObj(raw) || raw["version"] !== 1 || !Array.isArray(raw["gifts"]) || raw["gifts"].length > 12) return null;
   const s = empty();
+  s.lastPhotoIssue = oneOf(raw.lastPhotoIssue, ["budget","format","size","download","reader","unreadable"] as const) ?? undefined;
   const gifts = raw["gifts"].map(gift);
   if (gifts.some((g) => g === null)) return null;
   s.gifts = gifts as Gift[];

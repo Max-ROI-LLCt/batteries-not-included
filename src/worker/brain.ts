@@ -19,6 +19,7 @@ export interface BrainEnv {
   ID_SALT?: string;
   BRAIN_DAILY_CAP?: string;
   BRAIN_ENABLED?: string;
+  LOOKUP_DAILY_CAP?: string;
   AGGREGATE: { getByName(name: string): { consumeBudget(kind: string, cap: number): Promise<boolean> } };
 }
 
@@ -88,7 +89,13 @@ export async function handleBrain(request: Request, env: BrainEnv, rt: BrainRunt
     const az = { baseUrl: env.AZURE_OPENAI_BASE_URL ?? "", apiKey: env.AZURE_OPENAI_API_KEY ?? "", deployment: env.AZURE_OPENAI_DEPLOYMENT ?? "" };
     const deps: BrainDeps = {
       vision: rt.vision ?? ((bytes, mime) => readBox({ ...az, timeoutMs: BRAIN_LIMITS.visionMs }, bytes, mime)),
-      lookup: rt.lookup ?? ((name, identifier) => lookupGift({ ...az, searchTimeoutMs: BRAIN_LIMITS.lookupMs }, { name, identifier })),
+      lookup: async (name, identifier) => {
+        if (!await agg.consumeBudget(`brain-lookup-ip:${ip}`, BRAIN_LIMITS.perIpPhotos) ||
+            !await agg.consumeBudget("lookup", Number(env.LOOKUP_DAILY_CAP ?? 150) || 150)) {
+          return { ok:false, retryable:false, why:"budget", ms:0 };
+        }
+        return rt.lookup ? rt.lookup(name,identifier) : lookupGift({ ...az, searchTimeoutMs:BRAIN_LIMITS.lookupMs },{name,identifier});
+      },
       id: () => crypto.randomUUID().slice(0, 12),
     };
     const t0 = Date.now();

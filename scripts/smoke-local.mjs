@@ -70,6 +70,15 @@ await withDev(8791, ["--var", "PUBLIC_LAUNCH:0"], async (base) => {
   check("health stays 200 on a second call (object reused)", h2.res.status === 200, `${h2.ms}ms`);
   check("health body has no secret-looking fields", Object.keys(j1).sort().join(",") === "ok,service,storage,version");
 
+  const demo = await timed(base + "/try/");
+  const assets = [...demo.body.matchAll(/<script src="([^"]+)" integrity="(sha256-[^"]+)"/g)];
+  const { createHash } = await import("node:crypto");
+  const matches = await Promise.all(assets.map(async ([, file, integrity]) => {
+    const asset = await timed(base + "/try/" + file);
+    return asset.res.status === 200 && "sha256-" + createHash("sha256").update(asset.body).digest("base64") === integrity;
+  }));
+  check("Public example is linked and serves exactly its two integrity-checked scripts", home.body.includes('href="/try/"') && demo.res.status === 200 && assets.length === 2 && matches.every(Boolean));
+  check("Public example runs without API requests, analytics or a household cookie", demo.res.headers.get("content-security-policy").includes("connect-src 'none'") && !demo.res.headers.has("set-cookie") && !demo.body.includes("merryshipmas.com/u.js"));
   const llms = await timed(`${base}/llms.txt`);
   check("GET /llms.txt -> 200 text/plain, states PRE-LAUNCH", llms.res.status === 200 && /^text\/plain/.test(llms.res.headers.get("content-type") ?? "") && llms.body.includes("PRE-LAUNCH"));
   check("landing shows real storage status from the Durable Object", home.body.includes("Online") && home.body.includes("Robo-Pup Walker") && home.body.includes("Illustration"));

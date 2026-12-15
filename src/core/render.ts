@@ -39,9 +39,9 @@ export function welcome(privacyUrl: string | null, providerNotice = false): stri
 
 export function helpText(check = false, board = false): string[] {
   return [
-    "Send a box photo to add a gift. LIST shows your gifts, SHOP shows quantities, and STORE LIST gives you a shopping note to forward. TONIGHT lists jobs. INVITE gives you the public link for a friend. Try I have 12 AA, DONE <item>, REMOVE <gift number>, MIRROR OFF (hide activity), DELETE (erase my data), or STOP.",
+    "Send a box photo to add a gift. LIST shows your gifts, SHOP shows quantities, and STORE LIST gives you a shopping note to forward. TONIGHT lists jobs. Try TONIGHT 45 minutes for a time budget. INVITE gives you the public link for a friend. For a delegated job, open its text link to review and confirm one answer. Try I have 12 AA, DONE <item>, REMOVE <gift number>, MIRROR OFF (hide activity), DELETE (erase my data), or STOP.",
     ...(check ? ["Not sure a battery count is right? Text CHECK (or CHECK 2): I read the saved product page in an isolated sandbox, confirm the exact sentence is really on it, and show you the link. Limit: 3 per day."] : []),
-    ...(board ? ["Want it on a bigger screen? Text BOARD for a private page with your gifts, shopping list and tonight's jobs that you can tick off. The link works for 7 days and anyone who has it can see your list; texting BOARD again replaces it."] : []),
+    ...(board ? ["Want it on a bigger screen? Text BOARD for a private page with your gifts, shopping list and tonight's jobs, a printable guide and a supplies-only battery sheet. The link works for 7 days and anyone who has it can see your list; texting BOARD again replaces it."] : []),
   ];
 }
 
@@ -215,7 +215,7 @@ function outcomeLine(g: Gift, state: HouseholdState): string {
   const parts: string[] = [];
   if (buy.length) parts.push(`You need to buy ${buy.join(" and ")}. Text SHOP for the full list.`);
   if (tools.length) parts.push(`You'll need ${tools.join(" and ")}.`);
-  if (todo.length) parts.push(`To do before Christmas: ${todo.join(", ")}. Text TONIGHT for your plan.`);
+  if (todo.length) parts.push(`Before first use: ${todo.join(", ")}. Text TONIGHT for your plan.`);
   if (parts.length) return parts.join(" ");
   if (open) return g.question ?? NEXT;
   const gotBatteries = g.requirements.some((q) => q.kind === "battery" && q.included === "yes");

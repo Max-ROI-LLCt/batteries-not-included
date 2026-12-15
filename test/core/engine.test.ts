@@ -28,6 +28,34 @@ function run(events: InboundEvent[], start: HouseholdState = emptyState()) {
 }
 const allText = (r: string[][]) => r.flat().join("\n");
 
+describe("a shopping note to forward", () => {
+  it("allocates stock against confirmed needs before estimates and leaves out gift titles, evidence and links", () => {
+    const { state } = run([photo(fx.mysteryRobot), photo(fx.roboPup), photo(fx.roboPup), text("I have 5 AA")]);
+    const note = allText(run([text("What should I pick up? ")], state).replies);
+    expect(note).toContain("Pick up 3 × AA batteries");
+    expect(note).toContain("Find or borrow: phillips screwdriver");
+    expect(note).toContain("Check the box before buying: AA batteries");
+    expect(note).not.toMatch(/Robo-Pup|Mystery Robot|RP-200|https?:|Requires 4/);
+  });
+  it("distinguishes missing information from included or owned supplies", () => {
+    const { state } = run([photo(fx.glowGlobe), photo(fx.turboCar)]);
+    const note = allText(run([text("share my shopping list")], state).replies);
+    expect(note).toMatch(/Nothing confirmed to buy/);
+    expect(note).toContain("Check the box before buying: AAA batteries");
+    expect(note).not.toContain("Pick up ");
+    const covered = allText(run([photo(fx.roboPup), text("I have 4 AA"), text("STORE LIST")]).replies.slice(-1));
+    expect(covered).toMatch(/Nothing confirmed to buy/);
+    expect(covered).not.toMatch(/Pick up|details are still open/);
+  });
+  it("gives a public invitation only when asked and respects STOP", () => {
+    const { state } = run([photo(fx.roboPup)]);
+    const note = allText(run([text("invite a friend")], state).replies);
+    expect(note).toContain("https://batteries.kinganlogic.com/");
+    expect(note).not.toMatch(/Robo-Pup|\/b\/|RP-200/);
+    expect(run([text("STOP"), text("INVITE"), text("STORE LIST")], state).replies.slice(1)).toEqual([[], []]);
+  });
+});
+
 describe("one labeled sample added", () => {
   it("adds a gift with evidence-backed requirements and replies in 2-4 short plain-text messages", () => {
     const { state, replies } = run([photo(fx.roboPup)]);

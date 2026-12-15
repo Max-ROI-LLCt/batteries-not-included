@@ -1,7 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { emptyState, handleEvent, boardView, applyBoardAction, parseBoardAction, computeReadiness, type HouseholdState } from "../../src/core";
 import { BOARD_LINKS_VALID_FROM, BOARD_TTL_MS, boardLinkLive, clearCookie, newSecret, parseToken, readCookie, sessionCookie, sha256Hex, signSession, verifySession } from "../../src/board/session";
 import { handleBoard, isBoardPath, type BoardEnv } from "../../src/worker/board";
+import { BOARD_ORIGIN, PUBLIC_ORIGIN } from "../../src/site";
 import { BOARD_HTML } from "../../src/board/ui";
 
 const x = (o: Record<string, unknown>) => ({
@@ -117,11 +118,64 @@ describe("board HTTP routes", () => {
     } as BoardEnv;
     return { e, revoke: () => { live = false; }, state: () => state, set: (s: HouseholdState) => { state = s; } };
   }
-  const req = (path: string, init: RequestInit = {}) => new Request(`https://example.test${path}`, init);
+  const req = (path: string, init: RequestInit = {}) => new Request(BOARD_ORIGIN + path, init);
   async function login(e: BoardEnv) {
     const r = await handleBoard(req(`/b/${CHAT}.${SECRET}`), e);
     return r;
   }
+
+  it("the branded host redirects fragment entries without executing HTML and cannot use a private board cookie", async () => {
+    const { e } = await env();
+    const branded = (p: string, init?: RequestInit) => handleBoard(new Request(PUBLIC_ORIGIN + p, init), e);
+    const entry = await branded("/b/?ignored=yes");
+    expect(entry.status).toBe(303);
+    expect(entry.headers.get("location")).toBe(BOARD_ORIGIN + "/b/");
+    expect(entry.headers.get("set-cookie")).toBeNull();
+    expect(entry.headers.get("referrer-policy")).toBe("no-referrer");
+    expect(await entry.text()).toBe("");
+    const cookie = (await login(e)).headers.get("set-cookie")!.split(";")[0]!;
+    expect((await branded("/board", { headers: { cookie } })).headers.get("location")).toBe(BOARD_ORIGIN + "/board#");
+    for (const path of ["/api/board", "/api/board/action", "/api/board/session", "/api/board/migrate"]) {
+      expect((await branded(path, { method: path === "/api/board" ? "GET" : "POST", headers: { cookie, origin: PUBLIC_ORIGIN } })).status).toBe(401);
+    }
+    expect((await handleBoard(new Request("https://another.example/b/"), e)).status).toBe(404);
+    expect((await branded("/b/bad")).headers.get("content-type")).toMatch(/^text\/plain/);
+  });
+
+  it("a valid legacy path can move to the private host with a short-lived grant tied to the active link", async () => {
+    vi.useFakeTimers();
+    try {
+      const { e, revoke } = await env();
+      const legacy = () => handleBoard(new Request(PUBLIC_ORIGIN + `/b/${CHAT}.${SECRET}`), e);
+      const response = await legacy();
+      expect(response.status).toBe(303);
+      const target = new URL(response.headers.get("location")!);
+      expect(target.origin + target.pathname).toBe(BOARD_ORIGIN + "/b/");
+      expect(target.href).not.toContain(SECRET);
+      expect(target.search).toBe("");
+      expect(target.hash).toMatch(/^#m\./);
+      expect(response.headers.get("set-cookie")).toBeNull();
+      const ticket = target.hash.slice(1);
+      const redeem = (value: string, route = "/api/board/migrate", origin = BOARD_ORIGIN) =>
+        handleBoard(req(route, { method: "POST", headers: { origin, "content-type": "application/json" }, body: JSON.stringify(value) }), e);
+      const success = await redeem(ticket);
+      expect(success.status).toBe(204);
+      const cookie = success.headers.get("set-cookie")!.split(";")[0]!;
+      expect((await handleBoard(req("/api/board", { headers: { cookie } }), e)).status).toBe(200);
+      expect((await redeem(ticket, "/api/board/migrate", PUBLIC_ORIGIN)).status).toBe(403);
+      expect((await redeem(ticket, "/api/board/session")).status).toBeGreaterThanOrEqual(400);
+      expect((await redeem("m." + cookie.split("=")[1])).status).toBe(404);
+      expect((await handleBoard(req("/api/board", { headers: { cookie: "__Host-bni_board=" + ticket.slice(2) } }), e)).status).toBe(401);
+      vi.advanceTimersByTime(60_001);
+      expect((await redeem(ticket)).status).toBe(404);
+      const replaced = new URL((await legacy()).headers.get("location")!).hash.slice(1);
+      revoke();
+      expect((await redeem(replaced)).status).toBe(404);
+      expect((await legacy()).status).toBe(404);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 
   it("disabled by default: every board path is a 404 and the BOARD command stays 'not open'", async () => {
     const { e } = await env({ BOARD_ENABLED: undefined });
@@ -131,6 +185,44 @@ describe("board HTTP routes", () => {
   it("route recognition is exact", () => {
     expect(["/b/x", "/board", "/board.js", "/api/board", "/api/board/action"].every(isBoardPath)).toBe(true);
     expect(["/", "/api/brain", "/api/turns", "/boards"].some(isBoardPath)).toBe(false);
+  });
+
+  it("previews cannot sign in and fragment exchange accepts only a bounded same-origin JSON POST", async () => {
+    const { e } = await env();
+    const entry = await handleBoard(req("/b/"), e);
+    expect(entry.status).toBe(200);
+    expect(entry.headers.has("set-cookie")).toBe(false);
+    expect(await entry.text()).not.toContain(SECRET);
+    const exchange = (body: string, origin = BOARD_ORIGIN, type = "application/json") =>
+      handleBoard(req("/api/board/session", { method: "POST", headers: { origin, "content-type": type }, body }), e);
+    const body = JSON.stringify(`${CHAT}.${SECRET}`);
+    expect((await exchange(body, "https://other.test")).status).toBe(403);
+    expect((await exchange(body, undefined, "text/plain")).status).toBe(415);
+    expect((await exchange("x".repeat(130))).status).toBe(413);
+    expect((await exchange("{}")).status).toBe(404);
+    const signed = await exchange(body);
+    expect(signed.status).toBe(204);
+    expect(signed.headers.get("set-cookie")).toMatch(/HttpOnly; Secure; SameSite=Lax/);
+    expect(JSON.stringify([...signed.headers])).not.toContain(SECRET);
+  });
+
+  it("authorizes only the Worker's entry script with a fresh nonce for each private document", async () => {
+    const { e } = await env();
+    const nonces = new Set<string>();
+    for (let i = 0; i < 2; i++) {
+      const entry = await handleBoard(req("/b/"), e);
+      const html = await entry.text();
+      const nonce = html.match(/<script nonce="([\w-]{43})" src="\/board-entry\.js"/)?.[1];
+      expect(nonce).toBeDefined();
+      expect(html.match(/<script\b/g)).toHaveLength(1);
+      const csp = entry.headers.get("content-security-policy");
+      expect(csp).toContain(`script-src 'nonce-${nonce}' 'strict-dynamic';`);
+      expect(csp).toContain(`script-src-elem 'nonce-${nonce}';`);
+      nonces.add(nonce!);
+    }
+    expect(nonces.size).toBe(2);
+    const error = await handleBoard(req("/board"), e);
+    expect(await error.text()).not.toContain("<script");
   });
 
   it("opening the link sets a private cookie and redirects to a clean URL (no token in Location, no referrer, no-store)", async () => {
@@ -165,13 +257,13 @@ describe("board HTTP routes", () => {
     expect(get.status).toBe(200);
     const j = (await get.json()) as { view: { gifts: unknown[] } };
     expect(j.view.gifts).toHaveLength(1);
-    const post = (body: unknown, origin = "https://example.test") => handleBoard(req("/api/board/action", { method: "POST", headers: { cookie, origin, "content-type": "application/json" }, body: JSON.stringify(body) }), e);
+    const post = (body: unknown, origin = BOARD_ORIGIN) => handleBoard(req("/api/board/action", { method: "POST", headers: { cookie, origin, "content-type": "application/json" }, body: JSON.stringify(body) }), e);
     expect((await post({ type: "owned", item: "AA", qty: 2 })).status).toBe(200);
     expect(state().inventory).toEqual({ AA: 2 });
     expect((await post({ type: "owned", item: "AA", qty: 2 }, "https://evil.test")).status).toBe(403);
     expect((await post({ type: "nope" })).status).toBe(400);
     expect((await post({ type: "prep", giftNumber: 7, job: "charge", done: true })).status).toBe(404);
-    expect((await handleBoard(req("/api/board/action", { method: "POST", headers: { cookie, origin: "https://example.test", "content-type": "text/plain" }, body: "{}" }), e)).status).toBe(415);
+    expect((await handleBoard(req("/api/board/action", { method: "POST", headers: { cookie, origin: BOARD_ORIGIN, "content-type": "text/plain" }, body: "{}" }), e)).status).toBe(415);
     expect(state().inventory).toEqual({ AA: 2 });
     revoke();
     expect((await handleBoard(req("/api/board", { headers: { cookie } }), e)).status).toBe(401);
@@ -181,14 +273,17 @@ describe("board HTTP routes", () => {
   it("a tampered cookie is rejected; /board serves the imported Shelled page only with a valid session", async () => {
     const { e } = await env();
     const cookie = (await login(e)).headers.get("set-cookie")!.split(";")[0]!;
-    expect((await handleBoard(req("/api/board", { headers: { cookie: cookie.slice(0, -2) + "00" } }), e)).status).toBe(401);
+    expect((await handleBoard(req("/api/board", { headers: { cookie: cookie.slice(0, -1) + (cookie.endsWith("0") ? "1" : "0") } }), e)).status).toBe(401);
     const b = await handleBoard(req("/board", { headers: { cookie } }), e);
     expect(b.status).toBe(200);
-    expect(await b.text()).toBe(BOARD_HTML);
-    expect(b.headers.get("content-security-policy")).toMatch(/script-src 'self'/);
+    const html = await b.text();
+    const nonce = html.match(/<script nonce="([\w-]{43})" src="\/board\.js"/)?.[1];
+    expect(nonce).toBeDefined();
+    expect(html.replace(` nonce="${nonce}"`, "")).toBe(BOARD_HTML);
+    expect(b.headers.get("content-security-policy")).toContain(`script-src-elem 'nonce-${nonce}';`);
     expect((await handleBoard(req("/board.js"), e)).status).toBe(200);
     expect((await handleBoard(req("/board"), e)).status).toBe(401);
-    expect((await handleBoard(req("/board", { headers: { cookie: cookie.slice(0, -2) + "00" } }), e)).status).toBe(401);
+    expect((await handleBoard(req("/board", { headers: { cookie: cookie.slice(0, -1) + (cookie.endsWith("0") ? "1" : "0") } }), e)).status).toBe(401);
   });
 });
 
@@ -229,7 +324,7 @@ describe("board access diagnostics and write locks", () => {
     } as unknown as BoardEnv;
     return { e, rows, state };
   }
-  const req = (path: string, init: RequestInit = {}) => new Request(`https://example.test${path}`, init);
+  const req = (path: string, init: RequestInit = {}) => new Request(BOARD_ORIGIN + path, init);
 
   it("records which step a real tap reached, without any path, token, chat id or cookie", async () => {
     const { e, rows } = await setup();
@@ -250,7 +345,7 @@ describe("board access diagnostics and write locks", () => {
     const { e } = await setup();
     const a = await handleBoard(req("/board"), e);
     expect(a.status).toBe(401);
-    expect(await a.text()).toMatch(/didn't keep the sign-in/);
+    expect(await a.text()).toMatch(/Open the board link from your text/);
     const b = await handleBoard(req(`/b/${CHAT}.${newSecret()}`), e);
     expect(b.status).toBe(404);
     expect(await b.text()).toMatch(/This link doesn't work/);
@@ -258,7 +353,7 @@ describe("board access diagnostics and write locks", () => {
   it("a write is refused unless it is same-origin: wrong Origin, or Sec-Fetch-Site says cross-site/same-site", async () => {
     const { e, rows, state } = await setup();
     const cookie = (await handleBoard(req(`/b/${CHAT}.${SECRET}`), e)).headers.get("set-cookie")!.split(";")[0]!;
-    const post = (extra: Record<string, string>) => handleBoard(req("/api/board/action", { method: "POST", headers: { cookie, origin: "https://example.test", "content-type": "application/json", ...extra }, body: JSON.stringify({ type: "owned", item: "AA", qty: 77 }) }), e);
+    const post = (extra: Record<string, string>) => handleBoard(req("/api/board/action", { method: "POST", headers: { cookie, origin: BOARD_ORIGIN, "content-type": "application/json", ...extra }, body: JSON.stringify({ type: "owned", item: "AA", qty: 77 }) }), e);
     for (const sfs of ["cross-site", "same-site", "none"]) expect((await post({ "sec-fetch-site": sfs })).status, sfs).toBe(403);
     expect((await handleBoard(req("/api/board/action", { method: "POST", headers: { cookie, origin: "https://evil.test", "content-type": "application/json" }, body: "{}" }), e)).status).toBe(403);
     expect(state.inventory).toEqual({});

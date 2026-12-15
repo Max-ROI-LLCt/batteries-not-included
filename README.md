@@ -1,19 +1,13 @@
-# batteries-not-included
-Text a gift-box photo. Know what you need before Christmas morning. A Kingan Logic product built for Merry Shipmas 2026.
+# Batteries Not Included
 
-**Status: live** at https://batteries.kinganlogic.com/ (Worker 0.10.1; Linq line, Luxor CHECK and the Shelled-built Christmas Eve Board in production). See `SHIP-LOG.md` for the evidence-backed history, `handoff/LATEST.md` for the current receipt and `handoff/ASTRA-REENTRY.md` for operations and open obligations.
+Text a product name or a photo of the box to see what you need before first use. The private household Board collects what to buy and what to do. Text **SHOP**, **TONIGHT 45 minutes**, or **BOARD**. The Board can print a private preparation guide and a separate battery shopping sheet.
 
-## Layout
-- `src/core/` — deterministic gift-readiness core (no Linq, no network, no clock). Validates untrusted recognition output, merges follow-up photos, does inventory arithmetic, handles START/STOP/DELETE/LIST/SHOP/TONIGHT/DONE/REMOVE and event dedup plus a duplicate-reply guard.
-- `src/worker/` — Cloudflare Worker: landing page `GET /`, storage-backed `GET /api/health`, and the SQLite Durable Object `AggregateStore`.
-- `test/` — credential-free tests; fixtures are labelled, hand-written test data, never live evidence.
-- `scripts/smoke-local.mjs` — runs `wrangler dev --local` (real workerd) and checks the endpoints.
+[Text START](sms:+14152946420?&body=START) · [Try a sample household](https://batteries.kinganlogic.com/try/) · [Privacy](https://batteries.kinganlogic.com/privacy)
 
-## Commands
-```
-npm ci
-npm run check        # wrangler types + tsc + vitest (no credentials needed)
-npm run smoke:local  # local workerd smoke test (no Cloudflare login needed)
-npm run dev          # wrangler dev (local)
-```
-Deploying needs the owner's explicit approval and Cloudflare authentication; see `handoff/LATEST.md`. Secrets are never committed: names only in `.dev.vars.example`.
+## Consumer release 0.11.11
+
+The timed plan uses the household list and shows missing supplies, hands-on work and charging that can run in parallel. Manufacturer charging instructions and estimates remain distinct. The 2026 Christmas landing switches to everyday readiness after December 25 in the visitor's time zone.
+
+Run `npm ci`, `npm run check` and `npx wrangler deploy --dry-run --outdir /tmp/bni-consumer-build` to build this release. Run `node scripts/household-acceptance.mjs` and `node scripts/board-acceptance.mjs` with the Playwright browsers installed for local browser acceptance. The checked-in demonstration and Board modules are included in the Worker build. The configuration for the independently operated machine Worker and private operational settings are maintained separately.
+
+[Consumer production](https://batteries.kinganlogic.com/) · [Machine instructions and availability](https://batteries.kinganlogic.com/readiness/llms.txt) · [Public evidence](https://batteries.kinganlogic.com/evidence/) · [Ship log](SHIP-LOG.md)

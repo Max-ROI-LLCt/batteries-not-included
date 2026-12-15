@@ -83,14 +83,14 @@ describe("the dashboard snippet contract", () => {
     for (const k of keys) for (const x of senders) expect(await personHash(k, "batteries-not-included", x)).toBe(snippet(k, "batteries-not-included", x));
   });
 
-  it("posts exactly {project_id, channel, hashed_person_id} as application/json with redirect:'error' and a 3 s timeout", async () => {
+  it("posts exactly {project_id, channel, hashed_person_id} as application/json without following redirects and with a 3 s timeout", async () => {
     resetTelemetryWarningsForTests();
     const seen: RequestInit[] = [];
     const f = (async (_u: string, init: RequestInit) => { seen.push(init); return new Response("{}", { status: 200 }); }) as unknown as typeof fetch;
     const { e } = env({ MS_PROJECT_ID: "batteries-not-included", MS_INGEST_KEY: " key-with-space \n" });
     expect(await reportIfEligible(e, "+14155550123", "hi", f)).toBe("sent");
     const init = seen[0]!;
-    expect(init.redirect).toBe("error");
+    expect(init.redirect).toBe("manual");
     expect(init.signal).toBeInstanceOf(AbortSignal);
     expect((init.headers as Record<string, string>)["content-type"]).toBe("application/json");
     expect((init.headers as Record<string, string>)["x-ms-ingest-key"]).toBe("key-with-space");
@@ -113,8 +113,11 @@ describe("the dashboard snippet contract", () => {
     expect(warns.join("")).not.toMatch(/4155550|test-ingest-key/);
   });
 
-  it("a redirect response (fetch rejects under redirect:'error') is a quiet failure, never an exception", async () => {
-    const redir = (async () => { throw new TypeError("redirect mode is set to error"); }) as unknown as typeof fetch;
+  it("rejects an actual redirect without forwarding the ingest key or acknowledging the user", async () => {
+    const redir = (async (_url, options) => {
+      expect(options?.redirect).toBe("manual");
+      return Response.redirect("https://elsewhere.example/", 307);
+    }) as typeof fetch;
     expect(await reportIfEligible(env().e, USER, "hi", redir)).toBe("failed");
   });
 });

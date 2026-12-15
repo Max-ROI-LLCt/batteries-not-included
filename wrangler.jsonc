@@ -13,6 +13,7 @@
   "workers_dev": true,
   // Older, still-valid BOARD links carry the capability in their path. Keep custom logs and /ops diagnostics.
   "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false } },
+  "services":[{"binding":"READINESS_HUMAN","service":"bni-machine-readiness","entrypoint":"HumanBridge"}],
   "durable_objects": {
     "bindings": [
       { "name": "AGGREGATE", "class_name": "AggregateStore" },
@@ -28,6 +29,7 @@
   // PUBLIC_LAUNCH="1" (2026-12-13, owner-approved after the acceptance gate) shows the number and the one-tap START button.
   // Removing it hides both again. Telemetry is the dashboard-confirmed Merry Shipmas contract (src/telemetry/ms.ts).
   "vars": {
+
     "LINQ_PHONE_NUMBER": "+14152946420",
     "AZURE_OPENAI_BASE_URL": "https://npl-q1-oai-0dc85b24.openai.azure.com/openai/v1",
     "AZURE_OPENAI_DEPLOYMENT": "npl-q1-gpt54mini-20260317",

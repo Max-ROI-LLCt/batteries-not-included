@@ -31,6 +31,7 @@ await build({
   stdin: {
     contents: `
       export { handleBoard } from "./src/worker/board";
+      export { BOARD_ORIGIN, PUBLIC_ORIGIN } from "./src/site";
       export { emptyState, handleEvent, boardView, applyBoardAction } from "./src/core";
       export { newSecret, sha256Hex } from "./src/board/session";
       export { BOARD_HTML, BOARD_JS } from "./src/board/ui";
@@ -66,7 +67,7 @@ async function newChat(opts = {}) {
   return c;
 }
 const env = {
-  BOARD_ENABLED: "1", ID_SALT: SALT,
+  BOARD_ENABLED: "1", LOCAL_TEST_MODE: "1", ID_SALT: SALT,
   CHAT: { getByName: (n) => {
     const c = chats.get(n);
     const ok = (h) => c && c.live && c.hash === h && c.expiresAt > Date.now();
@@ -78,11 +79,20 @@ const env = {
   } },
 };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let recordTap = false;
+const tapRequests = [];
 const server = createServer(TLS, async (req, res) => {
   try {
     const chunks = []; for await (const c of req) chunks.push(c);
     const body = Buffer.concat(chunks);
-    const url = `https://localhost:${port}${req.url}`;
+    const branded = req.headers.host === `127.0.0.1:${port}`;
+    const url = (branded ? B.PUBLIC_ORIGIN : base) + req.url;
+    if (recordTap) tapRequests.push({ branded, path: req.url, referrer: req.headers.referer ?? "" });
+    if (req.url === "/.webmcp/bridge.js") {
+      res.writeHead(200, { "content-type": "text/javascript" });
+      res.end("window.fixtureBridgeLoaded = true;");
+      return;
+    }
     const isAction = req.url === "/api/board/action" && req.method === "POST";
     if (isAction) {
       faults.active++; faults.maxActive = Math.max(faults.maxActive, faults.active);
@@ -97,12 +107,22 @@ const server = createServer(TLS, async (req, res) => {
     const h = {}; r.headers.forEach((v, k) => { if (k !== "set-cookie") h[k] = v; });
     const sc = r.headers.getSetCookie(); if (sc.length) h["set-cookie"] = sc;
     if (isAction) faults.statuses.push(r.status);
+    if (branded && h.location?.startsWith(B.BOARD_ORIGIN + "/")) h.location = base + h.location.slice(B.BOARD_ORIGIN.length);
+    if (branded && h["content-type"]?.startsWith("text/html")) {
+      const bridge = brand + "/.webmcp/bridge.js";
+      const policy = h["content-security-policy"];
+      const target = policy.includes("script-src-elem ") ? /script-src-elem [^;]+/ : /script-src [^;]+/;
+      h["content-security-policy"] = policy.replace(target, (sources) => sources + " " + bridge);
+      const html = (await r.text()).replace("<head>", `<head><script type="module" async src="${bridge}"></script>`);
+      res.writeHead(r.status, h); res.end(html); return;
+    }
     res.writeHead(r.status, h); res.end(Buffer.from(await r.arrayBuffer()));
   } catch (e) { res.writeHead(500); res.end(String(e)); }
 });
 await new Promise((ok) => server.listen(0, "127.0.0.1", ok));
 const port = server.address().port;
 const base = `https://localhost:${port}`;
+const brand = `https://127.0.0.1:${port}`;
 
 // ---------------------------------------------------------------- tiny test harness
 let pass = 0, fail = 0; const failures = [];
@@ -139,6 +159,20 @@ section("1. Populated Gifts view (real board view, real UI)");
   const { ctx, page, noise } = await session(chat);
   await ready(page);
   const view = B.boardView(chat.state);
+  // Exercise the real private print controls without opening a platform print dialog.
+  await page.evaluate(()=>{window.print=()=>{window.printedSheet=document.getElementById("printout").innerText||document.getElementById("printout").textContent}});
+  await page.locator("#print-guide").click();
+  const printed=await page.evaluate(()=>window.printedSheet||"");
+  check("private guide includes the actual first gift and setup section",printed.includes(view.gifts[0].name)&&printed.includes("Setup and evidence"));
+  await page.locator("#print-supplies").click();
+  const safe=await page.evaluate(()=>window.printedSheet||"");
+  check("helper sheet excludes all product names and source links",safe.includes("Supplies to find")&&view.gifts.every(g=>!safe.includes(g.name))&&!safe.includes("https://"));
+  await page.emulateMedia({media:"print"});
+  check("print layout includes only the selected document",await page.locator("#printout").isVisible()&&!await page.locator("main").isVisible());
+  await page.emulateMedia({media:"screen"});
+  await page.evaluate(()=>window.dispatchEvent(new Event("afterprint")));
+  check("after printing the temporary document is cleared",await page.locator("#printout").textContent()==="");
+
   check("redirected to the clean /board URL (no token in the address bar)", new URL(page.url()).pathname === "/board" && !page.url().includes(chat.secret));
   const cards = page.locator("#panel-gifts .gift-card");
   check("one card per gift", (await cards.count()) === view.gifts.length && view.gifts.length === 4, String(await cards.count()));
@@ -298,7 +332,7 @@ section("6. Empty household");
   const { ctx, page } = await session(chat);
   await ready(page);
   check("gifts empty state", /No gifts yet/.test(await page.locator("#panel-gifts").innerText()));
-  check("0 of 0 ready, no percentage", /0 of 0 ready/.test(await page.locator("#readiness").innerText()) && !/%/.test(await page.locator("#readiness").innerText()));
+  check("empty household has no misleading readiness count", (await page.locator("#readiness").innerText()) === "");
   await tab(page, "shopping"); check("shopping empty state, no table", /Nothing to shop for yet/.test(await page.locator("#panel-shopping").innerText()) && (await page.locator("#panel-shopping table").count()) === 0);
   await tab(page, "tonight"); const t = await page.locator("#panel-tonight").innerText();
   check("tonight empty state is not a celebration", /Nothing to prepare yet/.test(t) && (await page.locator(".celebration").count()) === 0, t);
@@ -306,6 +340,20 @@ section("6. Empty household");
 }
 
 // ---------------------------------------------------------------- 7. expiry / revocation
+{
+  const chat = await newChat({ empty: true });
+  const extraction = { ...B.fx.glowGlobe, batteries: [{ type: "AA", count: 3, included: "yes", evidence: "3 AA batteries included", source: "manufacturer" }] };
+  chat.state = B.handleEvent(chat.state, { eventId: "included-fixture", kind: "photo", extraction }).state;
+  const { ctx, page } = await session(chat, { width: 375, height: 667 });
+  await ready(page);
+  const req = await page.locator(".req").first().innerText();
+  check("included battery quantity, inclusion and maker attribution are visible together", /3 × AA batteries — included in the box/.test(req) && /maker's site, confirmed/.test(req));
+  await tab(page, "shopping");
+  check("included batteries let the shopper skip the store run", /skip the store run/.test(await page.locator("#panel-shopping").innerText()));
+  await tab(page, "tonight");
+  check("a confirmed ready gift has a ready-to-wrap outcome", /ready to wrap/.test(await page.locator("#panel-tonight").innerText()));
+  await ctx.close();
+}
 section("7. Expired and revoked sessions clear every private panel");
 {
   const chat = await newChat();
@@ -376,6 +424,8 @@ section("9. Mobile layout at 320px");
   const chat = await newChat();
   const { ctx, page } = await session(chat, { width: 320, height: 700, hasTouch: true });
   await ready(page);
+  const firstRequirement = await page.locator(".gift-card .req").first().boundingBox();
+  check("first requirement fits on the first 320px-wide screen", firstRequirement && firstRequirement.y + firstRequirement.height <= 568, Math.round(firstRequirement?.y ?? -1));
   for (const name of ["gifts", "shopping", "tonight"]) {
     await tab(page, name);
     const m = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth }));
@@ -444,7 +494,7 @@ section("11. Response privacy headers (served by the real Worker route)");
   const ck = ex.headers.getSetCookie()[0].split(";")[0];
   const pg = await fetch(`${base}/board`, { headers: { cookie: ck } });
   const csp = pg.headers.get("content-security-policy");
-  check("/board: no-store, no-referrer, noindex, strict CSP", pg.status === 200 && /no-store/.test(pg.headers.get("cache-control")) && pg.headers.get("referrer-policy") === "no-referrer" && /noindex/.test(pg.headers.get("x-robots-tag")) && /script-src 'self'/.test(csp) && /default-src 'none'/.test(csp) && !/unsafe-eval|unsafe-inline.*script/.test(csp.replace(/style-src[^;]*/, "")));
+  check("/board: no-store, no-referrer, noindex, strict CSP", pg.status === 200 && /no-store/.test(pg.headers.get("cache-control")) && pg.headers.get("referrer-policy") === "no-referrer" && /noindex/.test(pg.headers.get("x-robots-tag")) && /script-src 'nonce-[\w-]+' 'strict-dynamic'/.test(csp) && /default-src 'none'/.test(csp) && !/unsafe-eval|unsafe-inline.*script/.test(csp.replace(/style-src[^;]*/, "")));
   const html = await pg.text();
   check("page has no external URL, inline script or inline handler", !/https?:\/\//.test(html) && !/<script(?![^>]*src=)/.test(html) && !/\son[a-z]+=/i.test(html));
   const js = await (await fetch(`${base}/board.js`)).text();
@@ -463,8 +513,8 @@ section("12. Link opened from another site or app (externally initiated navigati
   await new Promise((ok) => ext.listen(0, "127.0.0.1", ok));
   const extUrl = `https://127.0.0.1:${ext.address().port}`;
   const engines = [["Chromium desktop", chromium, {}], ["Chromium mobile (Pixel 7)", chromium, devices["Pixel 7"]], ["WebKit mobile (iPhone 14)", webkit, devices["iPhone 14"]], ["Firefox desktop", firefox, {}]];
-  const linkOf = (c) => `${base}/b/${c.id}.${c.secret}`;
-  const tapFrom = async (page, link) => { await page.goto(`${extUrl}/?to=${encodeURIComponent(link)}`); await page.click("#go"); await page.waitForLoadState("load"); await sleep(400); await page.waitForLoadState("load"); }; // the pause lets a page-initiated follow-up navigation (meta refresh) finish
+  const linkOf = (c) => `${base}/b/#${c.id}.${c.secret}`;
+  const tapFrom = async (page, link) => { await page.goto(extUrl); await page.locator("#go").evaluate((a, href) => { a.href = href; }, link); await page.click("#go"); await page.waitForLoadState("load"); await sleep(400); await page.waitForLoadState("load"); };
   const boardUp = (page) => page.waitForSelector("#panel-gifts .gift-card", { timeout: 4000 }).then(() => true, () => false);
   const invalid = async (page) => { await page.waitForLoadState("load"); return /doesn.t work|not valid|no longer/i.test(await page.locator("body").innerText()); };
   for (const [label, type, dev] of engines) {
@@ -472,10 +522,25 @@ section("12. Link opened from another site or app (externally initiated navigati
     const mk = async () => { const c = await b.newContext({ ...dev, ignoreHTTPSErrors: true }); await c.route(/^https?:\/\/(?!localhost:|127\.0\.0\.1:)/, (r) => r.abort()); return [c, await c.newPage()]; };
     const chat = await newChat();
     let [c1, p1] = await mk();
-    await tapFrom(p1, linkOf(chat));
+    tapRequests.length = 0;
+    recordTap = true;
+    await tapFrom(p1, `${brand}/b/#${chat.id}.${chat.secret}`);
+    recordTap = false;
+    check(`${label}: the capability reaches no board-server URL or referrer`, tapRequests.some((r) => r.path === "/api/board/session") && !tapRequests.some((r) => (r.path + r.referrer).includes(chat.secret)));
     const up = await boardUp(p1);
     check(`${label}: tapping the link from another site opens the board (fresh context)`, up, up ? "" : `landed on ${new URL(p1.url()).pathname}: ${(await p1.locator("body").innerText()).slice(0, 60).replace(/\s+/g, " ")}`);
     check(`${label}: address bar is the clean /board (no token)`, !up || (new URL(p1.url()).pathname === "/board" && !p1.url().includes(chat.secret)));
+    check(`${label}: branded fragment crosses to the private origin with only the fixed entry requested on the brand`,
+      new URL(p1.url()).origin === base && tapRequests.filter((r) => r.branded).map((r) => r.path).join() === "/b/");
+    const privatePage = () => p1.evaluate(() => document.scripts.length === 1 && window.fixtureBridgeLoaded !== true &&
+      !document.querySelector('script[src$="/.webmcp/bridge.js"]'));
+    check(`${label}: authenticated household is on the origin without the zone module`, up && await privatePage());
+    await p1.goto(brand + "/b/");
+    await p1.waitForFunction(() => document.getElementById("message")?.textContent.includes("full link"));
+    check(`${label}: the anonymous entry also arrives on the private origin`, p1.url() === base + "/b/" && await privatePage());
+    await c1.clearCookies();
+    await tapFrom(p1, `${brand}/b/${chat.id}.${chat.secret}`);
+    check(`${label}: a previously issued path link opens a fresh private-host session`, await boardUp(p1) && p1.url() === base + "/board");
     if (up) {
       await p1.click("#signout"); await sleep(200);
       check(`${label}: after sign-out the session is closed`, (await p1.evaluate(async () => (await fetch("/api/board")).status)) === 401);
@@ -502,7 +567,7 @@ section("12. Link opened from another site or app (externally initiated navigati
     const newSecretValue = B.newSecret(); chat2.hash = await B.sha256Hex(newSecretValue);
     [c1, p1] = await mk(); await tapFrom(p1, old);
     check(`${label}: a rotated (replaced) link shows the link-not-valid page`, !(await boardUp(p1)) && await invalid(p1));
-    await tapFrom(p1, `${base}/b/${chat2.id}.${newSecretValue}`);
+    await tapFrom(p1, `${base}/b/#${chat2.id}.${newSecretValue}`);
     check(`${label}: the new link works`, await boardUp(p1));
     await c1.close();
     // expired link

@@ -5,7 +5,7 @@
 //   headers  X-MS-Ingest-Key: <MS_INGEST_KEY>, Content-Type: application/json
 //   body     { project_id: "batteries-not-included", channel: "linq", hashed_person_id }
 //   hashed_person_id = "u_" + hex(HMAC-SHA256(key = MS_INGEST_KEY.trim(), msg = `${project_id}:linq:${sender.trim()}`)).slice(0, 24)
-//   timeout 3000 ms, redirect "error"; failures never block a reply; missing-key / HTTP / network warnings are emitted once per reason.
+//   timeout 3000 ms, manual redirects, with every 3xx rejected; failures never block a reply; missing-key / HTTP / network warnings are emitted once per reason.
 // Workers adaptation: crypto.subtle HMAC instead of node:crypto createHmac (equivalence is unit-tested against node's createHmac).
 // `sender` is the webhook handle after normalizeHandle(): E.164 phone numbers pass through unchanged (identical to the raw
 // handle); e-mail handles are lower-cased so one person always maps to one hash.
@@ -22,7 +22,7 @@ export interface TelemetryEnv {
   OWNER_PHONE?: string;
   /** Optional comma-separated extra test senders to exclude (secret). */
   TELEMETRY_EXCLUDE?: string;
-  AGGREGATE?: { getByName(name: string): { markReported(h: string): Promise<boolean>; unmarkReported(h: string): Promise<void> } };
+  AGGREGATE?: { getByName(name: string): { markReported(h:string,lease:string,project:string):Promise<boolean|"pending">; unmarkReported(h:string,lease:string,retry:boolean):Promise<void>; acknowledgeReported?(h:string,lease:string):Promise<boolean> } };
 }
 
 export async function personHash(ingestKey: string, projectId: string, sender: string): Promise<string> {
@@ -46,7 +46,20 @@ export function isExcluded(env: TelemetryEnv, sender: string): boolean {
   return list.includes(s);
 }
 
-export type ReportOutcome = "disabled" | "excluded" | "ineligible" | "duplicate" | "sent" | "failed";
+export type ReportOutcome = "disabled" | "excluded" | "ineligible" | "duplicate" | "pending" | "sent" | "failed";
+
+/** The ingest contract de-duplicates by stable project/channel/person identity.
+ * Both initial delivery and reconciliation send exactly the same identity. */
+export async function sendReport(project:string,key:string,hash:string,fetchImpl:typeof fetch){
+  try{
+    const res=await fetchImpl(INGEST_URL,{method:"POST",headers:{"content-type":"application/json","x-ms-ingest-key":key},
+      body:JSON.stringify({project_id:project,channel:"linq",hashed_person_id:hash}),signal:AbortSignal.timeout(3000),redirect:"manual"});
+    void res.body?.cancel().catch(()=>{});
+    if(res.ok){console.log(JSON.stringify({event:"telemetry",status:res.status}));return "accepted";}
+    warnOnce("http_"+res.status);
+    return res.status===408 || res.status===429 || res.status>=500?"transient":"rejected";
+  }catch{warnOnce("network");return "transient";}
+}
 
 /**
  * Report a person at most once, only if telemetry is enabled and the message is an eligible human inbound message.
@@ -64,17 +77,16 @@ export async function reportIfEligible(env: TelemetryEnv, sender: string, text: 
     }
     const hash = await personHash(key, env.MS_PROJECT_ID, normalizeHandle(sender));
     const agg = env.AGGREGATE.getByName("aggregate");
-    if (!(await agg.markReported(hash))) return "duplicate";
-    const res = await fetchImpl(INGEST_URL, {
-      method: "POST",
-      headers: { "content-type": "application/json", "x-ms-ingest-key": key },
-      body: JSON.stringify({ project_id: env.MS_PROJECT_ID, channel: "linq", hashed_person_id: hash }),
-      signal: AbortSignal.timeout(3000),
-      redirect: "error",
-    });
-    void res.body?.cancel();
-    if (!res.ok) { await agg.unmarkReported(hash); warnOnce(`http_${res.status}`); return "failed"; }
-    console.log(JSON.stringify({ event: "telemetry", status: res.status }));
+    const lease=crypto.randomUUID();
+    const claim=await agg.markReported(hash,lease,env.MS_PROJECT_ID);
+    if(claim==="pending")return "pending";
+    if(!claim)return "duplicate";
+    const result=await sendReport(env.MS_PROJECT_ID,key,hash,fetchImpl);
+    if(result!=="accepted"){
+      await agg.unmarkReported(hash,lease,result==="transient");
+      return "failed";
+    }
+    if(agg.acknowledgeReported && !(await agg.acknowledgeReported(hash,lease)))return "failed";
     return "sent";
   } catch {
     warnOnce("network");

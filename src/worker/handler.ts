@@ -2,6 +2,7 @@
 // with a fake storage binding and exercised for real under `wrangler dev` (scripts/smoke-local.mjs).
 import pkg from "../../package.json";
 import { BOARD_ORIGIN, PUBLIC_ORIGIN } from "../site";
+import { START_QR, QR_LINE } from "./start-qr";
 import { renderLanding, renderLlmsTxt, renderPrivacy, validPublicNumber } from "./landing";
 import { demoAssets, demoScriptHashes } from "./household-demo-assets";
 import { APP_JS } from "./assets";
@@ -164,6 +165,7 @@ export async function handleRequest(request: Request, env: AppEnv): Promise<Resp
   if (url.pathname === "/") {
     const feed = await publicFeed(env);
     const html = renderLanding({
+      timeZone:typeof request.cf?.timezone==="string" ? request.cf.timezone : "America/Chicago",
       phone: publicNumber(env),
       version: VERSION,
       storageOk: await storageOk(env),
@@ -197,6 +199,8 @@ export async function handleRequest(request: Request, env: AppEnv): Promise<Resp
     });
   } else if (url.pathname === "/brand/contact-card.png") {
     res = contactCardPng();
+  } else if (url.pathname === "/start-qr.svg" && publicNumber(env) === QR_LINE) {
+    res = text(START_QR, "image/svg+xml; charset=utf-8", "no-store");
   } else if (url.pathname === "/app.js") {
     res = text(APP_JS, "text/javascript; charset=utf-8", "public, max-age=300");
   } else if (url.pathname === "/api/turns") {

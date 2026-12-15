@@ -1,3 +1,5 @@
+import { ReportOutbox } from "../telemetry/outbox";
+import { sendReport, type TelemetryEnv } from "../telemetry/ms";
 import { DurableObject } from "cloudflare:workers";
 import { isMirrorKind, MIRROR_KINDS, type MirrorKind, type PublicTurn } from "./mirror";
 
@@ -14,8 +16,10 @@ export interface MetricsSummary { visionToday: number; lookupToday: number; chec
  * (The privacy-safe public mirror events from CLAUDE.md are a later build step.)
  */
 export class AggregateStore extends DurableObject<Env> {
+  private outbox:ReportOutbox;
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
+    this.outbox=new ReportOutbox(ctx.storage);
     ctx.blockConcurrencyWhile(async () => {
       const sql = this.ctx.storage.sql;
       sql.exec("CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)");
@@ -24,6 +28,7 @@ export class AggregateStore extends DurableObject<Env> {
       sql.exec("CREATE TABLE IF NOT EXISTS budget_kind (day TEXT NOT NULL, kind TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (day, kind))");
       sql.exec("CREATE TABLE IF NOT EXISTS mirror (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, kind TEXT NOT NULL, ms INTEGER)");
       sql.exec("CREATE TABLE IF NOT EXISTS reported (hash TEXT PRIMARY KEY, ts INTEGER NOT NULL)");
+      this.outbox.initialize();
       sql.exec("CREATE TABLE IF NOT EXISTS webhook_log (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, outcome TEXT NOT NULL, kind TEXT NOT NULL, etype TEXT NOT NULL, n INTEGER NOT NULL DEFAULT 1)");
       sql.exec("CREATE TABLE IF NOT EXISTS check_log (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, ok INTEGER NOT NULL, reason TEXT NOT NULL, stage TEXT, mode TEXT NOT NULL, findings INTEGER NOT NULL, rejected INTEGER NOT NULL, total_ms INTEGER NOT NULL, vm_ms INTEGER, session_id TEXT, terminated TEXT NOT NULL, host TEXT NOT NULL, doc_sha12 TEXT)");
       sql.exec("CREATE TABLE IF NOT EXISTS photo_log (id INTEGER PRIMARY KEY, ts INTEGER, trace TEXT, stage TEXT, result TEXT, http INTEGER, ms INTEGER, attempt INTEGER)");
@@ -106,18 +111,39 @@ export class AggregateStore extends DurableObject<Env> {
     return { replies: ms.length, medianReplyMs: q(0.5), p95ReplyMs: q(0.95) };
   }
 
-  /** true if `hash` was newly recorded (first time this person is reported); false if already reported. */
-  async markReported(hash: string): Promise<boolean> {
-    if (!/^u_[0-9a-f]{24}$/.test(hash)) return false;
-    const sql = this.ctx.storage.sql;
-    return this.ctx.storage.transactionSync(() => {
-      if ([...sql.exec("SELECT 1 FROM reported WHERE hash = ?", hash)].length) return false;
-      sql.exec("INSERT INTO reported (hash, ts) VALUES (?, ?)", hash, Date.now());
-      return true;
-    });
+  // Keep legacy acknowledgements intact. Old marks do not contain evidence that
+  // could distinguish successful delivery from an interrupted legacy request.
+  async markReported(hash:string,lease:string,project:string){
+    if(!/^u_[0-9a-f]{24}$/.test(hash) || !lease || project!==this.env.MS_PROJECT_ID)return false;
+    const claimed=this.outbox.claim(hash,project,lease,Date.now());
+    await this.scheduleReports();
+    if(!claimed && !this.ctx.storage.sql.exec("SELECT 1 FROM reported WHERE hash=?",hash).toArray().length)return "pending" as const;
+    return claimed;
   }
-  async unmarkReported(hash: string): Promise<void> {
-    this.ctx.storage.sql.exec("DELETE FROM reported WHERE hash = ?", hash);
+  async acknowledgeReported(hash:string,lease:string){return this.outbox.acknowledge(hash,lease,Date.now());}
+  async unmarkReported(hash:string,lease:string,retry:boolean){
+    this.outbox.release(hash,lease,Date.now(),retry);
+    await this.scheduleReports();
+  }
+  private async scheduleReports(){
+    const next=this.outbox.next();
+    if(next===null)return;
+    const current=await this.ctx.storage.getAlarm();
+    if(current===null || current>next)await this.ctx.storage.setAlarm(Math.max(Date.now()+50,next));
+  }
+  override async alarm(){
+    const env=this.env as TelemetryEnv;
+    const key=env.MS_INGEST_KEY?.trim();
+    if(env.TELEMETRY_ENABLED!=="1" || !key)return;
+    for(const row of this.outbox.due(Date.now())){
+      const lease=crypto.randomUUID();
+      if(!this.outbox.claim(row.hash,row.project,lease,Date.now(),true))continue;
+      if(row.project!==env.MS_PROJECT_ID){this.outbox.release(row.hash,lease,Date.now(),false);continue;}
+      const result=await sendReport(row.project,key,row.hash,fetch);
+      if(result==="accepted")this.outbox.acknowledge(row.hash,lease,Date.now());
+      else this.outbox.release(row.hash,lease,Date.now(),result==="transient");
+    }
+    await this.scheduleReports();
   }
 
   /**
@@ -142,9 +168,9 @@ export class AggregateStore extends DurableObject<Env> {
   }
 
   /** How many distinct people we have pinged the competition about, and when (minute resolution, never the hashes). */
-  async reportedSummary(): Promise<{ count: number; at: string[] }> {
+  async reportedSummary(): Promise<{ count: number; at: string[]; awaitingAcknowledgement:number }> {
     const rows = [...this.ctx.storage.sql.exec<{ ts: number }>("SELECT ts FROM reported ORDER BY ts ASC LIMIT 200")];
-    return { count: rows.length, at: rows.map((r) => new Date(Math.floor(r.ts / 60_000) * 60_000).toISOString()) };
+    return { count:this.ctx.storage.sql.exec<{n:number}>("SELECT COUNT(*) AS n FROM reported").one().n, awaitingAcknowledgement:this.ctx.storage.sql.exec<{n:number}>("SELECT COUNT(*) AS n FROM report_pending").one().n, at: rows.map((r) => new Date(Math.floor(r.ts / 60_000) * 60_000).toISOString()) };
   }
 
   /**

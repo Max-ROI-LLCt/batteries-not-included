@@ -19,6 +19,21 @@ describe("verifyClaim: a model quote is not evidence until it is on the page", (
   it("same quote on a non-maker host -> listing", () => {
     expect(verifyClaim(claim(), htmlToText(PAGE), "bigshop.example", "Zeta Widget Brian")?.source).toBe("listing");
   });
+  it("checks a visible model against complete words on the fetched page", () => {
+    const page = htmlToText(PAGE) + " Model ZW-210.";
+    expect(verifyClaim(claim(), page, "zeta.example", "Zeta Widget Brian", null, "ZW-21")).toBeNull();
+    expect(verifyClaim(claim(), page.replace("ZW-210", "ZW-21-XL"), "zeta.example", "Zeta Widget Brian", null, "ZW-21")).toBeNull();
+    expect(verifyClaim(claim(), page, "zeta.example", "Zeta Widget Brian", null, "ZW-210")?.source).toBe("manufacturer");
+    expect(verifyClaim(claim(), page.replace("Zeta Widget Brain Rot Brian", "Other Toy"), "zeta.example", "Zeta Widget Brian")).toBeNull();
+  });
+  it("a retailer stays a retailer even with a brand word in its host", () => {
+    expect(verifyClaim(claim({ source_type: "retailer" }), htmlToText(PAGE), "zeta-store.example", "Zeta Widget Brian")?.source).toBe("listing");
+  });
+  it("a maker may omit its own brand from the product title", () => {
+    const page = "Robo Alive Brain Rot Brian. Item number 71172. Batteries 3 × AA required, included.";
+    const c = claim({ product_name: "Robo Alive Brain Rot Brian" });
+    expect(verifyClaim(c, page, "zurutoys.com", "ZURU ROBO ALIVE BRAIN ROT BRIAN")?.source).toBe("manufacturer");
+  });
   it("quote NOT on the page -> downgraded to estimate, no rename", () => {
     const f = verifyClaim(claim(), "A page about something else entirely.", "zeta.example", "Zeta Widget Brian");
     expect(f).toMatchObject({ source: "estimate", canonicalName: null });
