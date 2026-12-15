@@ -1,4 +1,3 @@
-export { ManufacturerManual } from "../luxor/manual-relay";
 export { PilotDocument } from "../luxor/pilot-relay";
 import { handleRequest, type AppEnv } from "./handler";
 import { handleOps, type OpsEnv } from "./ops";
