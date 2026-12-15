@@ -20,13 +20,13 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, *args):
         return None
 
-def call(path, body, key=None):
+def call(path, body, key=None, *, pilot=False):
     if path not in ("/mcp", "/api/v1/delegate", "/api/v1/preflight", "/api/v1/status", "/api/v1/result", "/api/v1/clarify","/api/v1/shared-result","/api/v1/research","/api/v1/recover-research"):
         raise ValueError("Unsupported operation")
     headers = {"Content-Type": "application/json", "Accept": "application/json, text/event-stream",
                "User-Agent": "BNI-Readiness-Agent/0.1 (+https://batteries.kinganlogic.com/readiness/llms.txt)"}
     if key: headers["Authorization"] = "Bearer " + key
-    if path == "/api/v1/delegate" and os.environ.get("BNI_DELEGATION_PILOT"):
+    if pilot and path == "/api/v1/delegate" and os.environ.get("BNI_DELEGATION_PILOT"):
         headers["bni-pilot"] = os.environ["BNI_DELEGATION_PILOT"]
     request = urllib.request.Request(ORIGIN + path, data=json.dumps(body).encode(), headers=headers)
     with urllib.request.build_opener(NoRedirect()).open(request, timeout=9) as response:
@@ -170,13 +170,13 @@ class DelegatedReadinessReply(Model):
     record: str
 
 def delegated(sender, msg, http=call, pilot=False):
-    if not re.fullmatch(r"[0-9a-f]{64}",msg.intent) or msg.action not in {"start","status","result","clarify"}:
+    if not re.fullmatch(r"[0-9a-f]{64}",msg.intent) or msg.action not in {"start","delegate","status","result","clarify"}:
         return {"status":"invalid_request"}
     if (len(msg.products)>8 or any(not 2<=len(p)<=220 for p in msg.products)
         or len(msg.inventory)>20 or len(msg.tools)>12 or len(msg.field)>50):
         return {"status":"invalid_scope"}
     key=hmac.new(bytes.fromhex(msg.intent),("bni.fetch.v1/"+sender).encode(),hashlib.sha256).hexdigest()
-    if msg.action!="start":
+    if msg.action not in ("start","delegate"):
         if not re.fullmatch(r"[0-9a-f-]{36}",msg.job):
             return {"status":"job_reference_required"}
         body={"id":msg.job}
@@ -184,7 +184,7 @@ def delegated(sender, msg, http=call, pilot=False):
         return http("/api/v1/"+msg.action,body,key)
     if not msg.products:return {"status":"product_required"}
     scope={"products":msg.products,"inventory":msg.inventory,"tools":msg.tools}
-    if pilot:return http("/api/v1/delegate",scope,key)
+    if msg.action=="delegate" or pilot:return http("/api/v1/delegate",scope,key)
     quote=http("/api/v1/preflight",scope,key)
     if not quote.get("eligible"):
         return {"status":"incomplete_coverage","coverage":quote}
@@ -230,7 +230,9 @@ def bind(agent,publish=False):
         try:
             pilot_senders=os.environ.get("BNI_DELEGATION_SENDERS","").split(",")
             authorized=sender in pilot_senders and bool(os.environ.get("BNI_DELEGATION_PILOT"))
-            record=await asyncio.to_thread(delegated,sender,msg,call,authorized)
+            def scoped_call(path, body, key=None):
+                return call(path, body, key, pilot=authorized and msg.action=="start")
+            record=await asyncio.to_thread(delegated,sender,msg,scoped_call,authorized)
         except urllib.error.HTTPError as error:
             record={"status":"unavailable","http":error.code}
             if error.code in (400,403,404,409,422,503):
