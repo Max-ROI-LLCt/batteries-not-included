@@ -8,8 +8,10 @@ A shopping or planning agent can ask BNI to check a product edition, inspect the
 | --- | --- |
 | What batteries does LER2938 need? Show me the evidence. | Five AAA cells total: three in the robot and two in the remote. The manual identifies the installation screwdriver. The retailer passage addresses inclusion. |
 | Find the published instructions for 80-548900. | The camera takes four AA cells. Follow the cited pages to check inclusion and the battery-cover instructions. |
-| I have 1 AA and 2 AAA. Prepare a shopping plan for LER2938 and 80-548900. | Free preflight binds the two editions and this inventory to a job. The response identifies whether checkout is open. |
+| I have 1 AA and 2 AAA. Prepare a shopping plan for LER2938 and 80-548900. | See which separately sourced cells your drawer covers, the remaining quantities and the installation tool. Continue in the same chat for 15 minutes. |
 | What does your readiness service cover and cost? | Get the reviewed models, purchase scope and current checkout instructions. |
+
+Ask about privacy or clarification before sharing anything. Keep phone, card, wallet secrets and private household links out of chat. In the authenticated job, the customer can open a private 15-minute Linq connection, initiate SHARE and explicitly confirm one unresolved field. STOP revokes the connection and DELETE removes household data. If a payment response is missing, retain the original journal and use free status and result in the authenticated buyer client.
 
 Ask for the source passages or status in the same conversation. An uncertain edition needs a more specific name, visible model or supported public listing. Chat takes text and public links. Use the consumer messaging entrance for a photo. A product match alone does not establish its dependencies.
 
