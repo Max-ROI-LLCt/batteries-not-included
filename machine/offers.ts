@@ -33,3 +33,5 @@ export function canonicalScope(v:unknown):string{
  }
  return JSON.stringify(v);
 }
+
+export function gatewayBound(config:string|undefined,offer:Offer){return (config??"").split(",").some(id=>id.trim()===offer);}

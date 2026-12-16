@@ -1,5 +1,7 @@
 // No value or remote services. Test-only static qualification fixtures pass the normal
 // general release gates. The Worker receives real locally signed gateway and buyer data.
+import {DatabaseSync} from "node:sqlite";
+import {readdirSync} from "node:fs";
 import assert from "node:assert/strict";
 import {mkdtempSync,readFileSync,writeFileSync,rmSync} from "node:fs";
 import {tmpdir} from "node:os";
@@ -27,9 +29,9 @@ const dir=mkdtempSync(join(tmpdir(),"bni-durable-"));
 const keys=await generateKeyPair("EdDSA",{extractable:true}),key={...await exportJWK(keys.publicKey),kid:"fixture",alg:"EdDSA"};
 const used="0x98de503528ee59b575ef0c0a2576a82497bfc029a5685b209e9ec333479b10a5",transfer="0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef";
 const topic=a=>"0x"+a.slice(2).toLowerCase().padStart(64,"0"),word=n=>"0x"+BigInt(n).toString(16).padStart(64,"0");
-const logs=[],receipts={},blockHash="0x"+sha("local-block");let height=10,reads=0;
+const logs=[],receipts={},blockHash="0x"+sha("local-block");let height=10,reads=0,failedOnce=false;
 const options=open=>convertV4MiniflareOptions({name:"bni-machine-readiness",resourcePersistencePath:dir,modules:true,script:compiled.outputFiles[0].text,compatibilityDate:"2026-12-01",durableObjectsPersist:dir,durableObjects:{ORDERS:{className:"ReadinessOrders",useSQLite:true}},
- bindings:{RELEASE:{id:fixed},COMMERCIAL_ENABLED:open?"1":"0",SETTLEMENT_MODE:"finalized-base-v1",ENABLED_PAID_OFFERS:open?Object.keys(index).join(","):"",GATEWAY_BOUND_OFFERS:Object.keys(index).join(",")},
+ bindings:{RELEASE:{id:fixed},COMMERCIAL_ENABLED:open?"1":"0",SETTLEMENT_MODE:"finalized-base-v1",ENABLED_PAID_OFFERS:open?Object.keys(index).join(","):"",GATEWAY_BOUND_OFFERS:Object.keys(offers).join(",")},
  outboundService:async req=>{
  if(req.url==="https://payments.cloudflare.com/certs")return Response.json({keys:[key]});
  assert(["https://mainnet.base.org","https://base-rpc.publicnode.com"].includes(new URL(req.url).origin));const {id,method,params}=await req.json();reads++;
@@ -37,14 +39,17 @@ const options=open=>convertV4MiniflareOptions({name:"bni-machine-readiness",reso
  if(method==="eth_chainId")result="0x2105";
  else if(method==="eth_getBlockByNumber")result=params[0]==="finalized"?block:{...block,number:params[0]};
  else if(method==="eth_getLogs"){const f=params[0];assert.equal(f.address,asset.toLowerCase());result=logs.filter(l=>JSON.stringify(l.topics)===JSON.stringify(f.topics)&&Number(l.blockNumber)>=Number(f.fromBlock)&&Number(l.blockNumber)<=Number(f.toBlock));}
- else if(method==="eth_getTransactionReceipt")result=receipts[params[0]];
+ else if(method==="eth_getTransactionReceipt"){
+  if(!failedOnce){failedOnce=true;return new Response("temporary upstream problem",{status:503});}
+  result=receipts[params[0]];
+ }
  else throw Error("Unexpected RPC method "+method);
  return Response.json({jsonrpc:"2.0",id,result});
  }});
 let mf=new Miniflare(options(true));
 async function post(action,j,input,headers={}){
  const res=await mf.dispatchFetch(base+action,{method:"POST",headers:{authorization:"Bearer "+j.bearer,"content-type":"application/json",...headers},body:JSON.stringify(input)});
- assert.equal(res.headers.get("payment-settlement"),null);return {code:res.status,body:await res.json()};
+ assert.equal(res.headers.get("payment-settlement"),null);assert.equal(res.headers.get("payment-response"),null);const bytes=Buffer.from(await res.arrayBuffer());return {code:res.status,body:JSON.parse(bytes),bytes,headers:res.headers};
 }
 async function stage(offer){
  const account=privateKeyToAccount(generatePrivateKey()),j={offer,account,bearer:randomBytes(32).toString("hex")};
@@ -76,32 +81,65 @@ try{
  assert.equal((await post(j.offer,j,{id:j.q.id},await headers(j,j.q.authorizationNonce,Math.floor(Date.now()/1000)-5))).code,403);
  assert.equal((await post(j.offer,j,{id:j.q.id,product:"altered"},h)).code,403);
  assert.equal((await post("result",wrong,{id:j.q.id})).code,404);
- const active=jobs.slice(0,-1);
- const synchronous=await Promise.all(Object.keys(fixtures).filter(k=>k!=="catalog").map(stage));
- await Promise.all([...active,wrong].map(async p=>{const h=await headers(p);const r=await post(p.offer,p,{id:p.q.id},h);assert.equal(r.code,202,JSON.stringify(r));assert.equal(r.body.financial,"SETTLEMENT_PENDING");assert(!r.body.result);assert.notEqual((await post(p.offer,p,{id:p.q.id},h)).code,200)}));
- // Dispose the actual runtime. The new instance has only its durable SQLite and saved alarms.
- await mf.dispose();mf=new Miniflare(options(true));height++;
- for(const p of [...jobs,...synchronous])events(p);events(wrong,{nonce:"0x"+sha("unrelated")});
- const recovered=await Promise.all(active.map(async p=>{const s=await wait(p,b=>b.financial==="SETTLEMENT_VERIFIED");assert.equal(s.delivery,null);
-  const r=await post("result",p,{id:p.q.id});assert.equal(r.code,200);assert.equal(sha(JSON.stringify(r.body.result)),p.q.resultSha256);return r.body;}));
- const envelopes={};
- for(const p of synchronous){
-  await wait(p,b=>b.financial==="SETTLEMENT_VERIFIED");
-  const paid=await post(p.offer,p,{id:p.q.id},await headers(p));assert.equal(paid.code,200);
-  assert.equal(sha(JSON.stringify(paid.body.result)),p.q.resultSha256);
-  envelopes[p.offer]={quote:p.q,payer:p.account.address.toLowerCase(),response:paid.body};
+ const fit=jobs.find(p=>p.offer==="fit");
+ assert.equal((await post("fit",fit,{id:fit.q.id},await headers(wrong))).code,403);
+ const orphan=await stage("manual"),broken=await stage("manual"),envelopes={};
+ const paid=await Promise.all([...jobs,wrong].map(async p=>{
+  const signed=await headers(p),r=await post(p.offer,p,{id:p.q.id},signed);
+  assert.equal(r.code,200,JSON.stringify(r.body));assert.match(r.headers.get("content-type"),/^application\/json/);
+  assert.equal(r.body.financial,"SETTLEMENT_PENDING");assert.equal(r.body.deliveryAttempt,"DELIVERY_ATTEMPTED");
+  assert.equal(r.body.gatewaySettlementEvidence,"ORIGIN_HAS_NO_SETTLEMENT_RECEIPT");
+  assert.equal(sha(JSON.stringify(r.body.result)),p.q.resultSha256);assert.equal(r.headers.get("bni-delivery-token"),r.body.deliveryToken);
+  assert.notEqual((await post(p.offer,p,{id:p.q.id},signed)).code,200);
+  assert.equal((await post("result",p,{id:p.q.id})).code,202);
+  const free=await post("result",p,{id:p.q.id,deliveryToken:r.body.deliveryToken});
+  assert.equal(free.code,200);assert.deepEqual(free.body.result,r.body.result);
+  return r;
+ }));
+ const cat=paid[jobs.length-1],product=cat.body.result;
+ assert(cat.bytes.length>65536);assert.equal(product.records.length,25);assert.equal(product.reviewQueue.length,25);
+ assert.equal(product.csv.length,28683);assert.equal(new Set(product.records.map(r=>r.model)).size,25);
+ for(const rec of product.records){
+  assert((rec.power.length || rec.supplies?.length) && rec.setup.length && rec.evidence && rec.source.startsWith("https://") && /^[0-9a-f]{64}$/.test(rec.sha256));
+  assert(product.reviewQueue.some(q=>q.model===rec.model));assert(product.csv.includes(rec.model));
  }
- const last=jobs.at(-1);
- await wait(last,b=>b.financial==="SETTLEMENT_VERIFIED");
- const sync=await post(last.offer,last,{id:last.q.id},await headers(last));assert.equal(sync.code,200);assert.equal(sync.body.result.records.length,25);
- assert.equal(sync.body.resultSha256,sha(JSON.stringify(sync.body.result)));assert(sync.body.deliveryToken);
- assert.equal((await post("status",wrong,{id:wrong.q.id})).body.financial,"SETTLEMENT_PENDING");
+ for(const field of ["modelCalls","searchCalls","hostedSessions"])assert.equal(product.meters[field],0);
+ // Simulate a storage fault only in the private fixture DB while the runtime is offline.
+ await mf.dispose();
+ const file=readdirSync(dir,{recursive:true}).find(n=>{
+  if(!n.endsWith(".sqlite"))return false;const db=new DatabaseSync(join(dir,n));
+  try{return !!db.prepare("SELECT 1 FROM sqlite_master WHERE name='payment_watch'").get();}finally{db.close();}
+ });
+ assert(file);const db=new DatabaseSync(join(dir,file));
+ db.prepare("UPDATE frozen_purchases SET quote='{}' WHERE job=?").run(broken.q.id);
+ db.prepare("UPDATE orders SET receipt='{}' WHERE id=?").run(broken.q.id);
+ db.prepare("DELETE FROM orders WHERE id=?").run(orphan.q.id);db.close();
+ height++;for(const p of [...jobs,orphan,broken])events(p);events(wrong,{nonce:"0x"+sha("unrelated")});
+ mf=new Miniflare(options(false));
+ for(const [i,p] of jobs.entries()){
+  const status=await wait(p,s=>s.financial==="SETTLEMENT_VERIFIED");assert.equal(status.delivery,null);
+  const free=await post("result",p,{id:p.q.id});assert.equal(free.code,200);assert.deepEqual(free.body.result,paid[i].body.result);
+  assert.equal(free.body.settlement,paid[i].body.settlement);assert.equal(free.body.settlementReceipt.finality,"finalized");
+  for(let n=0;n<2;n++)assert.equal((await post("delivery-observation",p,{id:p.q.id,resultSha256:p.q.resultSha256,observation:"DELIVERY_RECOVERED"})).body.delivery,"DELIVERY_RECOVERED");
+  envelopes[p.offer]={quote:p.q,payer:p.account.address.toLowerCase(),response:paid[i].body};
+ }
+ await wait(orphan,s=>s.financial==="SETTLEMENT_VERIFIED" && s.status==="delivered_at_origin");
+ const recovered=await post("result",orphan,{id:orphan.q.id});assert.equal(recovered.code,200);assert.equal(recovered.body.execution,null);
+ assert.equal(recovered.body.originAuthorization,"not_observed");assert.equal(recovered.body.fulfillmentSource,"finalized_nonce_recovery");
+ assert.equal(sha(JSON.stringify(recovered.body.result)),orphan.q.resultSha256);
+ await wait(broken,s=>s.financial==="SETTLEMENT_VERIFIED" && s.delivery==="DELIVERY_EXCEPTION");
  await mf.dispose();mf=new Miniflare(options(false));
- for(const p of jobs){
-  const r=await post("result",p,{id:p.q.id});assert.equal(r.code,200);assert.equal(sha(JSON.stringify(r.body.result)),p.q.resultSha256);
-  for(let i=0;i<2;i++)assert.equal((await post("delivery-observation",p,{id:p.q.id,resultSha256:p.q.resultSha256,observation:"DELIVERY_RECOVERED"})).body.delivery,"DELIVERY_RECOVERED");
- }
- envelopes.catalog={quote:last.q,payer:last.account.address.toLowerCase(),response:sync.body};
+ const exception=await post("result",broken,{id:broken.q.id});assert.equal(exception.code,409);
+ assert(exception.body.requiresReview && exception.body.settlementReceipt);assert.equal((await post("result",wrong,{id:broken.q.id})).code,404);
+ assert.equal((await post("status",wrong,{id:wrong.q.id})).body.financial,"SETTLEMENT_PENDING");assert(failedOnce);
+ await mf.dispose();
+ const counts=new DatabaseSync(join(dir,file));
+ try{
+  assert.equal(counts.prepare("SELECT count(*) n FROM recognized_sales").get().n,jobs.length+1);
+  assert.equal(counts.prepare("SELECT sum(fulfilled) n FROM settlement_counts").get().n,jobs.length+1);
+  assert.equal(counts.prepare("SELECT count(*) n FROM delivery_exceptions WHERE reason='verified_payment_fulfillment_unavailable'").get().n,1);
+  assert.equal(counts.prepare("SELECT count(*) n FROM public_settlements").get().n,0);
+ }finally{counts.close();}
  if(process.argv[2])writeFileSync(process.argv[2],JSON.stringify(envelopes,null,2));
- console.log("PASS six independent nonce-bound buyers, signed HTTP origin validation, simultaneous orders, automatic finality, persistent alarms across two runtime restarts, no token, closed checkout recovery, delayed and synchronous complete results, unrelated transfer rejected, idempotent observations; "+reads+" read-only fixture calls");
+ console.log("PASS six independent synchronous complete HTTP 200s before settlement; Catalog "+cat.bytes.length+" UTF-8 bytes, 25 records, 25 reviews, "+product.csv.length+" CSV characters; concurrent independent buyers, read-only retry, closed checkout restart recovery, finalized payment without origin, durable paid exception, unrelated event, replay rejection. "+reads+" read-only RPC fixture calls.");
 }finally{await mf.dispose();rmSync(dir,{recursive:true,force:true})}

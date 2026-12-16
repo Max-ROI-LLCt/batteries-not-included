@@ -32,7 +32,8 @@
     "gatewayReceipt": "PAYMENT-RESPONSE",
     "privateRecovery": "Use the original bearer and job ID, including when the delivery token is missing.",
     "schemaVersion": "bni-purchased-result-1",
-    "success": "HTTP 200 application/json includes the entire original result. Verify the quote digest, provenance and scope. Acknowledge only after durable buyer capture.",
+    "success": "HTTP 200 application/json includes the entire original result. The application receipt records the delivery attempt. Finalized financial evidence is separate. Verify the quote digest, provenance and scope. Acknowledge only after durable buyer capture.",
+    "settledWithoutOrigin": "The monitored quote can be recovered by its bearer after unique finalized nonce and transfer verification. An unavailable frozen product yields a durable private delivery exception.",
     "recovery": "https://batteries.kinganlogic.com/readiness/api/v1/result",
     "retentionSeconds": 86400,
     "observation": "https://batteries.kinganlogic.com/readiness/api/v1/delivery-observation"

@@ -56,6 +56,6 @@ export async function scan(w:Watch){
  const final=await rpc("eth_getBlockByNumber",["finalized",false],confirmationRpc);
  if(quantity(secondChain)!==8453 || quantity(final.number)<quantity(block.number) || independent.number!==block.number ||
    independent.hash!==block.hash || !independent.transactions.includes(tx))throw Error("independent_finality_pending");
- return {next:end+1,proof:{network:token.chain,asset,recipient:payTo,amount:w.amount,transaction:tx,blockHash:block.hash,blockNumber:quantity(block.number),
+ return {next:end+1,proof:{network:token.chain,asset,payer:w.payer,authorizationNonce:w.nonce,finality:"finalized",recipient:payTo,amount:w.amount,transaction:tx,blockHash:block.hash,blockNumber:quantity(block.number),
    authorizationLogIndex:a.logIndex,transferLogIndex:d.logIndex,finalizedBlock:head.height}};
 }

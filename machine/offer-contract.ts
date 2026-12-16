@@ -45,7 +45,10 @@ export function offerContracts(offers: PublicOffer[]) {
     const result=object({scope:{const:offer.scope},limitations:list(text),meters,...output[key]});
     const terms=object({id:{const:key},name:{const:offer.name},operation:{const:offer.operation},scope:{const:offer.scope},price:{const:offer.price}});
     const receiptFields={schemaVersion:{const:"bni-purchased-result-1"},operation:{const:offer.operation},provenance:text,limitations:list(text),recovery:object({method:{const:"POST"},url,body:object({id}),authorization:text,retentionSeconds:{const:86400}}),id,offer:{const:key},policy:{const:offer.policy},purchaseTerms:terms,scopeSha256:hash,executedAt:{type:"string",format:"date-time"},release:text,releaseRevision:id,sourceSha256:hash,quotedSourceSha256:hash,resultSha256:hash,originAuthorization:{const:"verified"},buyerAuthorizationCommitment:hash,settlement:{enum:["unverified","seller_verified"]},result};
-    const delivery=object({...receiptFields,deliveryToken:text});
+    const recoveredFromChain=object({...receiptFields,originAuthorization:{const:"not_observed"},fulfillmentSource:{const:"finalized_nonce_recovery"},financial:{const:"SETTLEMENT_VERIFIED"},settlementReceipt:{type:"object"}});
+    const delivery={...object({...receiptFields,originAuthorization:{enum:["verified","not_observed"]},deliveryToken:text}),
+      if:object({originAuthorization:{const:"not_observed"}}),then:recoveredFromChain};
+    recoveries.push(recoveredFromChain);
     recoveries.push(object({...receiptFields,settlement:{enum:["unverified","seller_verified"]},adjusted:{type:"null"}}));
     shares.push(object({scope:{const:"original purchased result only"},result,resultSha256:hash}));
     const published=offers.find(row=>row.id===key);if(!published)continue;
@@ -55,8 +58,8 @@ export function offerContracts(offers: PublicOffer[]) {
       externalDocs:{url:published.proofUrl},"x-x402":{...offer.price,operation:offer.operation,policy:offer.policy},
       parameters:[{in:"header",name:"BNI-Policy",required:true,schema:{const:offer.policy}}],
       requestBody:{required:true,content:content({...object({id}),additionalProperties:false})},
-      responses:{"200":{...shows("Original staged delivery. Save the private delivery token for free recovery.",delivery),headers:{"BNI-Delivery-Token":{schema:text}}},
-       "202":shows("Pending finality. Poll free status and result with the same bearer.",ref("Pending")),"400":error("Submit only the frozen job ID."),"401":error("A scoped bearer is required."),"402":{description:"Gateway payment challenge or missing origin authorization. Inspect the exact resource, amount and network.",headers:{"PAYMENT-REQUIRED":{schema:text}}},
+      responses:{"200":{...shows("Complete frozen product and immutable application receipt. Initial settlement may be pending. Save the private delivery token.",delivery),headers:{"BNI-Delivery-Token":{schema:text}}},
+       "400":error("Submit only the frozen job ID."),"401":error("A scoped bearer is required."),"402":{description:"Gateway payment challenge or missing origin authorization. Inspect the exact resource, amount and network.",headers:{"PAYMENT-REQUIRED":{schema:text}}},
        "403":error("Buyer authorization or quote binding failed."),"404":error("Unknown job or unavailable route."),"409":error("Use free status and result before any further action."),"428":error("Accept the exact policy."),"503":error("Checkout or signing keys unavailable.")},
     }}});
   }

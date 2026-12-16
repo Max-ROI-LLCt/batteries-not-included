@@ -3,7 +3,7 @@ import { publishedOffers } from "./public-offers";
 import {acceptingOffers,offerInstructions} from "./availability";
 import {offerContracts} from "./offer-contract";
 import {inspectAuthorization} from "./quote-payment";
-import {selectedOffer,qualificationOpen,servicePolicy} from "./offers";
+import {gatewayBound,selectedOffer,qualificationOpen,servicePolicy} from "./offers";
 import {DurableObject,WorkerEntrypoint} from "cloudflare:workers";
 import {publicImage} from "./image";
 import {Orders,policy,json} from "./orders";
@@ -65,10 +65,9 @@ async function body(req:Request){
 }
 export default {async fetch(req:Request,env:Bindings){
  const u=new URL(req.url);
- // The documented fixed JWT identifies the operation and price. It does not identify the
- // EIP-3009 authorization. There is no qualified origin adapter for the additional offers yet.
- const hasBoundOfferTransport=env.SETTLEMENT_MODE==="finalized-base-v1";
- const sale=hasBoundOfferTransport?acceptingOffers(env):[];
+ // The settlement watcher and the per-offer verified gateway transport have separate release gates.
+ const hasSettlementWatcher=env.SETTLEMENT_MODE==="finalized-base-v1";
+ const sale=hasSettlementWatcher?acceptingOffers(env):[];
  const discover=sale.length?{...manifest,accepting:sale}:manifest;
  if(u.origin===ORIGIN && !u.search && ["GET","HEAD"].includes(req.method)){
    if(u.pathname==="/.well-known/mcp.json")return json(discover);
@@ -88,7 +87,7 @@ export default {async fetch(req:Request,env:Bindings){
  const path=u.pathname.slice(PREFIX.length);
  if(req.method==="GET" || req.method==="HEAD"){
   if(path==="/settlement-summary"){const data=await env.ORDERS.getByName("v1").totals();return req.method==="HEAD"?new Response(null,{headers:json(data).headers}):json(data);}
-  const planMode=hasBoundOfferTransport?env.COMMERCIAL_ENABLED:"0";
+  const planMode=hasSettlementWatcher && gatewayBound(env.GATEWAY_BOUND_OFFERS,"plan")?env.COMMERCIAL_ENABLED:"0";
   const known:Record<string,unknown>={"/.well-known/mcp.json":discover,"/.well-known/mcp-server.json":registry,"/openapi.json":offerContracts(sale),"/pricing":{...coverage,offers:publishedOffers(planMode,sale),checkoutEnabled:planMode==="1" || sale.length>0,qualificationOnly:planMode==="qualification"},"/legal":policies,"/version":{version:registry.version,service:registry.name,sourceSha256:sourceLock.sha256,workerVersionId:env.RELEASE?.id??null}};
   if(path==="/llms.txt")return new Response(req.method==="HEAD"?null:instructions+offerInstructions(sale),{headers:{"content-type":"text/plain; charset=utf-8"}});
   if(Object.hasOwn(known,path)){
@@ -123,27 +122,27 @@ export default {async fetch(req:Request,env:Bindings){
    if(!authorization)return json({error:"gateway_authorization_required"},402);
    authorization.buyer=await inspectAuthorization(req,offer);
    if(!authorization.buyer)return json({error:"scoped_buyer_authorization_required"},403);
-   if(!hasBoundOfferTransport && (!authorization.verifiedBuyerCommitment || authorization.verifiedBuyerCommitment!==authorization.buyer.commitment))
+   if(!hasSettlementWatcher && (!authorization.verifiedBuyerCommitment || authorization.verifiedBuyerCommitment!==authorization.buyer.commitment))
      return json({error:"gateway_authorization_binding_unavailable"},503);
  }
  if(action==="plan"){
-   if(!hasBoundOfferTransport)return json({error:"automatic_settlement_required"},503);
-   if(!purchaseEnabled(env.COMMERCIAL_ENABLED,env.QUALIFICATION_JOB_ID,value.id))return json({error:"checkout_disabled"},503);
-   if(req.headers.get("bni-policy")!==(hasBoundOfferTransport?servicePolicy("plan"):policy))return json({error:"terms_acceptance_required"},428);
+   if(!hasSettlementWatcher)return json({error:"automatic_settlement_required"},503);
+   if(!gatewayBound(env.GATEWAY_BOUND_OFFERS,"plan") || !purchaseEnabled(env.COMMERCIAL_ENABLED,env.QUALIFICATION_JOB_ID,value.id))return json({error:"checkout_disabled"},503);
+   if(req.headers.get("bni-policy")!==(hasSettlementWatcher?servicePolicy("plan"):policy))return json({error:"terms_acceptance_required"},428);
    try{authorization=await verifyPayment(req);}catch{return json({error:"signing_keys_unavailable"},503);}
    if(!authorization)return json({error:"gateway_authorization_required"},402);
-   if(hasBoundOfferTransport){
+   if(hasSettlementWatcher){
     authorization.buyer=await inspectAuthorization(req,"plan");
     if(!authorization.buyer)return json({error:"scoped_buyer_authorization_required"},403);
    }
    const commitment=req.headers.get("BNI-Authorization-Commitment");
-   if(!hasBoundOfferTransport && (commitment!==null || env.COMMERCIAL_ENABLED==="qualification")){
+   if(!hasSettlementWatcher && (commitment!==null || env.COMMERCIAL_ENABLED==="qualification")){
     if(!commitment || !/^[a-f0-9]{64}$/.test(commitment))return json({error:"buyer_commitment_required"},428);
     authorization.buyerCommitment=commitment;
    }
  }
  const response=await env.ORDERS.getByName("v1").execute(action,await sha(bearer),value,authorization);
- if(!hasBoundOfferTransport && (action==="preflight" || action==="status") && response.ok){
+ if(!hasSettlementWatcher && (action==="preflight" || action==="status") && response.ok){
    const projection=await response.clone().json() as {offer?:string;terms?:{id?:string};purchasable?:boolean};
    if(projection.purchasable)
      return json({...projection,purchasable:false});

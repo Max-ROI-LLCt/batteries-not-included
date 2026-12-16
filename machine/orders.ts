@@ -1,6 +1,6 @@
 import {finalizedHead,scan,type Watch} from "./settlement";
 import {acceptingOffers} from "./availability";
-import {canonicalScope,isOffer,offerTerms,qualificationOpen,servicePolicy,type Offer} from "./offers";
+import {gatewayBound,canonicalScope,isOffer,offerTerms,qualificationOpen,servicePolicy,type Offer} from "./offers";
 import {stageOffer} from "./fulfillment";
 import {quoteNonce} from "./quote-payment";
 import {manualRequest,publisherLinksDocument,verifiedManual,type ManualRelay} from "./manual-recovery";
@@ -15,6 +15,8 @@ import sourceLock from "./source-lock.json";
 import terms from "./policies.json";
 export const policy=terms.version;
 const ttl=86400000;
+// Leave space for the application receipt and other columns below the documented 8 MB SQLite row limit.
+const maxPreparedBytes=1024*1024;
 const price={scheme:"exact",asset:"USDC",network:"eip155:8453",amount:ATOMIC};
 const quotedTerms=JSON.stringify({policy,operation:PAID,price});
 export const json=(v:unknown,status=200)=>Response.json(v,{status,headers:{"cache-control":"no-store","referrer-policy":"no-referrer","x-content-type-options":"nosniff"}});
@@ -31,6 +33,13 @@ export class Orders {
   db.sql.exec("CREATE TABLE IF NOT EXISTS public_settlements(tx TEXT PRIMARY KEY,record TEXT NOT NULL)");
   db.sql.exec("CREATE TABLE IF NOT EXISTS settlement_counts(offer TEXT PRIMARY KEY,fulfilled INTEGER NOT NULL)");
   db.sql.exec("CREATE TABLE IF NOT EXISTS payment_watch(job TEXT PRIMARY KEY,payer TEXT NOT NULL,nonce TEXT NOT NULL UNIQUE,amount TEXT NOT NULL,cursor INTEGER NOT NULL,quote_until INTEGER NOT NULL,due INTEGER,attempts INTEGER NOT NULL DEFAULT 0,last_error TEXT,origin TEXT,proof TEXT,tx TEXT UNIQUE,observation TEXT)");
+  db.sql.exec("CREATE TABLE IF NOT EXISTS frozen_purchases(job TEXT PRIMARY KEY,quote TEXT NOT NULL,revision TEXT NOT NULL,commitment TEXT NOT NULL,owner TEXT NOT NULL,scope TEXT NOT NULL)");
+  if(!db.sql.exec("SELECT 1 FROM sqlite_master WHERE type='table' AND name='recognized_sales'").toArray().length)db.transactionSync(()=>{
+   db.sql.exec("CREATE TABLE recognized_sales(job TEXT PRIMARY KEY,tx TEXT NOT NULL UNIQUE)");
+   // An earlier release counted these orders inside the original settlement transaction.
+   db.sql.exec("INSERT INTO recognized_sales SELECT w.job,w.tx FROM payment_watch w JOIN orders o ON o.id=w.job WHERE w.proof IS NOT NULL AND w.tx IS NOT NULL AND o.state='delivered_at_origin'");
+  });
+  db.sql.exec("CREATE TABLE IF NOT EXISTS delivery_exceptions(job TEXT PRIMARY KEY,reason TEXT NOT NULL,recorded INTEGER NOT NULL)");
   db.sql.exec("CREATE TABLE IF NOT EXISTS used(digest TEXT PRIMARY KEY, expires INTEGER NOT NULL)");
  }
  publicTotals(){
@@ -41,33 +50,90 @@ export class Orders {
  nextWatch(){return this.db.sql.exec("SELECT min(due) AS due FROM payment_watch WHERE due IS NOT NULL").one().due;}
  private get automated(){return this.env.SETTLEMENT_MODE==="finalized-base-v1";}
  private transitions(w:Watch){
+  const issue=this.db.sql.exec("SELECT reason FROM delivery_exceptions WHERE job=?",w.job).toArray()[0];
   return {authorization:w.origin?"AUTHORIZED":null,execution:w.origin?"ORIGIN_EXECUTED":null,
-   financial:w.proof?"SETTLEMENT_VERIFIED":"SETTLEMENT_PENDING",baseFinality:w.proof?"finalized":"pending",gatewaySettlement:"not_observed_at_origin",delivery:w.observation,
-   settlementReceipt:w.proof?JSON.parse(w.proof):null,requiresReview:!!w.proof && !w.origin && Date.now()>w.quote_until};
+   financial:w.proof?"SETTLEMENT_VERIFIED":"SETTLEMENT_PENDING",baseFinality:w.proof?"finalized":"pending",
+   gatewaySettlement:"not_observed_at_origin",gatewaySettlementEvidence:"ORIGIN_HAS_NO_SETTLEMENT_RECEIPT",
+   delivery:issue?.reason==="verified_payment_fulfillment_unavailable"?"DELIVERY_EXCEPTION":w.observation,settlementReceipt:w.proof?JSON.parse(w.proof):null,
+   requiresReview:!!issue,exceptionReason:issue?.reason??null};
+ }
+ private revision(){
+   const id=(this.env as unknown as {RELEASE?:{id:string}}).RELEASE?.id;
+   return id && /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(id)?id:null;
+ }
+ private async validFrozen(id:string,data:string,raw:string,expires:number){
+   const f=JSON.parse(raw);
+   if(!isOffer(f.offer) || !f.result || typeof f.payer!=="string" ||
+      f.scopeSha256!==await sha(data) || f.resultSha256!==await sha(JSON.stringify(f.result)) ||
+      f.nonce!==await quoteNonce(id,f.scopeSha256,f.resultSha256,f.payer,f.offer,expires))throw Error("frozen_commitment_mismatch");
+   return f;
  }
  async arm(id:string){
-   if(this.watch(id))return;
    const row=this.one("id",id);
-   if(!row || row.state!=="offer_quote")throw Error("quote_unavailable");
-   const f=JSON.parse(row.receipt!);
-   const head=await finalizedHead();
+   if(!row || !row.receipt || row.state!=="offer_quote" || row.expires<=Date.now())throw Error("quote_unavailable");
+   const revision=this.revision();if(!revision)throw Error("release_identity_unavailable");
+   const f=await this.validFrozen(id,row.data,row.receipt,row.expires);
+   const commitment=await sha(JSON.stringify([f.payer,f.nonce]));
+   const watch=this.watch(id);
+   const head=watch?null:await finalizedHead();
    this.db.transactionSync(()=>{
     const current=this.one("id",id);
-    if(!current || current.receipt!==row.receipt)throw Error("quote_changed");
-    this.db.sql.exec("INSERT INTO payment_watch(job,payer,nonce,amount,cursor,quote_until,due) VALUES(?,?,?,?,?,?,?) ON CONFLICT(job) DO NOTHING",id,f.payer,f.nonce,f.purchaseTerms.price.amount,head.height,row.expires,Date.now()+30000);
+    if(!current || current.expires<=Date.now() || current.receipt!==row.receipt || current.state!=="offer_quote")throw Error("quote_changed");
+    if(head)this.db.sql.exec("INSERT INTO payment_watch(job,payer,nonce,amount,cursor,quote_until,due) VALUES(?,?,?,?,?,?,?) ON CONFLICT(job) DO NOTHING",id,f.payer,f.nonce,f.purchaseTerms.price.amount,head.height,row.expires,Date.now()+30000);
+    this.db.sql.exec("INSERT OR IGNORE INTO frozen_purchases VALUES(?,?,?,?,?,?)",id,row.receipt!,revision,commitment,row.owner,row.data);
    });
  }
- private complete(w:Watch){
-   if(!w.origin || !w.proof)return;
-   const r=this.one("id",w.job);
-   if(!r || r.state==="delivered_at_origin")return;
-   const origin=JSON.parse(w.origin),f=JSON.parse(r.receipt!),now=Date.now(),proof=JSON.parse(w.proof);
-   const receipt={...this.deliveryInfo(f.offer,r.id,f.result),id:r.id,offer:f.offer,releaseRevision:origin.revision,policy:servicePolicy(f.offer),
-    purchaseTerms:f.purchaseTerms,scopeSha256:f.scopeSha256,executedAt:origin.at,release:origin.release,sourceSha256:origin.source,
-    quotedSourceSha256:f.quotedSourceSha256,resultSha256:f.resultSha256,originAuthorization:"verified",buyerAuthorizationCommitment:origin.commitment,
-    settlement:"seller_verified",result:f.result};
-   this.db.sql.exec("INSERT INTO settlement_counts VALUES(?,1) ON CONFLICT(offer) DO UPDATE SET fulfilled=fulfilled+1",f.offer);
-   this.db.sql.exec("UPDATE orders SET state='delivered_at_origin',receipt=?,settled=?,expires=? WHERE id=?",JSON.stringify(receipt),proof.transaction,now+ttl,r.id);
+ private frozen(w:Watch){
+  return this.db.sql.exec("SELECT quote,revision,commitment,owner,scope FROM frozen_purchases WHERE job=?",w.job).toArray()[0] as
+    {quote:string;revision:string;commitment:string;owner:string;scope:string}|undefined;
+ }
+ private fulfill(row:RecordRow,raw:string,revision:string,commitment:string,origin:{at:string;release:string;source:string}|null,settled:boolean,recoveryOnly=false){
+   const f=JSON.parse(raw);
+   const receipt={...this.deliveryInfo(f.offer,row.id,f.result),id:row.id,offer:f.offer,releaseRevision:revision,policy:f.policy??servicePolicy(f.offer),
+    purchaseTerms:f.purchaseTerms,scopeSha256:f.scopeSha256,executedAt:origin?.at??new Date().toISOString(),release:origin?.release??f.quotedRelease??release.version,
+    sourceSha256:origin?.source??f.quotedSourceSha256,quotedSourceSha256:f.quotedSourceSha256,resultSha256:f.resultSha256,
+    originAuthorization:origin?"verified":"not_observed",buyerAuthorizationCommitment:commitment,
+    fulfillmentSource:recoveryOnly?"finalized_nonce_recovery":"authorized_checkout",deliveryAttempt:recoveryOnly?"AVAILABLE_FOR_RECOVERY":"DELIVERY_ATTEMPTED",
+    settlement:settled?"seller_verified":"unverified",result:f.result};
+   this.db.sql.exec("UPDATE orders SET state='delivered_at_origin',receipt=?,expires=? WHERE id=?",JSON.stringify(receipt),Date.now()+ttl,row.id);
+   return receipt;
+ }
+ private async recoverSettled(w:Watch){
+   let row=this.one("id",w.job);
+   if(row?.state==="delivered_at_origin"){
+    try{
+     const receipt=JSON.parse(row.receipt!);
+     if(receipt.resultSha256===await sha(JSON.stringify(receipt.result)) && receipt.buyerAuthorizationCommitment===await sha(JSON.stringify([w.payer,w.nonce])))return;
+    }catch{/* Preserve the original bytes for review. */}
+    this.db.sql.exec("INSERT OR IGNORE INTO delivery_exceptions VALUES(?,'verified_payment_fulfillment_unavailable',?)",w.job,Date.now());
+    return;
+   }
+   const prepared=this.frozen(w);
+   // Older armed quotes predate frozen_purchases. Their original quote remains in orders.
+   const raw=prepared?.quote??row?.receipt;
+   try{
+    const data=row?.data??prepared?.scope;
+    if(!raw || !data || (row && prepared && (row.owner!==prepared.owner || data!==prepared.scope)))throw Error("frozen_result_unavailable");
+    const f=await this.validFrozen(w.job,data,raw,w.quote_until);
+    const commitment=await sha(JSON.stringify([w.payer,w.nonce]));
+    if(f.nonce!==w.nonce || f.payer!==w.payer || f.purchaseTerms?.price?.amount!==w.amount ||
+     prepared && prepared.commitment!==commitment)throw Error("frozen_commitment_mismatch");
+    const origin=w.origin?JSON.parse(w.origin):null;
+    const revision=origin?.revision??prepared?.revision??this.revision();if(!revision)throw Error("release_identity_unavailable");
+    this.db.transactionSync(()=>{
+     if(!row && prepared && !this.one("owner",prepared.owner)){
+      this.db.sql.exec("INSERT OR IGNORE INTO orders(id,owner,data,state,expires,receipt,settled) VALUES(?,?,?,'offer_quote',?,?,?)",w.job,prepared.owner,prepared.scope,Date.now()+ttl,raw,JSON.parse(w.proof!).transaction);
+      row=this.one("id",w.job);
+     }
+     const current=this.one("id",w.job);
+     if(current?.state==="delivered_at_origin")return;
+     if(!current || !row || current.receipt!==row.receipt || !this.watch(w.job)?.proof)throw Error("frozen_commitment_mismatch");
+     this.fulfill(row,raw,revision,commitment,origin,true,true);
+     this.db.sql.exec("DELETE FROM delivery_exceptions WHERE job=?",w.job);
+    });
+   }catch{
+    this.db.sql.exec("INSERT OR IGNORE INTO delivery_exceptions VALUES(?,'verified_payment_fulfillment_unavailable',?)",w.job,Date.now());
+   }
  }
  private deliveryInfo(offer:Offer,id:string,result:Record<string,unknown>){
    return {schemaVersion:"bni-purchased-result-1",operation:offerTerms(offer).operation,limitations:result.limitations,
@@ -78,40 +144,81 @@ export class Orders {
   const due=this.db.sql.exec("SELECT * FROM payment_watch WHERE due<=? ORDER BY due LIMIT 3",Date.now()).toArray() as unknown as Watch[];
   for(const w of due){
    try{
+    if(w.proof){await this.finishRecovery(w);continue;}
     const outcome=await scan(w);
     this.db.transactionSync(()=>{
      const live=this.watch(w.job);if(!live || live.proof || live.cursor!==w.cursor)return;
      if(outcome.proof){
-      this.db.sql.exec("UPDATE payment_watch SET proof=?,tx=?,due=NULL,last_error=NULL WHERE job=?",JSON.stringify(outcome.proof),outcome.proof.transaction,w.job);
-      this.complete(this.watch(w.job)!);
+      const tx=outcome.proof.transaction;
+      this.db.sql.exec("UPDATE payment_watch SET proof=?,tx=?,due=?,last_error=NULL WHERE job=?",JSON.stringify(outcome.proof),tx,Date.now(),w.job);
+      this.db.sql.exec("UPDATE orders SET settled=? WHERE id=?",tx,w.job);
+
      }else if(outcome.expired){
       this.db.sql.exec("UPDATE payment_watch SET cursor=?,due=NULL,last_error='no_finalized_authorization_before_expiry' WHERE job=?",outcome.next,w.job);
+      if(live.origin)this.db.sql.exec("INSERT OR IGNORE INTO delivery_exceptions VALUES(?,'origin_authorized_settlement_unresolved',?)",w.job,Date.now());
      }else this.db.sql.exec("UPDATE payment_watch SET cursor=?,due=?,attempts=0,last_error=NULL WHERE job=?",outcome.next,Date.now()+30000,w.job);
     });
+    const saved=this.watch(w.job);
+    if(saved?.proof)await this.finishRecovery(saved);
    }catch(e){
     const reason=e instanceof Error && /^[a-z_]+$/.test(e.message)?e.message:"base_read_incomplete";
-    this.db.sql.exec("UPDATE payment_watch SET last_error=?,attempts=attempts+1,due=? WHERE job=? AND proof IS NULL",reason,Date.now()+Math.min(600000,10000*2**Math.min(w.attempts,6)),w.job);
+    this.db.sql.exec("UPDATE payment_watch SET last_error=?,attempts=attempts+1,due=? WHERE job=? AND due IS NOT NULL",reason,Date.now()+Math.min(600000,10000*2**Math.min(w.attempts,6)),w.job);
    }
   }
  }
+ private publishQualification(w:Watch,r:RecordRow,observations:Record<string,SqlStorageValue>|undefined){
+    if(w.proof && w.origin && JSON.parse(w.origin).qualification && observations?.original && observations.recovered && observations.publish){
+      const proof=JSON.parse(w.proof),receipt=JSON.parse(r.receipt!);
+      const evidence={offer:receipt.offer,operation:receipt.operation,releaseRevision:receipt.releaseRevision,network:proof.network,asset:proof.asset,
+       amount:proof.amount,transaction:proof.transaction,blockHash:proof.blockHash,blockNumber:proof.blockNumber,transferLogIndex:proof.transferLogIndex,
+       authorizationLogIndex:proof.authorizationLogIndex,finality:"finalized",deliveryEvidence:"buyer attested original and recovered product",explorer:"https://basescan.org/tx/"+proof.transaction};
+      this.db.sql.exec("INSERT OR IGNORE INTO public_settlements(tx,record) VALUES(?,?)",proof.transaction,JSON.stringify(evidence));
+     }
+ }
+ private async finishRecovery(w:Watch){
+   await this.recoverSettled(w);
+   this.db.transactionSync(()=>{
+    const r=this.one("id",w.job);
+    if(r?.state==="delivered_at_origin" && r.receipt && w.proof && !this.db.sql.exec("SELECT 1 FROM delivery_exceptions WHERE job=?",w.job).toArray().length){
+     const receipt=JSON.parse(r.receipt),proof=JSON.parse(w.proof);
+     if(this.db.sql.exec("INSERT OR IGNORE INTO recognized_sales VALUES(?,?)",w.job,proof.transaction).rowsWritten){
+      this.db.sql.exec("UPDATE orders SET expires=max(expires,?) WHERE id=?",Date.now()+ttl,w.job);
+      this.db.sql.exec("INSERT INTO settlement_counts VALUES(?,1) ON CONFLICT(offer) DO UPDATE SET fulfilled=fulfilled+1",receipt.offer);
+     }
+     this.publishQualification(w,r,this.db.sql.exec("SELECT original,recovered,publish FROM qualification_observations WHERE job=?",w.job).toArray()[0]);
+    }
+    this.db.sql.exec("UPDATE payment_watch SET due=NULL WHERE job=? AND proof IS NOT NULL",w.job);
+   });
+ }
  private async recordOrigin(action:Offer,r:RecordRow,auth:GatewayAuthorization,input:Record<string,unknown>,w:Watch){
-  const f=JSON.parse(r.receipt!),b=auth.buyer,now=Date.now(),revision=(this.env as unknown as {RELEASE?:{id:string}}).RELEASE?.id;
-  if(!revision || !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(revision))return json({error:"release_identity_unavailable"},503);
-  if(Object.keys(input).length!==1 || input.id!==r.id || !b || now>=auth.expires || now>=w.quote_until || now>=b.validUntil || b.validUntil>w.quote_until ||
-   b.nonce!==w.nonce || b.payer!==w.payer || w.origin || r.state!=="offer_quote" || action!==f.offer ||
-   !this.extraOpen(action,r.id,r.owner) || canonicalScope(f.purchaseTerms)!==canonicalScope(offerTerms(action)))return json({error:"purchase_or_authorization_mismatch"},403);
+  const snapshot=this.frozen(w),buyer=auth.buyer,revision=this.revision(),now=Date.now();
+  if(!revision)return json({error:"release_identity_unavailable"},503);
+  if(!buyer || input.id!==r.id || Object.keys(input).length!==1 ||
+   now>=Math.min(auth.expires,w.quote_until,buyer.validUntil) || buyer.validUntil>w.quote_until ||
+   buyer.nonce!==w.nonce || buyer.payer!==w.payer || w.origin || !this.extraOpen(action,r.id,r.owner))
+   return json({error:"purchase_or_authorization_mismatch"},403);
+  // Recovery can already have completed before the first authorized POST reaches the origin.
+  // Only the original quote, kept independently of delivery, can authorize this request.
+  const raw=snapshot?.quote??(r.state==="offer_quote"?r.receipt:null);
+  if(!raw || (snapshot && (snapshot.owner!==r.owner || snapshot.scope!==r.data ||
+     snapshot.commitment!==buyer.commitment || (r.state==="offer_quote" && raw!==r.receipt))))
+   return json({error:"frozen_commitment_mismatch"},409);
+  try{
+   const f=await this.validFrozen(r.id,r.data,raw,w.quote_until);
+   if(action!==f.offer || f.nonce!==buyer.nonce || f.payer!==buyer.payer ||
+      canonicalScope(f.purchaseTerms)!==canonicalScope(offerTerms(action)))return json({error:"purchase_or_authorization_mismatch"},403);
+  }catch{return json({error:"frozen_commitment_mismatch"},409);}
   const deliveryToken=crypto.randomUUID()+crypto.randomUUID(),token=await sha(deliveryToken);
   return this.db.transactionSync(()=>{
    const latest=this.watch(r.id),ts=Date.now();
-   if(!latest||latest.origin || ts>=Math.min(auth.expires,b.validUntil,w.quote_until) || this.db.sql.exec("SELECT 1 FROM used WHERE digest IN (?,?)",auth.authorization,b.commitment).toArray().length)return json({error:"consumed_or_expired"},409);
-   this.db.sql.exec("INSERT INTO used VALUES(?,?),(?,?)",auth.authorization,auth.expires,b.commitment,b.validUntil);
-   const execution={qualification:this.reviewing(action,r.owner),at:new Date(ts).toISOString(),revision,release:release.version,source:sourceLock.sha256,commitment:b.commitment,contextDigest:auth.authorization};
-   this.db.sql.exec("UPDATE payment_watch SET origin=?,due=CASE WHEN proof IS NULL THEN ? ELSE NULL END WHERE job=?",JSON.stringify(execution),ts,r.id);
-   this.db.sql.exec("UPDATE orders SET state='origin_executed',delivery=? WHERE id=?",token,r.id);
-   const saved=this.watch(r.id)!;
-   this.complete(saved);
-   if(!saved.proof)return json({id:r.id,status:"awaiting_delivery_proof",...this.transitions(saved),recovery:"Poll free status and result with the same bearer. Never repeat payment."},202);
-   const response=json({...JSON.parse(this.one("id",r.id)!.receipt!),deliveryToken,...this.transitions(saved)});
+   const current=this.one("id",r.id);
+   if(!current || current.owner!==r.owner || !(current.state==="offer_quote" && current.receipt===raw || current.state==="delivered_at_origin" && latest?.proof) || !latest || latest.origin || ts>=Math.min(auth.expires,buyer.validUntil,w.quote_until) || this.db.sql.exec("SELECT 1 FROM used WHERE digest IN (?,?)",auth.authorization,buyer.commitment).toArray().length)return json({error:"consumed_or_expired"},409);
+   this.db.sql.exec("INSERT INTO used VALUES(?,?),(?,?)",auth.authorization,auth.expires,buyer.commitment,buyer.validUntil);
+   const execution={qualification:this.reviewing(action,r.owner),at:new Date(ts).toISOString(),revision,release:release.version,source:sourceLock.sha256,commitment:buyer.commitment,contextDigest:auth.authorization};
+   this.db.sql.exec("UPDATE payment_watch SET origin=?,due=? WHERE job=?",JSON.stringify(execution),ts,r.id);
+   this.db.sql.exec("UPDATE orders SET delivery=? WHERE id=?",token,r.id);
+   const receipt=current.state==="delivered_at_origin"?JSON.parse(current.receipt!):this.fulfill(current,raw,revision,buyer.commitment,execution,!!latest.proof);
+   const response=json({...receipt,deliveryToken,...this.transitions(this.watch(r.id)!)});
    response.headers.set("BNI-Delivery-Token",deliveryToken);return response;
   });
  }
@@ -167,8 +274,8 @@ export class Orders {
    this.db.sql.exec("UPDATE orders SET receipt=? WHERE id=? AND owner=? AND state='delegate'",JSON.stringify(progress),row.id,owner);
    const updated=this.one("owner",owner);return updated?this.projection(updated):json({error:"unknown_job"},404);
  }
- private one(where:string,key:string){return this.db.sql.exec("SELECT * FROM orders WHERE "+where+"=? AND (expires>? OR id IN (SELECT job FROM payment_watch WHERE due IS NOT NULL OR (origin IS NOT NULL OR proof IS NOT NULL) AND job IN (SELECT id FROM orders WHERE state<>'delivered_at_origin')))",key,Date.now()).toArray()[0] as unknown as RecordRow|undefined;}
- clean(){this.db.sql.exec("DELETE FROM connections WHERE job NOT IN (SELECT id FROM orders WHERE expires>?)",Date.now());this.db.sql.exec("DELETE FROM shares WHERE expires<=?",Date.now());this.db.sql.exec("DELETE FROM research WHERE expires<=?",Date.now());this.db.sql.exec("DELETE FROM orders WHERE expires<=? AND id NOT IN (SELECT job FROM payment_watch WHERE due IS NOT NULL OR (origin IS NOT NULL OR proof IS NOT NULL) AND job IN (SELECT id FROM orders WHERE state<>'delivered_at_origin'))",Date.now());this.db.sql.exec("DELETE FROM payment_watch WHERE job NOT IN (SELECT id FROM orders)");this.db.sql.exec("DELETE FROM qualification_observations WHERE job NOT IN (SELECT id FROM orders)");this.db.sql.exec("DELETE FROM used WHERE expires<=?",Date.now());}
+ private one(where:string,key:string){return this.db.sql.exec("SELECT * FROM orders WHERE "+where+"=? AND (expires>? OR id IN (SELECT job FROM payment_watch WHERE due IS NOT NULL OR job IN (SELECT job FROM delivery_exceptions) OR (origin IS NOT NULL OR proof IS NOT NULL) AND job IN (SELECT id FROM orders WHERE state<>'delivered_at_origin')))",key,Date.now()).toArray()[0] as unknown as RecordRow|undefined;}
+ clean(){this.db.sql.exec("DELETE FROM connections WHERE job NOT IN (SELECT id FROM orders WHERE expires>?)",Date.now());this.db.sql.exec("DELETE FROM shares WHERE expires<=?",Date.now());this.db.sql.exec("DELETE FROM research WHERE expires<=?",Date.now());this.db.sql.exec("DELETE FROM orders WHERE expires<=? AND id NOT IN (SELECT job FROM payment_watch WHERE due IS NOT NULL OR job IN (SELECT job FROM delivery_exceptions) OR (origin IS NOT NULL OR proof IS NOT NULL) AND job IN (SELECT id FROM orders WHERE state<>'delivered_at_origin'))",Date.now());this.db.sql.exec("DELETE FROM payment_watch WHERE job NOT IN (SELECT id FROM orders) AND job NOT IN (SELECT job FROM delivery_exceptions) AND due IS NULL");this.db.sql.exec("DELETE FROM qualification_observations WHERE job NOT IN (SELECT id FROM orders)");this.db.sql.exec("DELETE FROM frozen_purchases WHERE job NOT IN (SELECT id FROM orders) AND job NOT IN (SELECT job FROM payment_watch)");this.db.sql.exec("DELETE FROM used WHERE expires<=?",Date.now());}
  private nativeReader(){
    return configuredNativeDocuments(this.env,async()=>{
      if(this.env.NATIVE_PILOT_ONCE==="1")return this.db.sql.exec("INSERT OR IGNORE INTO native_budget VALUES(-1)").rowsWritten===1;
@@ -295,8 +402,8 @@ export class Orders {
      owner===this.env.QUALIFICATION_OWNER_SHA256;
  }
  private extraOpen(offer:Offer,id:string,owner:string){
-   if(offer==="plan")return this.automated && purchaseEnabled(this.env.COMMERCIAL_ENABLED,this.env.QUALIFICATION_JOB_ID,id);
-   return acceptingOffers(this.env).some(row=>row.id===offer) || (this.reviewing(offer,owner) && (this.env.GATEWAY_BOUND_OFFERS??"").split(",").map(s=>s.trim()).includes(offer) && qualificationOpen(this.env.EXTRA_CHECKOUT,this.env.QUALIFICATION_OFFER,this.env.EXTRA_JOB_ID,offer,id));
+   if(offer==="plan")return this.automated && gatewayBound(this.env.GATEWAY_BOUND_OFFERS,offer) && purchaseEnabled(this.env.COMMERCIAL_ENABLED,this.env.QUALIFICATION_JOB_ID,id);
+   return acceptingOffers(this.env).some(row=>row.id===offer) || (this.reviewing(offer,owner) && gatewayBound(this.env.GATEWAY_BOUND_OFFERS,offer) && qualificationOpen(this.env.EXTRA_CHECKOUT,this.env.QUALIFICATION_OFFER,this.env.EXTRA_JOB_ID,offer,id));
  }
  private async stageAdditional(owner:string,request:Record<string,unknown>):Promise<Response>{
    const selected=request.offer;
@@ -337,7 +444,8 @@ export class Orders {
     action:"Repeat free preflight with an intended public payer address to bind a quote. No payment is requested."});
    const id=crypto.randomUUID(),resultSha256=await sha(JSON.stringify(staged.result)),scopeSha256=await sha(encoded);
    const nonce=await quoteNonce(id,scopeSha256,resultSha256,payerAddress,staged.offer,staged.expires);
-   const frozen=JSON.stringify({offer:staged.offer,purchaseTerms,scopeSha256,resultSha256,result:staged.result,nonce,payer:payerAddress,quotedSourceSha256:sourceLock.sha256});
+   const frozen=JSON.stringify({offer:staged.offer,purchaseTerms,policy:servicePolicy(staged.offer),scopeSha256,resultSha256,result:staged.result,nonce,payer:payerAddress,quotedRelease:release.version,quotedSourceSha256:sourceLock.sha256});
+   if(new TextEncoder().encode(frozen).byteLength>maxPreparedBytes)return json({eligible:false,purchasable:false,error:"prepared_result_too_large"},422);
    return this.db.transactionSync(()=>{
     const row=this.one("owner",owner);
     if(row)return row.data===encoded?describe(row):json({error:"intent_already_bound"},409);
@@ -441,9 +549,16 @@ export class Orders {
   }
   const r=this.one("owner",owner);
   const body=input as {id?:unknown;deliveryToken?:unknown;field?:unknown};
-  if(!r || body?.id!==r.id)return json({error:"unknown_job"},404);
+  if(!r || body?.id!==r.id){
+   if(typeof body?.id==="string" && (action==="status" || action==="result")){
+    const missing=this.watch(body.id);
+    if(missing?.proof && this.frozen(missing)?.owner===owner)return json({id:body.id,status:"DELIVERY_EXCEPTION",...this.transitions(missing),requiresReview:true},409);
+   }
+   return json({error:"unknown_job"},404);
+  }
   const w=this.watch(r.id);
   if(w){
+   if(action==="status" && this.db.sql.exec("SELECT 1 FROM delivery_exceptions WHERE job=?",r.id).toArray().length)return json({id:r.id,status:r.state,purchasable:false,...this.transitions(w)});
    if(action==="status")return json({id:r.id,status:r.state,resultSha256:JSON.parse(r.receipt!).resultSha256,purchasable:r.state==="offer_quote" && w.quote_until>Date.now() && this.extraOpen(JSON.parse(r.receipt!).offer,r.id,r.owner),...this.transitions(w),exception:this.db.sql.exec("SELECT last_error FROM payment_watch WHERE job=?",r.id).one().last_error});
    if(action==="delivery-observation"){
     const v=input as {resultSha256?:string;observation?:string;publishQualification?:boolean};
@@ -452,24 +567,21 @@ export class Orders {
     this.db.sql.exec("UPDATE payment_watch SET observation=? WHERE job=? AND (observation IS NULL OR observation='DELIVERY_EXCEPTION' OR ?='DELIVERY_RECOVERED')",v.observation!,r.id,v.observation!);
      this.db.sql.exec("INSERT INTO qualification_observations(job,original,recovered,publish) VALUES(?,?,?,?) ON CONFLICT(job) DO UPDATE SET original=max(original,excluded.original),recovered=max(recovered,excluded.recovered),publish=max(publish,excluded.publish)",r.id,Number(v.observation==="BUYER_DELIVERY_CONFIRMED"),Number(v.observation==="DELIVERY_RECOVERED"),Number(v.publishQualification===true));
      const observations=this.db.sql.exec("SELECT original,recovered,publish FROM qualification_observations WHERE job=?",r.id).one();
-     if(w.proof && w.origin && JSON.parse(w.origin).qualification && observations.original && observations.recovered && observations.publish){
-      const proof=JSON.parse(w.proof),receipt=JSON.parse(r.receipt!);
-      const evidence={offer:receipt.offer,operation:receipt.operation,releaseRevision:receipt.releaseRevision,network:proof.network,asset:proof.asset,
-       amount:proof.amount,transaction:proof.transaction,blockHash:proof.blockHash,blockNumber:proof.blockNumber,transferLogIndex:proof.transferLogIndex,
-       authorizationLogIndex:proof.authorizationLogIndex,finality:"finalized",deliveryEvidence:"buyer attested original and recovered product",explorer:"https://basescan.org/tx/"+proof.transaction};
-      this.db.sql.exec("INSERT OR IGNORE INTO public_settlements(tx,record) VALUES(?,?)",proof.transaction,JSON.stringify(evidence));
-     }
+     this.publishQualification(w,r,observations);
     });
     return json({id:r.id,...this.transitions(this.watch(r.id)!)});
    }
    if(isOffer(action))return auth?this.recordOrigin(action,r,auth,body as Record<string,unknown>,w):json({error:"gateway_authorization_required"},402);
+   if(action==="result" && w.proof){
+    if(this.db.sql.exec("SELECT 1 FROM delivery_exceptions WHERE job=?",r.id).toArray().length)return json({id:r.id,status:"DELIVERY_EXCEPTION",...this.transitions(w),action:"Retain this job and payment evidence. Never resubmit payment."},409);
+   }
    if(action==="result" && r.state!=="delivered_at_origin")return json({id:r.id,status:"awaiting_delivery_proof",...this.transitions(w),recovery:"Poll this free endpoint. Never resubmit payment."},202);
   }
   if(isOffer(action) && this.automated)return json({error:"armed_quote_required"},409);
   if(isOffer(action) && action!=="plan")return this.deliverAdditional(action,r,body as Record<string,unknown>,auth);
   if(r.state==="offer_quote"){
    const f=JSON.parse(r.receipt!);
-   if(action==="status")return json({id:r.id,status:r.state,purchasable:this.extraOpen(f.offer,r.id,r.owner),offer:f.offer,scopeSha256:f.scopeSha256,resultSha256:f.resultSha256,expiresAt:r.expires});
+   if(action==="status")return json({id:r.id,status:r.state,purchasable:!this.automated && this.extraOpen(f.offer,r.id,r.owner),offer:f.offer,scopeSha256:f.scopeSha256,resultSha256:f.resultSha256,expiresAt:r.expires});
    return json({error:"not_delivered"},409);
   }
   if(r.state==="delegate"){
@@ -520,7 +632,7 @@ export class Orders {
    const original=JSON.parse(r.receipt);
    // A human adjustment is a new projection. Preserve the purchased result and its digest.
    const adjusted=(!original.offer || original.offer==="plan") && r.answer && r.field?this.adjusted(JSON.parse(r.data),r.field,r.answer,Date.parse(original.executedAt)):null;
-   return json({...original,...(w?this.transitions(w):{}),settlement:r.settled?"seller_verified":"unverified",adjusted:adjusted?{result:adjusted,sha256:await sha(JSON.stringify(adjusted))}:null});
+   return json({...original,...(w?this.transitions(w):{}),settlement:w?original.settlement:(r.settled?"seller_verified":"unverified"),adjusted:adjusted?{result:adjusted,sha256:await sha(JSON.stringify(adjusted))}:null});
   }
   if(action==="clarify"){
    if(JSON.parse(r.receipt).offer && JSON.parse(r.receipt).offer!=="plan")return json({error:"paid_assessment_is_immutable",action:"use_free_delegation"},409);
