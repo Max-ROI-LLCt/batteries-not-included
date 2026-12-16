@@ -34,3 +34,25 @@ export async function verifyFrozenWalletAuthorization(q:any,challenge:any,typed:
     Number(m.validBefore)<=now || Number(m.validBefore)*1000>q.expiresAt || Number(m.validBefore)>now+a.maxTimeoutSeconds)return false;
  return verifyWalletAuthorization(typed,signature,payer);
 }
+
+// Called by the buyer after its local signature check and before journaling its
+// single paid POST. Only the commitment is sent to the canonical free endpoint.
+export function createDispatchCommitment(q:{id:string;authorizationNonce:string},encodedPayment:string,validBefore:number){
+ if(!Number.isSafeInteger(validBefore) || validBefore*1000<=Date.now() || !encodedPayment || encodedPayment.length>12000)
+  throw Error("invalid_dispatch_commitment");
+ const payloadSha256=sha256(stringToBytes(encodedPayment)).slice(2);
+ return {id:q.id,nonce:q.authorizationNonce,payloadSha256,validBefore};
+}
+// Use from a non-browser buyer process. A browser can pass createDispatchCommitment's
+// non-spendable JSON to the same local backend that submits its authenticated requests.
+export async function commitSubmission(q:{id:string;authorizationNonce:string},encodedPayment:string,validBefore:number,bearer:string){
+ if(!/^[0-9a-f]{64}$/.test(bearer))throw Error("invalid_bearer");
+ const body=createDispatchCommitment(q,encodedPayment,validBefore);
+ const response=await fetch("https://batteries.kinganlogic.com/readiness/api/v1/submission-intent",{method:"POST",redirect:"manual",
+  headers:{"content-type":"application/json",accept:"application/json",authorization:"Bearer "+bearer},
+  body:JSON.stringify(body),signal:AbortSignal.timeout(15000)});
+ if(!response.ok)throw Error("dispatch_commitment_unavailable");
+ const result=await response.json() as {id?:string;dispatch?:string;payloadSha256?:string;validBefore?:number};
+ if(result.id!==q.id || result.dispatch!=="committed" || result.payloadSha256!==body.payloadSha256 || result.validBefore!==validBefore)throw Error("dispatch_commitment_mismatch");
+ return result;
+}

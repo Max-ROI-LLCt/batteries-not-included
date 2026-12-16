@@ -35,15 +35,15 @@ const finalized=process.argv.includes("--finalized");
 const group=Object.keys(fixtures).filter(k=>k!=="plan").map(offer=>({offer,account:privateKeyToAccount(generatePrivateKey()),bearer:randomBytes(32).toString("hex")}));
 const rejected=[0,1].map(()=>({offer:"fit",account:privateKeyToAccount(generatePrivateKey()),bearer:randomBytes(32).toString("hex")}));
 const admissions=[...group,...rejected].map(j=>({payer:j.account.address.toLowerCase(),owners:{[j.offer]:sha(j.bearer)}}));
-let anchorFailover=0,backupScans=0;
+let anchorFailover=0,backupScans=0,clockShift=0;
 const contractWallets=new Map();
 const consumed=new Set();let lag=false,unreadable=false,walletReadsDown=false;
-const options=open=>convertV4MiniflareOptions({name:"bni-machine-readiness",resourcePersistencePath:dir,modules:true,script:compiled.outputFiles[0].text,compatibilityDate:"2026-12-01",durableObjectsPersist:dir,durableObjects:{ORDERS:{className:"ReadinessOrders",useSQLite:true}},
+const options=open=>convertV4MiniflareOptions({name:"bni-machine-readiness",resourcePersistencePath:dir,modules:true,script:(clockShift?"{const now=Date.now.bind(Date);Date.now=()=>now()+"+clockShift+";}\n":"")+compiled.outputFiles[0].text,compatibilityDate:"2026-12-01",durableObjectsPersist:dir,durableObjects:{ORDERS:{className:"ReadinessOrders",useSQLite:true}},
  bindings:{...(finalized?{FINALIZED_OFFERS:group.map(j=>j.offer).join(","),CONTROLLED_BUYERS:JSON.stringify(admissions)}:{}),RELEASE:{id:fixed},COMMERCIAL_ENABLED:open?"1":"0",SETTLEMENT_MODE:"finalized-base-v1",ENABLED_PAID_OFFERS:open&&!finalized?Object.keys(index).join(","):"",GATEWAY_BOUND_OFFERS:Object.keys(offers).join(",")},
  outboundService:async req=>{
  if(req.url==="https://payments.cloudflare.com/certs")return Response.json({keys:[key]});
  assert(["https://mainnet.base.org","https://base-rpc.publicnode.com","https://base.gateway.tenderly.co","https://base.drpc.org"].includes(new URL(req.url).origin));const request=await req.json();reads++;
- const evmBlock={number:"0x"+height.toString(16),hash:blockHash,timestamp:"0x"+Math.floor(Date.now()/1000).toString(16),difficulty:"0x0",mixHash:blockHash,miner:payTo,gasLimit:"0x989680",baseFeePerGas:"0x1",transactions:Object.keys(receipts)};
+ const evmBlock={number:"0x"+height.toString(16),hash:blockHash,timestamp:"0x"+Math.floor((Date.now()+clockShift)/1000).toString(16),difficulty:"0x0",mixHash:blockHash,miner:payTo,gasLimit:"0x989680",baseFeePerGas:"0x1",transactions:Object.keys(receipts)};
  if(Array.isArray(request)){
   if(walletReadsDown)return new Response("unavailable",{status:503});
   const result=request.map(({method,id,params})=>({jsonrpc:"2.0",id,result:method==="eth_getCode"?(contractWallets.get(params[0].toLowerCase())??"0x"):method==="eth_chainId"?"0x2105":method==="eth_getBlockByNumber"?evmBlock:method==="eth_getTransactionCount"||method==="eth_getBalance"?"0x0":null}));
@@ -51,7 +51,7 @@ const options=open=>convertV4MiniflareOptions({name:"bni-machine-readiness",reso
  }
  const {id,method,params}=request;
  if(finalized && !anchorFailover && method==="eth_chainId" && req.url.startsWith("https://base-rpc.publicnode.com")){anchorFailover++;return new Response("rate limit",{status:429});}
- let result;const block={...evmBlock,number:"0x"+height.toString(16),hash:blockHash,transactions:Object.keys(receipts),timestamp:"0x"+Math.floor((Date.now()-(lag?60000:0))/1000).toString(16)};
+ let result;const block={...evmBlock,number:"0x"+height.toString(16),hash:blockHash,transactions:Object.keys(receipts),timestamp:"0x"+Math.floor((Date.now()+clockShift-(lag?60000:0))/1000).toString(16)};
  if(method==="eth_getCode")result=contractWallets.get(params[0].toLowerCase())??"0x";
  else if(method==="eth_getStorageAt")result=word(0);
  else if(method==="eth_call"){
@@ -190,6 +190,12 @@ async function finalizedAcceptance(){
   }
   assert.equal((await post(j.offer,j,{id:j.q.id,orderAuthorization:signed},{"bni-policy":j.q.policy})).code,402);
 
+  const notice={id:j.q.id,nonce:j.q.authorizationNonce,payloadSha256:sha(signed),validBefore:Number(JSON.parse(Buffer.from(signed,"base64")).payload.authorization.validBefore)};
+  assert.equal((await post("submission-intent",other,notice)).code,404);
+  const noticeResult=await post("submission-intent",j,notice);assert.equal(noticeResult.code,200,JSON.stringify(noticeResult.body));
+  assert.deepEqual((await post("submission-intent",j,notice)).body,noticeResult.body);
+  assert.equal((await post("submission-intent",j,{...notice,payloadSha256:"b".repeat(64)})).code,409);
+  assert.equal((await post("preflight",j,input)).body.purchasable,false);
   const result=await post(j.offer,j,{id:j.q.id,orderAuthorization:signed},h);
   assert.equal(result.code,202,JSON.stringify(result.body));examples[j.offer]={accepted:result.body};assert(!result.body.result && !result.body.deliveryToken);
   assert.equal((await post("result",j,{id:j.q.id})).code,202);
@@ -282,11 +288,49 @@ async function renewalAcceptance(){
   assert.equal((await post("result",j,{id:a.body.id})).code,202);
   const stale=await post(j.offer,j,{id:j.q.id,orderAuthorization:"invalid"});assert(stale.code>=400);
  }
+ const choose=j=>({id:j.q.id,requestId:crypto.randomUUID(),decision:"request_distinct_order_after_verified_nonpayment"});
+ assert.equal((await post("new-order",manual,choose(manual))).code,409);
  const closed=await wait(resolve,s=>s.status==="original_attempt_closed_unpaid");
  assert(!closed.purchasable && closed.settlementResolution.hash===blockHash && closed.settlementResolution.time>=expires);
  assert.equal((await post("result",resolve,{id:resolve.q.id})).code,409);
  const again=await reload(3);assert.equal(again.body.id,resolve.q.id);assert.equal(again.body.purchasable,false);
+ const intent=choose(resolve);
+ assert.equal((await post("new-order",cart,intent)).code,404);
+ const [x,y]=await Promise.all([post("new-order",resolve,intent),post("new-order",resolve,intent)]);
+ assert.equal(x.code,200,JSON.stringify(x.body));assert.equal(x.body.id,y.body.id);assert(x.body.purchasable);
+ assert.notEqual(x.body.id,resolve.q.id);assert.notEqual(x.body.authorizationNonce,resolve.oldNonce);
+ assert.equal((await post("new-order",resolve,choose(resolve))).code,409);
+ assert.equal((await reload(3)).body.id,x.body.id);
+ assert.equal((await post("status",resolve,{id:resolve.q.id})).body.status,"original_attempt_closed_unpaid");
+ assert.equal((await post("result",resolve,{id:resolve.q.id})).code,409);
+ const newJob={...resolve,q:x.body},hdr=await headers(newJob),signed=hdr["payment-signature"];delete hdr["payment-signature"];
+ const dispatch={id:x.body.id,nonce:x.body.authorizationNonce,payloadSha256:sha(signed),validBefore:Number(JSON.parse(Buffer.from(signed,"base64")).payload.authorization.validBefore)};
+ assert.equal((await post("submission-intent",newJob,dispatch)).code,200);
+ await mf.dispose();mf=new Miniflare(options(true));
+ assert.equal((await post("status",newJob,{id:x.body.id})).body.submissionHold,"buyer_dispatch_committed");
+ const accepted=await post(newJob.offer,newJob,{id:x.body.id,orderAuthorization:signed},hdr);
+ assert.equal(accepted.code,202,JSON.stringify(accepted.body));
+ await mf.dispose();mf=new Miniflare(options(true));height++;events(newJob);
+ await wait(newJob,s=>s.financial==="SETTLEMENT_VERIFIED" && s.status==="delivered_at_origin",125000);
+ assert.equal((await post("result",newJob,{id:x.body.id})).code,200);assert.equal((await post("result",resolve,{id:resolve.q.id})).code,409);
+ console.log("PASS explicit distinct purchase only after finalized nonpayment, original job permanently locked, same bearer, two concurrent intents idempotent, new nonce, restart and separate fulfillment, zero seller actions or GitHub access.");
  console.log("PASS submitted job locked through expiry; finalized unused state closes without another payment.");
  console.log("PASS expired original quotes across restart, concurrent idempotent renewal, two-hour window, consumed nonce, origin attempt, ambiguous receipt, delayed finality, failed RPC, unchanged result and unpaid recovery guard.");
 }
-try{if(process.argv.includes("--renewal"))await renewalAcceptance();else if(finalized)await finalizedAcceptance();else await synchronous();}finally{await mf.dispose();rmSync(dir,{recursive:true,force:true})}
+async function disconnectedBuyer(){
+ const j=group[0],input={offer:j.offer,...fixtures[j.offer],payer:j.account.address.toLowerCase()};
+ j.q=(await post("preflight",j,input)).body;
+ const h=await headers(j),encoded=h["payment-signature"],a=JSON.parse(Buffer.from(encoded,"base64")).payload.authorization;
+ const receipt=await post("submission-intent",j,{id:j.q.id,nonce:a.nonce,payloadSha256:sha(encoded),validBefore:Number(a.validBefore)});
+ assert.equal(receipt.code,200);assert.equal(receipt.body.paymentSubmittedByThisOperation,false);
+ // Simulate a disconnection before the gateway sees anything. Restart only the Worker
+ // with a future clock. Its persisted production alarm must resolve the nonce on its own.
+ await mf.dispose();clockShift=7205000;mf=new Miniflare(options(true));
+ const terminal=await wait(j,s=>s.status==="original_attempt_closed_unpaid");
+ assert.equal(terminal.submissionHold,"buyer_dispatch_committed");assert(terminal.settlementResolution.time>=j.q.expiresAt);
+ const distinct=await post("new-order",j,{id:j.q.id,requestId:crypto.randomUUID(),decision:"request_distinct_order_after_verified_nonpayment"});
+ assert.equal(distinct.code,200);assert(distinct.body.purchasable && distinct.body.id!==j.q.id);
+ assert.equal((await post("result",j,{id:j.q.id})).code,409);
+ console.log("PASS supported buyer committed via free HTTP and disconnected before the paid POST; persistent production alarm independently proved final nonpayment and a separate order was available on explicit buyer request. No issue, operator, seller script or payment.");
+}
+try{if(process.argv.includes("--disconnect"))await disconnectedBuyer();else if(process.argv.includes("--renewal"))await renewalAcceptance();else if(finalized)await finalizedAcceptance();else await synchronous();}finally{await mf.dispose();rmSync(dir,{recursive:true,force:true})}

@@ -7,6 +7,14 @@
   "pricing": "https://batteries.kinganlogic.com/readiness/pricing",
   "policy": "https://batteries.kinganlogic.com/readiness/legal",
   "instructions": "https://batteries.kinganlogic.com/readiness/llms.txt",
+  "walletSupport": "https://batteries.kinganlogic.com/readiness/buyer/signatures.json",
+  "commercialOperations": {
+    "preflight": "https://batteries.kinganlogic.com/readiness/api/v1/preflight",
+    "submissionIntent": "https://batteries.kinganlogic.com/readiness/api/v1/submission-intent",
+    "status": "https://batteries.kinganlogic.com/readiness/api/v1/status",
+    "result": "https://batteries.kinganlogic.com/readiness/api/v1/result",
+    "separateOrderAfterFinalNonpayment": "https://batteries.kinganlogic.com/readiness/api/v1/new-order"
+  },
   "tools": [
     "identify_product",
     "readiness_coverage",

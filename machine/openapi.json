@@ -1818,6 +1818,369 @@
         }
       }
     },
+    "/api/v1/new-order": {
+      "post": {
+        "operationId": "new-order",
+        "security": [
+          {
+            "RecoveryKey": []
+          }
+        ],
+        "description": "Free explicit request for a distinct purchase after original_attempt_closed_unpaid. Reuse the same bearer. The original order stays locked. Retry the identical requestId to recover the new quote.",
+        "externalDocs": {
+          "url": "https://batteries.kinganlogic.com/readiness/legal"
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "requestId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "decision": {
+                    "const": "request_distinct_order_after_verified_nonpayment"
+                  }
+                },
+                "required": [
+                  "id",
+                  "requestId",
+                  "decision"
+                ],
+                "additionalProperties": false
+              },
+              "example": {
+                "id": "00000000-0000-4000-8000-000000000001",
+                "requestId": "00000000-0000-4000-8000-000000000002",
+                "decision": "request_distinct_order_after_verified_nonpayment"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Coverage decision. Only a purchasable intent may begin checkout.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "eligible": {
+                      "type": "boolean"
+                    },
+                    "purchasable": {
+                      "type": "boolean"
+                    },
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "price": {
+                      "type": "object"
+                    },
+                    "scope": {
+                      "type": "string"
+                    },
+                    "limitations": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "resultSha256": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{64}$"
+                    },
+                    "expiresAt": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "eligible",
+                    "purchasable"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Pending evidence or delivery proof",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Pending"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed JSON, invalid scope or oversized JSON",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing scoped credential",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient pilot permission",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Job or grant unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Duplicate or conflicting intent",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceError"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Connection revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unsupported field or edition",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Bounded service at capacity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Capability currently unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/submission-intent": {
+      "post": {
+        "operationId": "submission-intent",
+        "security": [
+          {
+            "RecoveryKey": []
+          }
+        ],
+        "description": "Free before-send commitment to the SHA-256 of the exact base64 x402 payment payload, quote nonce and signed Unix-second validBefore. This arms the original order for recovery even if a paid POST never reaches the origin.",
+        "externalDocs": {
+          "url": "https://batteries.kinganlogic.com/readiness/legal"
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "nonce": {
+                    "type": "string",
+                    "pattern": "^0x[0-9a-f]{64}$"
+                  },
+                  "payloadSha256": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{64}$"
+                  },
+                  "validBefore": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "id",
+                  "nonce",
+                  "payloadSha256",
+                  "validBefore"
+                ],
+                "additionalProperties": false
+              },
+              "example": {
+                "id": "00000000-0000-4000-8000-000000000001",
+                "nonce": "0x0000000000000000000000000000000000000000000000000000000000000000",
+                "payloadSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                "validBefore": 1797422400
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Free durable dispatch commitment before the single paid POST",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Pending evidence or delivery proof",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Pending"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed JSON, invalid scope or oversized JSON",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing scoped credential",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient pilot permission",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Job or grant unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Duplicate or conflicting intent",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceError"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Connection revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unsupported field or edition",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Bounded service at capacity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Capability currently unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/preflight": {
       "post": {
         "operationId": "preflight",
@@ -7932,7 +8295,7 @@
     }
   },
   "x-wallet-authorization": {
-    "version": "r10-smart-2",
+    "version": "r10-native-3",
     "network": "eip155:8453",
     "scheme": "exact",
     "asset": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
@@ -7952,12 +8315,14 @@
       }
     ],
     "counterfactualDeployment": false,
-    "client": "/readiness/buyer/r10-smart-reviewed.zip",
-    "browserVerifier": "/readiness/buyer/wallet-verifier-reviewed.mjs",
+    "client": "/readiness/buyer/r10-native.zip",
+    "browserVerifier": "/readiness/buyer/wallet-verifier-native.mjs",
     "freeOperations": {
       "preflight": "POST /readiness/api/v1/preflight",
       "status": "POST /readiness/api/v1/status",
-      "result": "POST /readiness/api/v1/result"
+      "result": "POST /readiness/api/v1/result",
+      "submission-intent": "POST /readiness/api/v1/submission-intent",
+      "new-order": "POST /readiness/api/v1/new-order"
     },
     "quote": {
       "additionalOffersMaxSeconds": 7200,
@@ -7973,7 +8338,9 @@
       "unsignedExpired": "Repeat preflight with the same bearer, payer and scope. Archive the old unsigned quote and approve the replacement explicitly.",
       "signedBeforePost": "Retain the exact typed data, nonce and journal. Only a definitively unsubmitted original request may resume. Recheck status and both deadlines first.",
       "uncertainOrSubmitted": "Poll status and result with the original bearer and job. A recorded submission hold prevents a replacement quote. A verified unused nonce after quote expiry returns original_attempt_closed_unpaid with finalized block evidence. Never repeat a paid POST.",
-      "releaseChanged": "Check the new release and review its terms. Keep the original authorization and journal."
+      "releaseChanged": "Check the new release and review its terms. Keep the original authorization and journal.",
+      "beforePaidPost": "Commit SHA-256 of the exact base64 x402 payment payload, original nonce and signed validBefore through submission-intent. Keep an exclusive local marker before the only paid POST. Retry the identical free commitment after interruption.",
+      "distinctOrder": "After the original job reports original_attempt_closed_unpaid with finalized USDC proof, the buyer may explicitly POST new-order with its original bearer, old id, a fresh requestId and decision=request_distinct_order_after_verified_nonpayment. A new job and nonce require a fresh buyer approval. The original evidence, job and payment lock remain immutable."
     },
     "historicalSettlement": "https://basescan.org/tx/0x18af7e848c3ea9c84bbe0d51948f26265defcc0cdf13ca756cbb39df3d9b8af4"
   },

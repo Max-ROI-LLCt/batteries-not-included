@@ -63,7 +63,7 @@ async function request(action,input,key,policy,signature){
  return fetch(target,{method:'POST',headers,body:JSON.stringify(input),redirect:'error',signal:AbortSignal.timeout(25000)});
 }
 async function freeResponse(action,input,key){
- assert(['preflight','status','result','delivery-observation'].includes(action));
+ assert(['preflight','new-order','submission-intent','status','result','delivery-observation'].includes(action));
  for(let attempt=0;;attempt++){
   try{
    const res=await request(action,input,key);
@@ -131,6 +131,13 @@ async function fulfillFinalized(j,q,follow){
  const deadline=Date.now()+(follow?35*60*1000:0);
  do{
   const state=await free('status',{id:q.id},j.bearer);save('status-'+randomUUID()+'.json',state);
+  if(state.http===200 && state.data.status==="original_attempt_closed_unpaid"){
+   const proof=state.data.settlementResolution;
+   assert(proof?.state==="unused_after_quote_expiry" && proof.time>=q.expiresAt && /^0x[0-9a-f]{64}$/i.test(proof.hash),"Missing terminal nonpayment evidence");
+   if(!maybe("original-nonpayment.json"))save("original-nonpayment.json",state);
+   console.log(JSON.stringify({status:state.data.status,settlementResolution:proof,originalAttemptLocked:true}));
+   return false;
+  }
   if(state.data.requiresReview)throw Error('Private delivery exception; retain the full journal.');
   if(state.http===200 && state.data.financial==='SETTLEMENT_VERIFIED' && state.data.status==='delivered_at_origin'){
    for(const phase of ['delivery','recovery']){
@@ -182,6 +189,29 @@ async function recover(j,q){
  }
  console.error('Recovery pending. Keep this directory and resume the free recover command.');process.exitCode=2;return false;
 }
+async function dispatchSigned(j,q){
+ const prepared=load("private-signed-payload.json");
+ assert(prepared.id===q.id && q.deliveryMode==="finalized_nonce_v1");
+ if(maybe("paid-post-started.json")){await fulfillFinalized(j,q,false);return;}
+ assert(Date.now()<Math.min(q.expiresAt,prepared.validBefore*1000),"Signed instruction expired; use original status and recovery");
+ const payloadSha256=hash(prepared.payment),commitment={id:q.id,nonce:q.authorizationNonce,payloadSha256,validBefore:prepared.validBefore};
+ const saved=await free("submission-intent",commitment,j.bearer);
+ assert(saved.http===200 && saved.data.id===q.id && saved.data.dispatch==="committed" && saved.data.payloadSha256===payloadSha256,"Free dispatch commitment unavailable; no paid POST sent");
+ if(!maybe("dispatch-receipt.json"))save("dispatch-receipt.json",saved);
+ // The exclusive marker is acquired before a network send and never removed.
+ save("paid-post-started.json",{id:q.id,nonce:q.authorizationNonce,at:utc()});
+ try{
+  const res=await request(j.offer,{id:q.id,orderAuthorization:prepared.payment},j.bearer,q.policy,prepared.payment);
+  save("paid-transport.json",{at:utc(),http:res.status,cfRay:res.headers.get("cf-ray"),gatewayReceiptPresent:res.headers.has("payment-response")});
+  const accepted=await capture(res,dir,save,202);
+  assert.equal(accepted.id,q.id);assert.equal(accepted.resultSha256,q.resultSha256);
+  assert.equal(accepted.status,"accepted_for_settlement");assert(!accepted.result);
+  save("accepted.json",accepted);console.log("Instruction accepted. Use finish for delivery and recovery.");
+ }catch{
+  console.error("Paid POST outcome ambiguous. The attempt is locked. Starting free recovery.");
+  await fulfillFinalized(j,q,false);process.exitCode=2;
+ }
+}
 async function main(){
  process.umask(0o077);
  if(cmd==='init'){
@@ -212,6 +242,24 @@ async function main(){
   }return;
  }
  const orig=load('original.json');
+ if(cmd==="continue-dispatch"){assert(maybe("attempt.json") && maybe("private-signed-payload.json"));await dispatchSigned(j,orig);return;}
+ if(cmd==="new-order"){
+  assert(x && path.isAbsolute(x) && path.resolve(x)!==dir,"Supply a separate absolute job directory for this explicitly requested new purchase");
+  const status=await free("status",{id:orig.id},j.bearer);
+  assert(status.http===200 && status.data.status==="original_attempt_closed_unpaid" && status.data.settlementResolution?.state==="unused_after_quote_expiry",
+   "Original attempt remains unresolved. Use its free recovery only.");
+  if(!maybe("distinct-intent.json"))save("distinct-intent.json",{id:orig.id,requestId:randomUUID(),decision:"request_distinct_order_after_verified_nonpayment"});
+  const intent=load("distinct-intent.json");
+  assert.equal(intent.id,orig.id);
+  const next=await free("new-order",intent,j.bearer);
+  assert(next.http===200 && next.data.purchasable && next.data.id!==orig.id && next.data.authorizationNonce!==orig.authorizationNonce,"Distinct quote unavailable");
+  assert.equal(next.data.scopeSha256,orig.scopeSha256);
+  if(!existsSync(x))mkdirSync(x,{mode:0o700});privatePath(x,true);
+  const target=path.join(x,"job.json");
+  if(!existsSync(target))writeFileSync(target,JSON.stringify(j,null,2)+"\n",{mode:0o600,flag:"wx"});
+  privatePath(target);assert.deepEqual(JSON.parse(readFileSync(target,"utf8")),j);
+  console.log(JSON.stringify({newJob:next.data.id,previousJob:orig.id,expiresAt:next.data.expiresAt,directory:x,action:"Use free preflight and review in the new directory."}));return;
+ }
  if(cmd==="review-release" || cmd==="import-release-review"){
   const attempt=load("attempt.json");
   let row;
@@ -310,19 +358,8 @@ async function main(){
  save('authorization-fields.json',evidence);
  const payment=encodePaymentSignatureHeader(signed);
  if(q.deliveryMode==='finalized_nonce_v1'){
-  try{
-   save('paid-post-started.json',{id:q.id,nonce:q.authorizationNonce,at:utc()});
-   const res=await request(j.offer,{id:q.id,orderAuthorization:payment},j.bearer,q.policy,payment);
-   save("paid-transport.json",{at:utc(),http:res.status,cfRay:res.headers.get("cf-ray"),gatewayReceiptPresent:res.headers.has("payment-response")});
-   const accepted=await capture(res,dir,save,202);
-   assert.equal(accepted.id,q.id);assert.equal(accepted.resultSha256,q.resultSha256);
-   assert.equal(accepted.status,'accepted_for_settlement');assert(!accepted.result);
-   save('accepted.json',accepted);console.log('Instruction accepted. Use finish for the product and independent recovery.');
-  }catch{
-   console.error('Payment outcome ambiguous. The attempt is locked. Starting free recovery.');
-   await fulfillFinalized(j,q,false);process.exitCode=2;
-  }
-  return;
+  save("private-signed-payload.json",{id:q.id,payment,validBefore:Number(evidence.validBefore)});
+  await dispatchSigned(j,q);return;
  }
  await deliveryAttempt({
   paid:()=>request(j.offer,{id:q.id},j.bearer,q.policy,encodePaymentSignatureHeader(signed)),

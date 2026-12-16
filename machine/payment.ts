@@ -6,7 +6,7 @@ export const PREFIX="/readiness";
 export const BASE=ORIGIN+PREFIX;
 export const PAID=offerTerms("plan").operation;
 export const ATOMIC=offerTerms("plan").price.amount;
-export type GatewayAuthorization={authorization:string;expires:number;buyerCommitment?:string;verifiedBuyerCommitment?:string;buyer?:BuyerAuthorization};
+export type GatewayAuthorization={authorization:string;expires:number;buyerCommitment?:string;verifiedBuyerCommitment?:string;buyer?:BuyerAuthorization;applicationPayloadSha256?:string};
 export function purchaseEnabled(mode:string|undefined,qualificationJob:string|undefined,id:unknown){
  if(mode==="1")return true;
  return mode==="qualification" && typeof id==="string" && /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(id) && id===qualificationJob;
