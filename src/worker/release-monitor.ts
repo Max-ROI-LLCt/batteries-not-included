@@ -29,25 +29,29 @@ async function machine<T>(env: ReleaseEnv, path: string, body?: unknown): Promis
   return response.json<T>();
 }
 const githubRepo = "Max-ROI-LLCt/batteries-not-included";
-async function publishedMain() {
-  const options = {headers: {"user-agent": "BNI-public-release-check/1", accept: "application/json"}, redirect: "manual" as const, signal: AbortSignal.timeout(8000)};
-  const ref = await fetch("https://api.github.com/repos/" + githubRepo + "/git/ref/heads/main", options);
-  if (!ref.ok) throw Error("github_ref_unavailable");
-  const commit = (await ref.json<{object:{type:string;sha:string}}>()).object;
-  if (commit.type !== "commit" || !hex.test(commit.sha)) throw Error("github_ref_invalid");
-  const pkg = await fetch("https://raw.githubusercontent.com/" + githubRepo + "/" + commit.sha + "/package.json", options);
+type GithubSource = {branch:string;commit:string;packageVersion:string;source:string};
+async function publishedMain():Promise<GithubSource> {
+  const options = {headers: {"user-agent": "BNI-public-release-check/1"}, redirect: "manual" as const, signal: AbortSignal.timeout(8000)};
+  const url = "https://github.com/" + githubRepo;
+  // Git's public ref advertisement contains the named branch even if HEAD is reassigned.
+  const ref = await fetch(url + ".git/info/refs?service=git-upload-pack", options);
+  if (!ref.ok || !ref.headers.get("content-type")?.startsWith("application/x-git-upload-pack-advertisement")) throw Error("github_ref_unavailable");
+  const refs = await ref.text();
+  const sha = refs.length <= 262144 && /(?:^|\n)[0-9a-f]{4}([0-9a-f]{40}) refs\/heads\/main(?:\0[^\n]*)?\n/.exec(refs)?.[1];
+  if (!sha) throw Error("github_ref_invalid");
+  const pkg = await fetch("https://raw.githubusercontent.com/" + githubRepo + "/" + sha + "/package.json", options);
   if (!pkg.ok) throw Error("github_package_unavailable");
   const {name,version} = await pkg.json<{name:string;version:string}>();
   if (name !== "batteries-not-included" || !/^\d+\.\d+\.\d+$/.test(version)) throw Error("github_package_invalid");
-  return {branch:"main", commit:commit.sha, packageVersion:version, source:"https://github.com/" + githubRepo + "/tree/" + commit.sha};
+  return {branch:"main", commit:sha, packageVersion:version, source:url + "/tree/" + sha};
 }
-async function readRelease(env: ReleaseEnv, consumerVersion: string) {
+async function readRelease(env: ReleaseEnv, consumerVersion: string, previous?:{github?:GithubSource|null;observedAt:string;githubCheck?:{lastVerifiedAt:string|null}}) {
   const [version, pricing, evidence, protocol, github] = await Promise.all([
     machine<{version:string;workerVersionId:string;sourceSha256:string;sourceCommit?:string}>(env,"/version"),
     machine<{offers:Offer[];walletAuthorization:{version:string;clientSha256:string}}>(env,"/pricing"),
     machine<{minimumPublishedCohort:number;technicalQualifications:Qualification[]}>(env,"/settlement-summary"),
     machine<{result:{content:{text:string}[]}}>(env,"/mcp",{jsonrpc:"2.0",id:1,method:"tools/call",params:{name:"readiness_coverage",arguments:{}}}),
-    publishedMain(),
+    publishedMain().catch(()=>null),
   ]);
   const coverage = JSON.parse(protocol.result.content[0]!.text) as {accepting:{id:string;operation:string;price:{amount:string;decimal:string}}[]; settlementEvidence?:typeof evidence};
   const accepting = coverage.accepting;
@@ -66,14 +70,15 @@ async function readRelease(env: ReleaseEnv, consumerVersion: string) {
     return {offer:q.offer,amountAtomic:q.amount,transaction:q.transaction,blockNumber:q.blockNumber,blockHash:q.blockHash,originWorker:q.releaseRevision,originCommit:qualifiedSources[q.releaseRevision]??(q.releaseRevision===version.workerVersionId?source:null),deliveryEvidence:q.deliveryEvidence};
   });
   if (new Set(qualifications.map(q=>q.transaction)).size!==qualifications.length) throw Error("duplicate_public_qualification");
-  return {schema:"bni-public-release-index-1",observedAt:new Date().toISOString(),github,consumer:{version:consumerVersion,worker:env.RELEASE!.id,commit:env.DEPLOYED_SOURCE_SHA},machine:{version:version.version,worker:version.workerVersionId,commit:source,sourceSha256:version.sourceSha256},
+  return {schema:"bni-public-release-index-1",observedAt:new Date().toISOString(),github:github??previous?.github??null,
+    githubCheck:{state:github?"verified":"stale",lastVerifiedAt:github?new Date().toISOString():previous?.githubCheck?.lastVerifiedAt??(previous?.github?previous.observedAt:null)},consumer:{version:consumerVersion,worker:env.RELEASE!.id,commit:env.DEPLOYED_SOURCE_SHA},machine:{version:version.version,worker:version.workerVersionId,commit:source,sourceSha256:version.sourceSha256},
     buyer:{contractVersion:pricing.walletAuthorization.version,clientSha256:pricing.walletAuthorization.clientSha256,contract:machineBase+"/buyer/signatures.json",resultSchema:"bni-purchased-result-1"},
     openOffers:active,minimumPublishedCohort:evidence.minimumPublishedCohort,technicalQualifications:qualifications,
     historicalPlan:{originWorker:"8b7baa6a-22eb-4681-bc6e-b8e533d4be3e",originCommit:"9fc4eee16e02d505a26a26ac48df61e52ddb4cb3",transaction:"0x18af7e848c3ea9c84bbe0d51948f26265defcc0cdf13ca756cbb39df3d9b8af4",amountAtomic:"10000",evidence:PUBLIC_ORIGIN+"/evidence/commercial-purchase.json"},
     links:{pricing:machineBase+"/pricing",mcp:machineBase+"/mcp",settlements:machineBase+"/settlement-summary",immutableProofs:PUBLIC_ORIGIN+"/evidence/proof-index.json",manifest:PUBLIC_ORIGIN+"/evidence/manifest.json",source:"https://github.com/Max-ROI-LLCt/batteries-not-included"}};
 }
 type Verified = Awaited<ReturnType<typeof readRelease>>;
-type Run = {lastAttempt:number;revision:string;next:number;failures:number;error?:string;leaseUntil:number};
+type Run = {lastAttempt:number;revision:string;next:number;failures:number;error?:string;warning?:string;leaseUntil:number};
 export async function checkRelease(storage: DurableObjectStorage, env:ReleaseEnv, version:string, force=false){
   const now=Date.now(),revision=env.RELEASE?.id??"unknown";
   const acquired=await storage.transaction(async t=>{
@@ -85,21 +90,22 @@ export async function checkRelease(storage: DurableObjectStorage, env:ReleaseEnv
   });
   if(acquired){
     let value:Verified|undefined,error:string|undefined;
-    try{value=await readRelease(env,version);}catch(e){error=e instanceof Error && /^[a-z_]{3,60}$/.test(e.message)?e.message:"readback_unavailable";}
+    try{value=await readRelease(env,version,await storage.get<Verified>("verifiedRelease"));}catch(e){error=e instanceof Error && /^[a-z_]{3,60}$/.test(e.message)?e.message:"readback_unavailable";}
     await storage.transaction(async t=>{
       const row=await t.get<Run>("releaseRun");
       if(!row || row.lastAttempt!==now || row.revision!==revision)return;
-      const failures=value?0:row.failures+1;
-      const interval=value?(now<close?6:24)*3600000:Math.min(6*3600000,60000*2**Math.min(failures-1,9));
+      const warning=value?.githubCheck.state==="stale"?"github_source_unavailable":undefined;
+      const failures=value && !warning?0:row.failures+1;
+      const interval=value && !warning?(now<close?6:24)*3600000:Math.min(6*3600000,60000*2**Math.min(failures-1,9));
       const boundary=[gallery,close].find(x=>x>now);
       const next=Math.min(now+interval,boundary??Infinity);
       if(value)await t.put("verifiedRelease",value);
-      await t.put("releaseRun",{revision,lastAttempt:now,next,failures,leaseUntil:0,...(error?{error}:{})} satisfies Run);
+      await t.put("releaseRun",{revision,lastAttempt:now,next,failures,leaseUntil:0,...(error?{error}:{}),...(warning?{warning}:{})} satisfies Run);
       await t.setAlarm(next);
     });
   }
   const [verified,run,event]=await Promise.all([storage.get<Verified>("verifiedRelease"),storage.get<Run>("releaseRun"),storage.get<EventRelease>("eventRelease")]);
-  return {verified:verified??null,event:event??null,check:{state:run?.error?"stale":run?.leaseUntil?"checking":"verified",lastAttemptUtc:run?new Date(run.lastAttempt).toISOString():null,nextRunUtc:run?new Date(run.next).toISOString():null,reason:run?.error??null}};
+  return {verified:verified??null,event:event??null,check:{state:run?.error?"stale":run?.warning?"partial":run?.leaseUntil?"checking":"verified",lastAttemptUtc:run?new Date(run.lastAttempt).toISOString():null,nextRunUtc:run?new Date(run.next).toISOString():null,reason:run?.error??run?.warning??null}};
 }
 export async function recordEvent(storage:DurableObjectStorage, data:unknown){
   const x=data as EventRelease;

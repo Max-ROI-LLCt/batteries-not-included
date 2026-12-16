@@ -10,7 +10,7 @@ const evidence={minimumPublishedCohort:10,technicalQualifications:[]};
 const mf=new Miniflare(convertV4MiniflareOptions({modules:true,script:script.outputFiles[0].text,compatibilityDate:"2026-12-01",durableObjects:{AGGREGATE:{className:"AggregateStore",useSQLite:true}},bindings:{RELEASE:{id:version},DEPLOYED_SOURCE_SHA:"a".repeat(40)},outboundService:req=>{
  if(githubOffline)return new Response(null,{status:503});
  const u=new URL(req.url);
- if(u.hostname==="api.github.com" && u.pathname.endsWith("/git/ref/heads/main"))return Response.json({object:{type:"commit",sha:"d".repeat(40)}});
+ if(u.hostname==="github.com" && u.pathname.endsWith(".git/info/refs"))return new Response("001e# service=git-upload-pack\n00000000\n003d"+"d".repeat(40)+" refs/heads/main\n0000",{headers:{"content-type":"application/x-git-upload-pack-advertisement"}});
  if(u.hostname==="raw.githubusercontent.com" && u.pathname.endsWith("/"+"d".repeat(40)+"/package.json"))return Response.json({name:"batteries-not-included",version:"0.10.1"});
  throw Error("unexpected public source lookup");
 },serviceBindings:{MACHINE_DOCUMENTS:req=>{
@@ -29,11 +29,16 @@ try{
  assert.equal(second.check.state,"stale");assert.equal(second.check.reason,"pricing_mcp_disagreement");assert.deepEqual(second.verified,first.verified);
  assert(Date.parse(second.check.nextRunUtc)<Date.now()+121000);
  disagree=false;
- for(const failure of ["offer_terms_disagreement","settlement_mcp_disagreement","github_ref_unavailable"]){
-   wrongTerms=failure==="offer_terms_disagreement";wrongEvidence=failure==="settlement_mcp_disagreement";githubOffline=failure==="github_ref_unavailable";
+ for(const failure of ["offer_terms_disagreement","settlement_mcp_disagreement"]){
+   wrongTerms=failure==="offer_terms_disagreement";wrongEvidence=failure==="settlement_mcp_disagreement";
    const check=await (await mf.dispatchFetch("https://test/force")).json();
    assert.equal(check.check.reason,failure);assert.deepEqual(check.verified,first.verified);
  }
+ wrongEvidence=false;githubOffline=true;
+ const partial=await (await mf.dispatchFetch("https://test/force")).json();
+ assert.equal(partial.check.state,"partial");assert.equal(partial.verified.githubCheck.state,"stale");
+ assert.deepEqual(partial.verified.github,first.verified.github);assert.deepEqual(partial.verified.machine,first.verified.machine);
+ assert(Date.parse(partial.check.nextRunUtc)<Date.now()+601000);
  githubOffline=false;
  const restored=await (await mf.dispatchFetch("https://test/force")).json();assert.equal(restored.check.state,"verified");
  console.log("Passed actual Worker+Durable Object release readback, persisted cursor, bounded retry, retained last verified index and recovered read.");
