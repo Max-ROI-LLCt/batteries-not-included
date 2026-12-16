@@ -167,6 +167,7 @@ async function synchronous(){
  console.log("PASS six independent synchronous complete HTTP 200s before settlement; Catalog "+cat.bytes.length+" UTF-8 bytes, 25 records, 25 reviews, "+product.csv.length+" CSV characters; concurrent independent buyers, read-only retry, closed checkout restart recovery, finalized payment without origin, durable paid exception, unrelated event, replay rejection. "+reads+" read-only RPC fixture calls.");
 }
 async function finalizedAcceptance(){
+ const examples={};
  const other={account:privateKeyToAccount(generatePrivateKey()),bearer:randomBytes(32).toString("hex")};
  for(const j of group){
   const input={offer:j.offer,...fixtures[j.offer],payer:j.account.address.toLowerCase()};
@@ -189,7 +190,7 @@ async function finalizedAcceptance(){
   assert.equal((await post(j.offer,j,{id:j.q.id,orderAuthorization:signed},{"bni-policy":j.q.policy})).code,402);
   assert.equal((await post(j.offer,j,{id:j.q.id,orderAuthorization:"invalid"},h)).code,403);
   const result=await post(j.offer,j,{id:j.q.id,orderAuthorization:signed},h);
-  assert.equal(result.code,202,JSON.stringify(result.body));assert(!result.body.result && !result.body.deliveryToken);
+  assert.equal(result.code,202,JSON.stringify(result.body));examples[j.offer]={accepted:result.body};assert(!result.body.result && !result.body.deliveryToken);
   assert.equal((await post("result",j,{id:j.q.id})).code,202);
   assert.notEqual((await post(j.offer,j,{id:j.q.id,orderAuthorization:signed},h)).code,202);
   assert.equal((await post("preflight",j,input)).body.purchasable,false);
@@ -200,6 +201,7 @@ async function finalizedAcceptance(){
   await wait(j,s=>s.financial==="SETTLEMENT_VERIFIED" && s.status==="delivered_at_origin",125000);
   const first=await post("result",j,{id:j.q.id});
   assert.equal(first.code,200);assert.equal(sha(JSON.stringify(first.body.result)),j.q.resultSha256);
+  const {readToken,...product}=first.body;examples[j.offer].delivered={...product,readToken:"<private one-use buyer read token>"};
   assert.equal(first.body.originAuthorization,"verified");assert.equal(first.body.readPurpose,"delivery");
   assert.equal((await post("result",other,{id:j.q.id})).code,404);
   if(j.offer==="catalog"){assert(first.bytes.length>65536);assert.equal(first.body.result.records.length,25);assert.equal(first.body.result.csv.length,28683);}
@@ -212,6 +214,7 @@ async function finalizedAcceptance(){
   assert.equal((await post("delivery-observation",j,{...last,gatewayTransaction:first.body.settlementReceipt.transaction})).code,200);
   const newBuyer=await stage(j.offer);assert(newBuyer.q.purchasable && newBuyer.q.deliveryMode==="finalized_nonce_v1");
  }
+ if(process.env.BNI_EXAMPLE_OUTPUT)writeFileSync(process.env.BNI_EXAMPLE_OUTPUT,JSON.stringify(examples));
  assert.equal(anchorFailover,1);assert(backupScans>0);
  console.log("PASS five controlled real-HTTP fixture sales with no forwarded signature, original owner and payer, delayed complete authenticated product, 25-record Catalog, retry, restart, unique finality and second free capture. Five independent new buyers obtained general quotes only after acceptance.");
 }
