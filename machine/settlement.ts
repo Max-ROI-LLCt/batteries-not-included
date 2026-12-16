@@ -4,6 +4,8 @@ import {token} from "./offers";
 import {payTo} from "./quote-payment";
 const eventRpc="https://base-rpc.publicnode.com";
 const confirmationRpc="https://mainnet.base.org";
+const backupEventRpc="https://base.gateway.tenderly.co";
+const backupConfirmationRpc="https://base.drpc.org";
 const asset=token.contract.toLowerCase();
 const used="0x98de503528ee59b575ef0c0a2576a82497bfc029a5685b209e9ec333479b10a5";
 const transfer="0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef";
@@ -33,12 +35,15 @@ async function readHead(endpoint:string){
 }
 export function transientRpcError(e:unknown){return !(e instanceof Error) || ["base_rpc_unavailable","base_rpc_incomplete","TimeoutError","AbortError","TypeError","SyntaxError"].includes(e.message) || ["TimeoutError","AbortError","TypeError","SyntaxError"].includes(e.name);}
 export async function finalizedHead(){
- try{return await readHead(eventRpc);}catch(e){if(!transientRpcError(e))throw e;return readHead(confirmationRpc);}
+ for(const endpoint of [eventRpc,confirmationRpc,backupEventRpc,backupConfirmationRpc]){
+  try{return await readHead(endpoint);}catch(e){if(!transientRpcError(e))throw e;}
+ }
+ throw Error("base_rpc_unavailable");
 }
 // Native USDC's EIP-3009 state is permanent for both used and canceled nonces.
 export async function unusedAfterExpiry(payer:string, nonce:string, deadline:number){
  if(!/^0x[0-9a-f]{40}$/.test(payer) || !/^0x[0-9a-f]{64}$/.test(nonce) || !Number.isSafeInteger(deadline) || Date.now()<deadline)return;
- const sources=[eventRpc,confirmationRpc,"https://base.gateway.tenderly.co","https://base.drpc.org"];
+ const sources=[eventRpc,confirmationRpc,backupEventRpc,backupConfirmationRpc];
  // Select one finalized height witnessed by independent providers; an unavailable
  // endpoint must neither unlock a nonce nor prevent confirmation by two others.
  const heads=await Promise.allSettled(sources.map(readHead));
@@ -61,10 +66,13 @@ export async function unusedAfterExpiry(payer:string, nonce:string, deadline:num
 }
 export interface Watch {job:string;payer:string;nonce:string;amount:string;cursor:number;quote_until:number;due:number;attempts:number;origin:string|null;proof:string|null;observation:string|null}
 export async function scan(w:Watch,heads:HeadReads=new Map()){
- try{return await scanSource(w,heads,eventRpc,confirmationRpc);}catch(e){
-  if(!transientRpcError(e))throw e;
-  return scanSource(w,heads,confirmationRpc,eventRpc);
+ // A matched receipt still requires two independent finalized block witnesses.
+ // Only transport failures move a scan to the next pair. Contradictory evidence is retained.
+ const routes=[[eventRpc,confirmationRpc],[confirmationRpc,eventRpc],[backupEventRpc,backupConfirmationRpc],[backupConfirmationRpc,backupEventRpc]] as const;
+ for(const [source,independent] of routes){
+  try{return await scanSource(w,heads,source,independent);}catch(e){if(!transientRpcError(e))throw e;}
  }
+ throw Error("base_rpc_unavailable");
 }
 async function scanSource(w:Watch,heads:HeadReads,source:string,independentSource:string){
  if(!heads.has(source))heads.set(source,readHead(source));

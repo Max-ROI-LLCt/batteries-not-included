@@ -1,3 +1,5 @@
+import walletSupport from "./wallet-support.json";
+import {contractSignature} from "./contract-signature";
 import {offerPreview} from "./offer-preview";
 import { publishedOffers } from "./public-offers";
 import {acceptingOffers,offerInstructions} from "./availability";
@@ -89,7 +91,7 @@ export default {async fetch(req:Request,env:Bindings){
  }
  const discover=sale.length?{...manifest,accepting:sale}:manifest;
  if(u.origin===ORIGIN && !u.search && ["GET","HEAD"].includes(req.method)){
-   if(u.pathname==="/readiness/buyer/r10.zip" && env.ASSETS)return env.ASSETS.fetch(req);
+   if(["/readiness/buyer/r10.zip","/readiness/buyer/r10-smart.zip","/readiness/buyer/wallet-verifier.mjs"].includes(u.pathname) && env.ASSETS)return env.ASSETS.fetch(req);
    if(u.pathname==="/.well-known/mcp.json")return json(discover);
    if(u.pathname==="/evidence/manifest.json"){
      // Serve the exact deployment's reviewed file hashes even while static assets propagate.
@@ -108,7 +110,7 @@ export default {async fetch(req:Request,env:Bindings){
  if(req.method==="GET" || req.method==="HEAD"){
   if(path==="/settlement-summary"){const data=await env.ORDERS.getByName("v1").totals();return req.method==="HEAD"?new Response(null,{headers:json(data).headers}):json(data);}
   const planMode=hasSettlementWatcher && gatewayBound(env.GATEWAY_BOUND_OFFERS,"plan")?env.COMMERCIAL_ENABLED:"0";
-  const known:Record<string,unknown>={"/.well-known/mcp.json":discover,"/.well-known/mcp-server.json":registry,"/openapi.json":offerContracts(sale),"/pricing":{...coverage,offers:publishedOffers(planMode,sale),checkoutEnabled:planMode==="1" || sale.length>0,qualificationOnly:planMode==="qualification" || (!!env.CONTROLLED_BUYERS && sale.length===0),controlledDelivery:env.FINALIZED_OFFERS?finalizedDelivery:null,controlledCheckoutEnabled:!!env.CONTROLLED_BUYERS && !!env.FINALIZED_OFFERS,controlledOffers:(env.FINALIZED_OFFERS??"").split(",").filter(id=>finalizedOffer(env,id))},"/legal":policies,"/version":{version:registry.version,service:registry.name,sourceSha256:sourceLock.sha256,workerVersionId:env.RELEASE?.id??null}};
+  const known:Record<string,unknown>={"/.well-known/mcp.json":discover,"/.well-known/mcp-server.json":registry,"/openapi.json":offerContracts(sale),"/buyer/signatures.json":walletSupport,"/pricing":{walletAuthorization:walletSupport,...coverage,offers:publishedOffers(planMode,sale),checkoutEnabled:planMode==="1" || sale.length>0,qualificationOnly:planMode==="qualification" || (!!env.CONTROLLED_BUYERS && sale.length===0),controlledDelivery:env.FINALIZED_OFFERS?finalizedDelivery:null,controlledCheckoutEnabled:!!env.CONTROLLED_BUYERS && !!env.FINALIZED_OFFERS,controlledOffers:(env.FINALIZED_OFFERS??"").split(",").filter(id=>finalizedOffer(env,id))},"/legal":policies,"/version":{version:registry.version,service:registry.name,sourceSha256:sourceLock.sha256,workerVersionId:env.RELEASE?.id??null}};
   if(path==="/llms.txt")return new Response(req.method==="HEAD"?null:instructions+offerInstructions(sale),{headers:{"content-type":"text/plain; charset=utf-8"}});
   if(Object.hasOwn(known,path)){
     const response=json(known[path]);
@@ -126,6 +128,11 @@ export default {async fetch(req:Request,env:Bindings){
   const capability=/^Bearer ([0-9a-f]{64})$/.exec(req.headers.get("authorization")??"")?.[1];
   if(!config || !(Date.now()<config.until) || !capability || await sha(capability)!==config.tokenSha256 ||
      typeof value.offer!=="string" || typeof value.apply!=="boolean")return json({error:"unknown_path"},404);
+  if(value.offer==="historical_wallet" && value.apply===false){
+   const v=value.historical;
+   if(!v || typeof v.signature!=="string" || v.signature.length!==450 || !/^0x[a-f0-9]{64}$/i.test(v.digest))return json({error:"invalid_historical_fixture"},400);
+   try{return json({verified:await contractSignature(config.payer,v.digest,v.signature)});}catch(e){return json({error:"historical_state_unavailable",reason:e instanceof Error?e.message:"unavailable"},503);}
+  }
   return env.ORDERS.getByName("v1").checkRenewal(value.offer,value.apply);
  }
  if(path==="/mcp")return rpc(value,sale);

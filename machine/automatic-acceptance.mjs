@@ -10,6 +10,7 @@ import {createHash,randomBytes} from "node:crypto";
 import {build} from "esbuild";
 import {Miniflare,convertV4MiniflareOptions} from "miniflare";
 import {generateKeyPair,exportJWK,SignJWT} from "jose";
+import {encodeFunctionData,hashTypedData,keccak256} from "viem";
 import {generatePrivateKey,privateKeyToAccount} from "viem/accounts";
 const offers=JSON.parse(readFileSync("machine/offers.json"));
 const asset="0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",payTo="0x22cf7241E3e24ed0d22d710C86a497084da625cd",network="eip155:8453",base="https://batteries.kinganlogic.com/readiness/api/v1/";
@@ -33,22 +34,34 @@ const logs=[],receipts={},blockHash="0x"+sha("local-block");let height=10,reads=
 const finalized=process.argv.includes("--finalized");
 const group=Object.keys(fixtures).filter(k=>k!=="plan").map(offer=>({offer,account:privateKeyToAccount(generatePrivateKey()),bearer:randomBytes(32).toString("hex")}));
 const admissions=group.map(j=>({payer:j.account.address.toLowerCase(),owners:{[j.offer]:sha(j.bearer)}}));
-let anchorFailover=0;
+let anchorFailover=0,backupScans=0;
+const contractWallets=new Map();
 const consumed=new Set();let lag=false,unreadable=false;
 const options=open=>convertV4MiniflareOptions({name:"bni-machine-readiness",resourcePersistencePath:dir,modules:true,script:compiled.outputFiles[0].text,compatibilityDate:"2026-12-01",durableObjectsPersist:dir,durableObjects:{ORDERS:{className:"ReadinessOrders",useSQLite:true}},
  bindings:{...(finalized?{FINALIZED_OFFERS:group.map(j=>j.offer).join(","),CONTROLLED_BUYERS:JSON.stringify(admissions)}:{}),RELEASE:{id:fixed},COMMERCIAL_ENABLED:open?"1":"0",SETTLEMENT_MODE:"finalized-base-v1",ENABLED_PAID_OFFERS:open&&!finalized?Object.keys(index).join(","):"",GATEWAY_BOUND_OFFERS:Object.keys(offers).join(",")},
  outboundService:async req=>{
  if(req.url==="https://payments.cloudflare.com/certs")return Response.json({keys:[key]});
- assert(["https://mainnet.base.org","https://base-rpc.publicnode.com","https://base.gateway.tenderly.co","https://base.drpc.org"].includes(new URL(req.url).origin));const {id,method,params}=await req.json();reads++;
+ assert(["https://mainnet.base.org","https://base-rpc.publicnode.com","https://base.gateway.tenderly.co","https://base.drpc.org"].includes(new URL(req.url).origin));const request=await req.json();reads++;
+ const evmBlock={number:"0x"+height.toString(16),hash:blockHash,timestamp:"0x"+Math.floor(Date.now()/1000).toString(16),difficulty:"0x0",mixHash:blockHash,miner:payTo,gasLimit:"0x989680",baseFeePerGas:"0x1",transactions:Object.keys(receipts)};
+ if(Array.isArray(request)){
+  const result=request.map(({method,id})=>({jsonrpc:"2.0",id,result:method==="eth_chainId"?"0x2105":method==="eth_getBlockByNumber"?evmBlock:method==="eth_getTransactionCount"||method==="eth_getBalance"?"0x0":null}));
+  return Response.json(result);
+ }
+ const {id,method,params}=request;
  if(finalized && !anchorFailover && method==="eth_chainId" && req.url.startsWith("https://base-rpc.publicnode.com")){anchorFailover++;return new Response("rate limit",{status:429});}
- let result;const block={number:"0x"+height.toString(16),hash:blockHash,transactions:Object.keys(receipts),timestamp:"0x"+Math.floor((Date.now()-(lag?60000:0))/1000).toString(16)};
- if(method==="eth_call"){
+ let result;const block={...evmBlock,number:"0x"+height.toString(16),hash:blockHash,transactions:Object.keys(receipts),timestamp:"0x"+Math.floor((Date.now()-(lag?60000:0))/1000).toString(16)};
+ if(method==="eth_getCode")result=contractWallets.get(params[0].toLowerCase())??"0x";
+ else if(method==="eth_getStorageAt")result=word(0);
+ else if(method==="eth_call"){
   assert.equal(params[0].to,asset.toLowerCase());assert.match(params[0].data,/^0xe94a0102[0-9a-f]{128}$/);assert.equal(params[1],block.number);
   if(unreadable)return new Response("",{status:503});
   result=word(consumed.has("0x"+params[0].data.slice(-64))?1:0);
  }else if(method==="eth_chainId")result="0x2105";
  else if(method==="eth_getBlockByNumber")result=params[0]==="finalized"?block:{...block,number:params[0]};
- else if(method==="eth_getLogs"){const f=params[0];assert.equal(f.address,asset.toLowerCase());result=logs.filter(l=>JSON.stringify(l.topics)===JSON.stringify(f.topics)&&Number(l.blockNumber)>=Number(f.fromBlock)&&Number(l.blockNumber)<=Number(f.toBlock));}
+ else if(method==="eth_getLogs"){
+  if(finalized && (new URL(req.url).host==="mainnet.base.org" || new URL(req.url).host==="base-rpc.publicnode.com"))return new Response("fixture throttling",{status:429});
+  if(finalized)backupScans++;
+  const f=params[0];assert.equal(f.address,asset.toLowerCase());result=logs.filter(l=>JSON.stringify(l.topics)===JSON.stringify(f.topics)&&Number(l.blockNumber)>=Number(f.fromBlock)&&Number(l.blockNumber)<=Number(f.toBlock));}
  else if(method==="eth_getTransactionReceipt"){
   if(!failedOnce){failedOnce=true;return new Response("temporary upstream problem",{status:503});}
   result=receipts[params[0]];
@@ -160,7 +173,19 @@ async function finalizedAcceptance(){
   const stranger=await post("preflight",other,input);assert.equal(stranger.body.purchasable,false);
   const wrongPayer=await post("preflight",j,{...input,payer:other.account.address});assert.equal(wrongPayer.body.purchasable,false);
   j.q=(await post("preflight",j,input)).body;assert(j.q.purchasable && j.q.id && j.q.deliveryMode==="finalized_nonce_v1");
-  const h=await headers(j),signed=h["payment-signature"];delete h["payment-signature"];
+  const h=await headers(j);let signed=h["payment-signature"];delete h["payment-signature"];
+  if(j.offer==="fit"){
+   const payload=JSON.parse(Buffer.from(signed,"base64"));
+   const a=payload.payload.authorization,signature="0x"+"ab".repeat(224);
+   const fields=[["from","address"],["to","address"],["value","uint256"],["validAfter","uint256"],["validBefore","uint256"],["nonce","bytes32"]].map(([name,type])=>({name,type}));
+   const digest=hashTypedData({primaryType:"TransferWithAuthorization",types:{TransferWithAuthorization:fields},domain:{name:"USD Coin",version:"2",chainId:8453,verifyingContract:asset},message:a});
+   const data=encodeFunctionData({abi:[{type:"function",name:"isValidSignature",inputs:[{type:"bytes32"},{type:"bytes"}],outputs:[{type:"bytes4"}]}],args:[digest,signature]});
+   // Return the ERC-1271 magic word only for precisely this digest and signature.
+   contractWallets.set(j.account.address.toLowerCase(),"0x365f5f37365f207f"+keccak256(data).slice(2)+"14602f575f5ff35b631626ba7e60e01b5f5260205ff3");
+   payload.payload.signature="0x"+"ac".repeat(224);
+   assert.equal((await post(j.offer,j,{id:j.q.id,orderAuthorization:Buffer.from(JSON.stringify(payload)).toString("base64")},h)).code,403);
+   payload.payload.signature=signature;signed=Buffer.from(JSON.stringify(payload)).toString("base64");
+  }
   assert.equal((await post(j.offer,j,{id:j.q.id,orderAuthorization:signed},{"bni-policy":j.q.policy})).code,402);
   assert.equal((await post(j.offer,j,{id:j.q.id,orderAuthorization:"invalid"},h)).code,403);
   const result=await post(j.offer,j,{id:j.q.id,orderAuthorization:signed},h);
@@ -187,7 +212,7 @@ async function finalizedAcceptance(){
   assert.equal((await post("delivery-observation",j,{...last,gatewayTransaction:first.body.settlementReceipt.transaction})).code,200);
   const newBuyer=await stage(j.offer);assert(newBuyer.q.purchasable && newBuyer.q.deliveryMode==="finalized_nonce_v1");
  }
- assert.equal(anchorFailover,1);
+ assert.equal(anchorFailover,1);assert(backupScans>0);
  console.log("PASS five controlled real-HTTP fixture sales with no forwarded signature, original owner and payer, delayed complete authenticated product, 25-record Catalog, retry, restart, unique finality and second free capture. Five independent new buyers obtained general quotes only after acceptance.");
 }
 async function renewalAcceptance(){

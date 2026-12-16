@@ -1,3 +1,4 @@
+import walletSupport from "./wallet-support.json";
 import type { PublicOffer } from "./availability";
 import {offerTerms,servicePolicy,type AdditionalOffer} from "./offers";
 import { openapi } from "./contract";
@@ -77,5 +78,5 @@ export function offerContracts(offers: PublicOffer[]) {
     if (offer.id==="resolve") coverage.resolve=conflicts;
     if (offer.id==="manual" || offer.id==="catalog" || offer.id==="cart") coverage[offer.id]=manualCoverage;
   }
-  return Object.assign(contract,{"x-offer-coverage":coverage,"x-controlled-delivery":{mode:"finalized_nonce_v1",request:{id:"frozen job UUID",orderAuthorization:"same base64 x402 v2 payment payload as PAYMENT-SIGNATURE"},acceptedStatus:202,productStatus:200,product:"POST /api/v1/result",availability:"Use the authenticated preflight decision for this buyer and offer."}});
+  return Object.assign(contract,{"x-wallet-authorization":walletSupport,"x-offer-coverage":coverage,"x-controlled-delivery":{mode:"finalized_nonce_v1",request:{id:"frozen job UUID",orderAuthorization:"same base64 x402 v2 payment payload as PAYMENT-SIGNATURE"},acceptedStatus:202,productStatus:200,product:"POST /api/v1/result",availability:"Use the authenticated preflight decision for this buyer and offer."}});
 }

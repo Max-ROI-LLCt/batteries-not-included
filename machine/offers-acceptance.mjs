@@ -65,7 +65,7 @@ function captureSchema(operation,side,body) {
 }
 const amounts={fit:"50000",manual:"100000",cart:"200000",resolve:"390000",catalog:"2000000"};
 async function authorize(name,q,mutate={}){
- const a={from:wallet.address,to:payee,value:amounts[name],validAfter:"0",validBefore:String(Math.floor(q.expiresAt/1000)),nonce:q.authorizationNonce,...mutate};
+ const a={from:wallet.address,to:payee,value:amounts[name],validAfter:"0",validBefore:String(Math.min(Math.floor(q.expiresAt/1000),Math.floor(Date.now()/1000)+3600)),nonce:q.authorizationNonce,...mutate};
  const sig=await wallet.signTypedData({domain,types,primaryType:"TransferWithAuthorization",message:a});
  const encoded=Buffer.from(JSON.stringify({x402Version:2,resource:{url:api+name},accepted:{scheme:"exact",amount:amounts[name],network:"eip155:8453",asset,payTo:payee},payload:{authorization:a,signature:sig}})).toString("base64");
  return mockHeaders(name,q.policy,encoded);

@@ -256,7 +256,7 @@ export class Orders {
    const current=this.one("id",r.id);
    if(!current || current.owner!==r.owner || !(current.state==="offer_quote" && current.receipt===raw || current.state==="delivered_at_origin" && latest?.proof) || !latest || latest.origin || ts>=Math.min(auth.expires,buyer.validUntil,w.quote_until) || this.db.sql.exec("SELECT 1 FROM used WHERE digest IN (?,?)",auth.authorization,buyer.commitment).toArray().length)return json({error:"consumed_or_expired"},409);
    this.db.sql.exec("INSERT INTO used VALUES(?,?),(?,?)",auth.authorization,auth.expires,buyer.commitment,buyer.validUntil);
-   const execution={qualification:this.reviewing(action,r.owner) || admitted(this.env,action,r.owner,w.payer),deliveryMode:deferred?finalizedDelivery:null,at:new Date(ts).toISOString(),revision,release:release.version,source:sourceLock.sha256,commitment:buyer.commitment,contextDigest:auth.authorization};
+   const execution={qualification:this.reviewing(action,r.owner) || admitted(this.env,action,r.owner,w.payer),deliveryMode:deferred?finalizedDelivery:null,at:new Date(ts).toISOString(),revision,release:release.version,source:sourceLock.sha256,commitment:buyer.commitment,contextDigest:auth.authorization,authorizationValidBefore:buyer.validUntil};
    this.db.sql.exec("UPDATE payment_watch SET origin=?,due=? WHERE job=?",JSON.stringify(execution),ts,r.id);
    if(deferred){
     // A gateway context and an application signature are independent observations.
@@ -338,7 +338,7 @@ export class Orders {
   const row=this.db.sql.exec("SELECT id,state,expires FROM orders WHERE owner=?",owner).toArray()[0];
   if(!row)return {state:this.db.sql.exec("SELECT 1 FROM payment_intents WHERE owner=?",owner).toArray().length?"recovery_only":"no_retained_reservation",expires:null};
   const watch=this.watch(String(row.id));
-  const monitor=this.db.sql.exec(`SELECT w.last_error AS watcherError,w.attempts AS readRetries,
+  const monitor=this.db.sql.exec(`SELECT w.last_error AS watcherError,w.attempts AS readRetries,w.cursor AS scanFrom,w.due AS nextRead,
    (f.job IS NOT NULL) AS hasSnapshot,(f.quote=o.receipt AND f.scope=o.data AND f.owner=o.owner) AS snapshotMatches,
    EXISTS(SELECT 1 FROM payment_intents WHERE owner=o.owner) AS paymentLocked,
    EXISTS(SELECT 1 FROM delivery_exceptions WHERE job=o.id) AS hasException
@@ -666,7 +666,7 @@ export class Orders {
   const w=this.watch(r.id);
   if(w){
    if(action==="status" && this.db.sql.exec("SELECT 1 FROM delivery_exceptions WHERE job=?",r.id).toArray().length)return json({id:r.id,status:r.state,purchasable:false,...this.transitions(w)});
-   if(action==="status")return json({id:r.id,status:r.state,resultSha256:JSON.parse(r.receipt!).resultSha256,purchasable:r.state==="offer_quote" && w.quote_until>Date.now() && this.extraOpen(JSON.parse(r.receipt!).offer,r.id,r.owner,w.payer),...this.transitions(w),exception:this.db.sql.exec("SELECT last_error FROM payment_watch WHERE job=?",r.id).one().last_error});
+   if(action==="status")return json({id:r.id,status:r.state,quoteExpiresAt:w.quote_until,authorizationValidBefore:w.origin?(JSON.parse(w.origin).authorizationValidBefore??null):null,authorizationMaxSeconds:3600,resultSha256:JSON.parse(r.receipt!).resultSha256,purchasable:r.state==="offer_quote" && w.quote_until>Date.now() && !this.db.sql.exec("SELECT 1 FROM payment_intents WHERE owner=?",r.owner).toArray().length && this.extraOpen(JSON.parse(r.receipt!).offer,r.id,r.owner,w.payer),...this.transitions(w),exception:this.db.sql.exec("SELECT last_error FROM payment_watch WHERE job=?",r.id).one().last_error});
    if(action==="delivery-observation"){
     const v=input as {resultSha256?:string;observation?:string;publishQualification?:boolean};
     if(!["BUYER_DELIVERY_CONFIRMED","DELIVERY_RECOVERED","DELIVERY_EXCEPTION"].includes(v.observation??"") || v.resultSha256!==JSON.parse(r.receipt!).resultSha256 || (!w.origin && !w.proof) || (v.observation!=="DELIVERY_EXCEPTION" && r.state!=="delivered_at_origin"))return json({error:"invalid_observation"},409);

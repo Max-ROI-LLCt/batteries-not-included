@@ -1,0 +1,22 @@
+# R10 smart-wallet continuation
+
+Keep the connected wallet, original private job directories, quote, and signing journal. Extract this package into a separate code directory. Existing R10 dependency versions and commands still apply. The wallet adapter returns its complete hex signature on stdout. The client verifies 65-byte EOA signatures and deployed EIP-1271 signatures, including the historical 224-byte Coinbase format.
+
+For an existing browser integration, vendor the included `buyer/wallet-verifier.mjs` into the local buyer page. Use the original `eth_signTypedData_v4` fields and complete returned hex. Replace its 65-byte-only test with the call below after the existing quote, price, fee, wallet, nonce, and deadline checks. Keep the signature private. The verifier executes the Base account’s signature check locally. Its RPC calls read public account code and storage.
+
+```js
+import {verifyFrozenWalletAuthorization} from "./buyer/wallet-verifier.mjs";
+if (!await verifyFrozenWalletAuthorization(frozenQuote, decodedChallenge, approvedTypedData, walletSignature, expectedPayer)) {
+  throw Error("Wallet signature could not be verified. Keep this request pending.");
+}
+```
+
+Use free POST /readiness/api/v1/status with the original bearer and {"id":"<original job>"} before resuming. Check status, execution, financial state, quoteExpiresAt (milliseconds), and the wallet request’s own validBefore (seconds). A null authorizationValidBefore means the origin has no recorded signing deadline. The buyer has its original deadline locally. For an already-submitted, possibly submitted, or settled request, use status and result only.
+
+For a definite local pre-POST format rejection, resume the original request and verify its exact bytes. When a local wallet result was discarded, the buyer must explicitly approve any request to reproduce the same still-valid typed data. Keep the original job, payer, nonce, validBefore, network, receiver, amount and fee limit. Use a durable, exclusive submitted marker before the first paid POST. The gateway header PAYMENT-SIGNATURE and JSON orderAuthorization both carry the same base64 x402 v2 payload. Never post a second time after the marker exists, even if the connection fails. Use free result and status.
+
+After the signing deadline, stop using that authorization. If the quote is still valid and the buyer can establish that the old request never reached a paid POST, independently verify that the native USDC authorizationState(payer,nonce) is false at a finalized Base block timestamp at or after the old validBefore. Obtain a fresh, explicit buyer approval for the same original job, nonce, price, and result before requesting a new signing deadline. A different nonce is a different order. Use recovery for any uncertain submission. Leave existing attempts intact.
+
+If only an unsigned quote expired, select Reload live quote. The client archives the expired quote and old approval, retains the original bearer, and reads the replacement through free preflight. Verify the actual deployed release before approval. A previously recorded release approval requires a new explicit review after a release change. Keep the older approval in the journal.
+
+A controlled paid POST returns 202 with the accepted job while settlement is pending. Read the purchased JSON with authenticated free POST /readiness/api/v1/result. Use the package's finish and reconcile commands to verify the product digest, independent Base settlement, and second free recovery. Plan is already settled. Skip Plan.

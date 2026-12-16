@@ -1,0 +1,20 @@
+{
+  "version": "r10-smart-1",
+  "network": "eip155:8453",
+  "scheme": "exact",
+  "asset": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+  "method": "eth_signTypedData_v4",
+  "primaryType": "TransferWithAuthorization",
+  "formats": [
+    {"type":"EOA","bytes":65,"verification":"EIP-712 signer recovery"},
+    {"type":"deployed ERC-1271","minBytes":1,"maxBytes":2048,"verification":"Locally execute isValidSignature(bytes32,bytes) against independently matched finalized Base state. Require ABI-encoded 0x1626ba7e. Supports the verified Coinbase EIP-7702 wallet path. Unsupported execution or unavailable state fails closed."}
+  ],
+  "counterfactualDeployment":false,
+  "client":"/readiness/buyer/r10-smart.zip",
+  "browserVerifier":"/readiness/buyer/wallet-verifier.mjs",
+  "freeOperations":{"preflight":"POST /readiness/api/v1/preflight","status":"POST /readiness/api/v1/status","result":"POST /readiness/api/v1/result"},
+  "quote":{"additionalOffersMaxSeconds":7200,"planMaxSeconds":900,"deadline":"preflight.expiresAt or status.quoteExpiresAt, in Unix milliseconds"},
+  "signing":{"deadline":"signed authorization.validBefore, in Unix seconds. Read the actual value from the wallet request. The seller can report authorizationValidBefore in milliseconds after origin observation.","maxSeconds":3600,"rule":"Use the earlier of quote expiry and the fresh challenge limit at signing."},
+  "resume":{"unsignedExpired":"Repeat preflight with the same bearer, payer and scope. Archive the old unsigned quote and approve the replacement explicitly.","signedBeforePost":"Retain the exact typed data, nonce and journal. Only a definitively unsubmitted original request may resume. Recheck status and both deadlines first.","uncertainOrSubmitted":"Poll status and result with the original bearer and job. Never repeat a paid POST.","releaseChanged":"Check the new release and review its terms. Keep the original authorization and journal."},
+  "historicalSettlement":"https://basescan.org/tx/0x18af7e848c3ea9c84bbe0d51948f26265defcc0cdf13ca756cbb39df3d9b8af4"
+}
