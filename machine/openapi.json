@@ -8342,7 +8342,9 @@
       "beforePaidPost": "Commit SHA-256 of the exact base64 x402 payment payload, original nonce and signed validBefore through submission-intent. Keep an exclusive local marker before the only paid POST. Retry the identical free commitment after interruption.",
       "distinctOrder": "After the original job reports original_attempt_closed_unpaid with finalized USDC proof, the buyer may explicitly POST new-order with its original bearer, old id, a fresh requestId and decision=request_distinct_order_after_verified_nonpayment. A new job and nonce require a fresh buyer approval. The original evidence, job and payment lock remain immutable."
     },
-    "historicalSettlement": "https://basescan.org/tx/0x18af7e848c3ea9c84bbe0d51948f26265defcc0cdf13ca756cbb39df3d9b8af4"
+    "historicalSettlement": "https://basescan.org/tx/0x18af7e848c3ea9c84bbe0d51948f26265defcc0cdf13ca756cbb39df3d9b8af4",
+    "clientSha256": "ddd73f62a82e0ecc35c672f01df3bce98796310e11c5a6d961d5f6cda69176f7",
+    "browserVerifierSha256": "152ef5f73ee0427d5a29eee180219b2c7247619f7322901a354bec784237d369"
   },
   "x-offer-coverage": {},
   "x-controlled-delivery": {

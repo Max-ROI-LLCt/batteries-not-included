@@ -33,7 +33,8 @@
       "mode": "finalized_nonce_v1",
       "authorization": "POST the job id and orderAuthorization (the same base64 x402 v2 payload supplied to the gateway in PAYMENT-SIGNATURE).",
       "accepted": "HTTP 202 acknowledges the application instruction. Retrieve the complete JSON through the free result endpoint after independently matched Base finality.",
-      "client": "https://batteries.kinganlogic.com/readiness/buyer/r10.zip"
+      "client": "https://batteries.kinganlogic.com/readiness/buyer/r10-native.zip",
+      "clientSha256": "ddd73f62a82e0ecc35c672f01df3bce98796310e11c5a6d961d5f6cda69176f7"
     },
     "buyerHeaders": [
       "Authorization",
