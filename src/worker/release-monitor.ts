@@ -31,18 +31,36 @@ async function machine<T>(env: ReleaseEnv, path: string, body?: unknown): Promis
 }
 const githubRepo = "Max-ROI-LLCt/batteries-not-included";
 type GithubSource = {repositoryId?:number;organization?:string;canonicalRepository?:string;branch:string;commit:string;packageVersion:string;source:string};
+async function verifyRepositoryOwner(url:string, options:RequestInit) {
+  const identity = await fetch("https://api.github.com/repositories/1494434707", options).catch(()=>null);
+  if (identity?.ok) {
+    const repo=await identity.json<{id:number;full_name:string;html_url:string;owner:{type:string;login:string;id:number}}>();
+    return repo.id===1494434707 && repo.full_name===githubRepo && repo.html_url===url &&
+      repo.owner?.type==="Organization" && repo.owner.login==="Max-ROI-LLCt" && repo.owner.id===307959118;
+  }
+  // The canonical page exposes the same numeric owner and repository IDs without the REST quota.
+  const page=await fetch(url, options);
+  if (!page.ok || !page.headers.get("content-type")?.startsWith("text/html")) return false;
+  const tags=new Map<string,string>();
+  const parsed=new HTMLRewriter().on("head meta[name]",{element(node){
+    const name=node.getAttribute("name"), value=node.getAttribute("content");
+    if (name?.startsWith("octolytics-dimension-") && value) tags.set(name,value);
+  }}).transform(page);
+  await parsed.body!.pipeTo(new WritableStream({write(){}}));
+  return tags.get("octolytics-dimension-repository_id")==="1494434707" &&
+    tags.get("octolytics-dimension-repository_nwo")===githubRepo &&
+    tags.get("octolytics-dimension-user_id")==="307959118" &&
+    tags.get("octolytics-dimension-user_login")==="Max-ROI-LLCt";
+}
 async function publishedMain():Promise<GithubSource> {
   const options = {headers: {"user-agent": "BNI-public-release-check/1"}, redirect: "manual" as const, signal: AbortSignal.timeout(8000)};
   const url = "https://github.com/" + githubRepo;
   // Git's public ref advertisement contains the named branch even if HEAD is reassigned.
-  const [ref, identity] = await Promise.all([
+  const [ref, ownerVerified] = await Promise.all([
     fetch(url + ".git/info/refs?service=git-upload-pack", options),
-    fetch("https://api.github.com/repositories/1494434707", options),
+    verifyRepositoryOwner(url, options),
   ]);
-  if (!identity.ok) throw Error("github_identity_unavailable");
-  const repo=await identity.json<{id:number;full_name:string;html_url:string;owner:{type:string;login:string}}>();
-  if (repo.id!==1494434707 || repo.full_name!==githubRepo || repo.html_url!==url ||
-      repo.owner?.type!=="Organization" || repo.owner.login!=="Max-ROI-LLCt") throw Error("github_identity_changed");
+  if (!ownerVerified) throw Error("github_identity_changed");
   if (!ref.ok || !ref.headers.get("content-type")?.startsWith("application/x-git-upload-pack-advertisement")) throw Error("github_ref_unavailable");
   const refs = await ref.text();
   const sha = refs.length <= 262144 && /(?:^|\n)[0-9a-f]{4}([0-9a-f]{40}) refs\/heads\/main(?:\0[^\n]*)?\n/.exec(refs)?.[1];
@@ -51,7 +69,7 @@ async function publishedMain():Promise<GithubSource> {
   if (!pkg.ok) throw Error("github_package_unavailable");
   const {name,version} = await pkg.json<{name:string;version:string}>();
   if (name !== "batteries-not-included" || !/^\d+\.\d+\.\d+$/.test(version)) throw Error("github_package_invalid");
-  return {repositoryId:repo.id,organization:repo.owner.login,canonicalRepository:repo.html_url,branch:"main", commit:sha, packageVersion:version, source:url + "/tree/" + sha};
+  return {repositoryId:1494434707,organization:"Max-ROI-LLCt",canonicalRepository:url,branch:"main", commit:sha, packageVersion:version, source:url + "/tree/" + sha};
 }
 async function verifyAgentGuide() {
   const response = await fetch("https://agentverse.ai/v1/search/agents/" + agentRelease.address, {

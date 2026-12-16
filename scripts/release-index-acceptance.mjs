@@ -6,7 +6,7 @@ import {build} from "esbuild";
 import {Miniflare,convertV4MiniflareOptions} from "miniflare";
 const version="718c0155-f994-4a0f-918e-3757003ed347";
 const script=await build({stdin:{contents:`import {AggregateStore} from "./src/worker/storage"; export {AggregateStore}; export default {async fetch(req,env){return Response.json(await env.AGGREGATE.getByName("public-release-readback-v1").releaseIndex(new URL(req.url).pathname==="/force"))}}`,resolveDir:process.cwd()},format:"esm",platform:"browser",bundle:true,external:["cloudflare:workers"],write:false});
-let agentChanged=false, wrongOwner=false;
+let agentChanged=false, wrongOwner=false, apiLimited=false;
 let disagree=false, wrongTerms=false, wrongEvidence=false, githubOffline=false;
 const offer={id:"cart",checkoutEnabled:true,operation:"https://batteries.kinganlogic.com/readiness/api/v1/cart",amountAtomic:"200000",price:"0.20"};
 const evidence={minimumPublishedCohort:10,technicalQualifications:[]};
@@ -14,7 +14,11 @@ const mf=new Miniflare(convertV4MiniflareOptions({modules:true,script:script.out
  if(githubOffline)return new Response(null,{status:503});
  const u=new URL(req.url);
  if(u.hostname==="agentverse.ai" && u.pathname==="/v1/search/agents/"+agentRelease.address)return Response.json({address:agentRelease.address,handle:agentRelease.handle,status:"active",readme:agentChanged?"changed guide":readFileSync(new URL("./fixtures/agentverse-guide.md",import.meta.url),"utf8")});
- if(u.hostname==="api.github.com" && u.pathname==="/repositories/1494434707")return Response.json({id:1494434707,full_name:"Max-ROI-LLCt/batteries-not-included",html_url:"https://github.com/Max-ROI-LLCt/batteries-not-included",owner:{type:wrongOwner?"User":"Organization",login:"Max-ROI-LLCt"}});
+ if(u.hostname==="api.github.com" && u.pathname==="/repositories/1494434707")return apiLimited?new Response(null,{status:403}):Response.json({id:1494434707,full_name:"Max-ROI-LLCt/batteries-not-included",html_url:"https://github.com/Max-ROI-LLCt/batteries-not-included",owner:{id:307959118,type:wrongOwner?"User":"Organization",login:"Max-ROI-LLCt"}});
+ if(u.hostname==="github.com" && u.pathname==="/Max-ROI-LLCt/batteries-not-included"){
+   const tags={repository_id:"1494434707",repository_nwo:"Max-ROI-LLCt/batteries-not-included",user_id:wrongOwner?"1":"307959118",user_login:"Max-ROI-LLCt"};
+   return new Response("<html><head>"+Object.entries(tags).map(([k,v])=>'<meta name="octolytics-dimension-'+k+'" content="'+v+'">').join("")+"</head></html>",{headers:{"content-type":"text/html"}});
+ }
  if(u.hostname==="github.com" && u.pathname.endsWith(".git/info/refs"))return new Response("001e# service=git-upload-pack\n00000000\n003d"+"d".repeat(40)+" refs/heads/main\n0000",{headers:{"content-type":"application/x-git-upload-pack-advertisement"}});
  if(u.hostname==="raw.githubusercontent.com" && u.pathname.endsWith("/"+"d".repeat(40)+"/package.json"))return Response.json({name:"batteries-not-included",version:"0.10.1"});
  throw Error("unexpected public source lookup");
@@ -48,6 +52,9 @@ try{
  assert(Date.parse(partial.check.nextRunUtc)<Date.now()+601000);
  githubOffline=false;
  const restored=await (await mf.dispatchFetch("https://test/force")).json();assert.equal(restored.check.state,"verified");
+ apiLimited=true;
+ const underQuota=await (await mf.dispatchFetch("https://test/force")).json();
+ assert.equal(underQuota.check.state,"verified");
  wrongOwner=true;
  const ownerMismatch=await (await mf.dispatchFetch("https://test/force")).json();
  assert.equal(ownerMismatch.check.state,"partial");assert.equal(ownerMismatch.verified.github.repositoryId,1494434707);
