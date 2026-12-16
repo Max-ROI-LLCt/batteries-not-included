@@ -88,6 +88,23 @@ describe("GET /", () => {
     expect(res.headers.get("referrer-policy")).toBe("no-referrer");
   });
 
+  it("permits the event iframe only for the public demo document and keeps its script hashes and network policy", async () => {
+    for (const path of ["/try/", "/try/index.html"]) {
+      const response = await get(path, okEnv());
+      expect(response.status).toBe(200);
+      expect(response.headers.get("x-frame-options")).toBeNull();
+      const policy = response.headers.get("content-security-policy");
+      expect(policy).toContain("frame-ancestors 'self' https://app.merryshipmas.com;");
+      expect(policy).toContain("script-src 'sha256-");
+      expect(policy).toContain("connect-src 'none'");
+    }
+    for (const path of ["/try/demo.js","/try/missing","/privacy","/api/health"]) {
+      const response = await get(path, okEnv());
+      expect(response.headers.get("x-frame-options")).toBe("DENY");
+      expect(response.headers.get("content-security-policy")).toContain("frame-ancestors 'none'");
+    }
+  });
+
   it("shows the sms: START button and visible number only once a valid number is configured", async () => {
     const html = await (await get("/", okEnv({ LINQ_PHONE_NUMBER: "+15551234567", PUBLIC_LAUNCH: "1" }))).text();
     expect(html).toContain('href="sms:+15551234567?&amp;body=START"');

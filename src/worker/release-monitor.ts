@@ -1,3 +1,4 @@
+import agentRelease from "./agent-release.json";
 import { PUBLIC_ORIGIN } from "../site";
 import { machineBase } from "./public-navigation";
 
@@ -29,12 +30,19 @@ async function machine<T>(env: ReleaseEnv, path: string, body?: unknown): Promis
   return response.json<T>();
 }
 const githubRepo = "Max-ROI-LLCt/batteries-not-included";
-type GithubSource = {branch:string;commit:string;packageVersion:string;source:string};
+type GithubSource = {repositoryId?:number;organization?:string;canonicalRepository?:string;branch:string;commit:string;packageVersion:string;source:string};
 async function publishedMain():Promise<GithubSource> {
   const options = {headers: {"user-agent": "BNI-public-release-check/1"}, redirect: "manual" as const, signal: AbortSignal.timeout(8000)};
   const url = "https://github.com/" + githubRepo;
   // Git's public ref advertisement contains the named branch even if HEAD is reassigned.
-  const ref = await fetch(url + ".git/info/refs?service=git-upload-pack", options);
+  const [ref, identity] = await Promise.all([
+    fetch(url + ".git/info/refs?service=git-upload-pack", options),
+    fetch("https://api.github.com/repositories/1494434707", options),
+  ]);
+  if (!identity.ok) throw Error("github_identity_unavailable");
+  const repo=await identity.json<{id:number;full_name:string;html_url:string;owner:{type:string;login:string}}>();
+  if (repo.id!==1494434707 || repo.full_name!==githubRepo || repo.html_url!==url ||
+      repo.owner?.type!=="Organization" || repo.owner.login!=="Max-ROI-LLCt") throw Error("github_identity_changed");
   if (!ref.ok || !ref.headers.get("content-type")?.startsWith("application/x-git-upload-pack-advertisement")) throw Error("github_ref_unavailable");
   const refs = await ref.text();
   const sha = refs.length <= 262144 && /(?:^|\n)[0-9a-f]{4}([0-9a-f]{40}) refs\/heads\/main(?:\0[^\n]*)?\n/.exec(refs)?.[1];
@@ -43,15 +51,29 @@ async function publishedMain():Promise<GithubSource> {
   if (!pkg.ok) throw Error("github_package_unavailable");
   const {name,version} = await pkg.json<{name:string;version:string}>();
   if (name !== "batteries-not-included" || !/^\d+\.\d+\.\d+$/.test(version)) throw Error("github_package_invalid");
-  return {branch:"main", commit:sha, packageVersion:version, source:url + "/tree/" + sha};
+  return {repositoryId:repo.id,organization:repo.owner.login,canonicalRepository:repo.html_url,branch:"main", commit:sha, packageVersion:version, source:url + "/tree/" + sha};
 }
-async function readRelease(env: ReleaseEnv, consumerVersion: string, previous?:{github?:GithubSource|null;observedAt:string;githubCheck?:{lastVerifiedAt:string|null}}) {
-  const [version, pricing, evidence, protocol, github] = await Promise.all([
+async function verifyAgentGuide() {
+  const response = await fetch("https://agentverse.ai/v1/search/agents/" + agentRelease.address, {
+    headers: {accept: "application/json", "user-agent": "BNI-public-release-check/1"},
+    redirect: "manual", signal: AbortSignal.timeout(8000),
+  });
+  if (!response.ok) return false;
+  const agent = await response.json<{address:string;handle:string;status:string;readme:string}>();
+  if (agent.address !== agentRelease.address || agent.handle !== agentRelease.handle ||
+      agent.status !== "active" || typeof agent.readme !== "string") return false;
+  const bytes = new TextEncoder().encode(agent.readme.trim());
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2,"0")).join("") === agentRelease.guideSha256;
+}
+async function readRelease(env: ReleaseEnv, consumerVersion: string, previous?:{agentverse?:{guideCheck:{lastVerifiedAt:string|null}};github?:GithubSource|null;observedAt:string;githubCheck?:{lastVerifiedAt:string|null}}) {
+  const [version, pricing, evidence, protocol, github, agentVerified] = await Promise.all([
     machine<{version:string;workerVersionId:string;sourceSha256:string;sourceCommit?:string}>(env,"/version"),
     machine<{offers:Offer[];walletAuthorization:{version:string;clientSha256:string}}>(env,"/pricing"),
     machine<{minimumPublishedCohort:number;technicalQualifications:Qualification[]}>(env,"/settlement-summary"),
     machine<{result:{content:{text:string}[]}}>(env,"/mcp",{jsonrpc:"2.0",id:1,method:"tools/call",params:{name:"readiness_coverage",arguments:{}}}),
     publishedMain().catch(()=>null),
+    verifyAgentGuide().catch(()=>false),
   ]);
   const coverage = JSON.parse(protocol.result.content[0]!.text) as {accepting:{id:string;operation:string;price:{amount:string;decimal:string}}[]; settlementEvidence?:typeof evidence};
   const accepting = coverage.accepting;
@@ -72,6 +94,7 @@ async function readRelease(env: ReleaseEnv, consumerVersion: string, previous?:{
   if (new Set(qualifications.map(q=>q.transaction)).size!==qualifications.length) throw Error("duplicate_public_qualification");
   return {schema:"bni-public-release-index-1",observedAt:new Date().toISOString(),github:github??previous?.github??null,
     githubCheck:{state:github?"verified":"stale",lastVerifiedAt:github?new Date().toISOString():previous?.githubCheck?.lastVerifiedAt??(previous?.github?previous.observedAt:null)},consumer:{version:consumerVersion,worker:env.RELEASE!.id,commit:env.DEPLOYED_SOURCE_SHA},machine:{version:version.version,worker:version.workerVersionId,commit:source,sourceSha256:version.sourceSha256},
+    agentverse:{...agentRelease,guideCheck:{state:agentVerified?"verified":"stale",lastVerifiedAt:agentVerified?new Date().toISOString():previous?.agentverse?.guideCheck.lastVerifiedAt??null}},
     buyer:{contractVersion:pricing.walletAuthorization.version,clientSha256:pricing.walletAuthorization.clientSha256,contract:machineBase+"/buyer/signatures.json",resultSchema:"bni-purchased-result-1"},
     openOffers:active,minimumPublishedCohort:evidence.minimumPublishedCohort,technicalQualifications:qualifications,
     historicalPlan:{originWorker:"8b7baa6a-22eb-4681-bc6e-b8e533d4be3e",originCommit:"9fc4eee16e02d505a26a26ac48df61e52ddb4cb3",transaction:"0x18af7e848c3ea9c84bbe0d51948f26265defcc0cdf13ca756cbb39df3d9b8af4",amountAtomic:"10000",evidence:PUBLIC_ORIGIN+"/evidence/commercial-purchase.json"},
@@ -94,7 +117,7 @@ export async function checkRelease(storage: DurableObjectStorage, env:ReleaseEnv
     await storage.transaction(async t=>{
       const row=await t.get<Run>("releaseRun");
       if(!row || row.lastAttempt!==now || row.revision!==revision)return;
-      const warning=value?.githubCheck.state==="stale"?"github_source_unavailable":undefined;
+      const warning=value?.githubCheck.state==="stale"?"github_source_unavailable":value?.agentverse.guideCheck.state==="stale"?"agentverse_profile_unavailable_or_changed":undefined;
       const failures=value && !warning?0:row.failures+1;
       const interval=value && !warning?(now<close?6:24)*3600000:Math.min(6*3600000,60000*2**Math.min(failures-1,9));
       const boundary=[gallery,close].find(x=>x>now);

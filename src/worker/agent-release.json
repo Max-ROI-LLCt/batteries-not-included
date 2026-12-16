@@ -1,0 +1,15 @@
+{
+  "handle": "bni-readiness",
+  "address": "agent1q2eed3e7nsgj3npkg2n7sutd920yzypj590gqw396mamupm3rl2tzmrpnuh",
+  "profile": "https://agentverse.ai/agents/details/agent1q2eed3e7nsgj3npkg2n7sutd920yzypj590gqw396mamupm3rl2tzmrpnuh/profile",
+  "source": "https://github.com/Max-ROI-LLCt/batteries-not-included/tree/24b026cfdfb6eaff9064922e2e4657f7c9d7c00f/machine/agent",
+  "hostedReadback": {
+    "revision": 6,
+    "codeDigest": "91dea46d78e451de0ec62adc792e885ec452f8fa00229ac26cbfa6ec23683a61",
+    "observedAt": "2026-12-16T07:39:58.028841+00:00",
+    "commit": "24b026cfdfb6eaff9064922e2e4657f7c9d7c00f",
+    "readinessSha256": "dd70f547a9d2d901723fb98fc862bcfceb8acd7a3f2d344113cbf2d8a802c002",
+    "conversationSha256": "48fae5c5052c5b54f4800427c8337d63b946bffe78c673c2e8a4fbabebd9834e"
+  },
+  "guideSha256": "0045ffe4aab1782bf3fb3bff1dc300361279d0d3226b470be5c12990c89952d4"
+}

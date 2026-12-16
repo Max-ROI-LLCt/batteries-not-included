@@ -1,15 +1,20 @@
+import agentRelease from "../src/worker/agent-release.json" with {type:"json"};
+import {readFileSync} from "node:fs";
 // Exercise the persistent release checker through actual Worker HTTP and a named SQLite object.
 import assert from "node:assert/strict";
 import {build} from "esbuild";
 import {Miniflare,convertV4MiniflareOptions} from "miniflare";
 const version="718c0155-f994-4a0f-918e-3757003ed347";
 const script=await build({stdin:{contents:`import {AggregateStore} from "./src/worker/storage"; export {AggregateStore}; export default {async fetch(req,env){return Response.json(await env.AGGREGATE.getByName("public-release-readback-v1").releaseIndex(new URL(req.url).pathname==="/force"))}}`,resolveDir:process.cwd()},format:"esm",platform:"browser",bundle:true,external:["cloudflare:workers"],write:false});
+let agentChanged=false, wrongOwner=false;
 let disagree=false, wrongTerms=false, wrongEvidence=false, githubOffline=false;
 const offer={id:"cart",checkoutEnabled:true,operation:"https://batteries.kinganlogic.com/readiness/api/v1/cart",amountAtomic:"200000",price:"0.20"};
 const evidence={minimumPublishedCohort:10,technicalQualifications:[]};
 const mf=new Miniflare(convertV4MiniflareOptions({modules:true,script:script.outputFiles[0].text,compatibilityDate:"2026-12-01",durableObjects:{AGGREGATE:{className:"AggregateStore",useSQLite:true}},bindings:{RELEASE:{id:version},DEPLOYED_SOURCE_SHA:"a".repeat(40)},outboundService:req=>{
  if(githubOffline)return new Response(null,{status:503});
  const u=new URL(req.url);
+ if(u.hostname==="agentverse.ai" && u.pathname==="/v1/search/agents/"+agentRelease.address)return Response.json({address:agentRelease.address,handle:agentRelease.handle,status:"active",readme:agentChanged?"changed guide":readFileSync(new URL("./fixtures/agentverse-guide.md",import.meta.url),"utf8")});
+ if(u.hostname==="api.github.com" && u.pathname==="/repositories/1494434707")return Response.json({id:1494434707,full_name:"Max-ROI-LLCt/batteries-not-included",html_url:"https://github.com/Max-ROI-LLCt/batteries-not-included",owner:{type:wrongOwner?"User":"Organization",login:"Max-ROI-LLCt"}});
  if(u.hostname==="github.com" && u.pathname.endsWith(".git/info/refs"))return new Response("001e# service=git-upload-pack\n00000000\n003d"+"d".repeat(40)+" refs/heads/main\n0000",{headers:{"content-type":"application/x-git-upload-pack-advertisement"}});
  if(u.hostname==="raw.githubusercontent.com" && u.pathname.endsWith("/"+"d".repeat(40)+"/package.json"))return Response.json({name:"batteries-not-included",version:"0.10.1"});
  throw Error("unexpected public source lookup");
@@ -24,6 +29,8 @@ const mf=new Miniflare(convertV4MiniflareOptions({modules:true,script:script.out
 try{
  const first=await (await mf.dispatchFetch("https://test/index")).json();
  assert.equal(first.check.state,"verified",JSON.stringify(first.check));assert.deepEqual(first.verified.openOffers,["cart"]);assert(Date.parse(first.check.nextRunUtc)>Date.now());
+ assert.equal(first.verified.agentverse.hostedReadback.revision,agentRelease.hostedReadback.revision);
+ assert.equal(first.verified.agentverse.guideCheck.state,"verified");
  disagree=true;
  const second=await (await mf.dispatchFetch("https://test/force")).json();
  assert.equal(second.check.state,"stale");assert.equal(second.check.reason,"pricing_mcp_disagreement");assert.deepEqual(second.verified,first.verified);
@@ -41,5 +48,15 @@ try{
  assert(Date.parse(partial.check.nextRunUtc)<Date.now()+601000);
  githubOffline=false;
  const restored=await (await mf.dispatchFetch("https://test/force")).json();assert.equal(restored.check.state,"verified");
+ wrongOwner=true;
+ const ownerMismatch=await (await mf.dispatchFetch("https://test/force")).json();
+ assert.equal(ownerMismatch.check.state,"partial");assert.equal(ownerMismatch.verified.github.repositoryId,1494434707);
+ assert.deepEqual(ownerMismatch.verified.github,first.verified.github);
+ wrongOwner=false;
+ agentChanged=true;
+ const drift=await (await mf.dispatchFetch("https://test/force")).json();
+ assert.equal(drift.check.state,"partial");assert.equal(drift.check.reason,"agentverse_profile_unavailable_or_changed");
+ assert.deepEqual(drift.verified.agentverse.hostedReadback,first.verified.agentverse.hostedReadback);
+ assert.equal(drift.verified.agentverse.guideCheck.lastVerifiedAt,ownerMismatch.verified.agentverse.guideCheck.lastVerifiedAt);
  console.log("Passed actual Worker+Durable Object release readback, persisted cursor, bounded retry, retained last verified index and recovered read.");
 }finally{await mf.dispose();}

@@ -63,6 +63,7 @@ const SECURITY_HEADERS: Record<string, string> = {
  */
 import { contactCardPng } from "./brand";
 import { MS_ORIGIN, MS_SCRIPT_URL } from "./landing";
+const publicFrameAncestors = `frame-ancestors 'self' ${MS_ORIGIN}`;
 function htmlCsp(origin: string, eventPreview = false): string {
   return [
     "default-src 'none'",
@@ -72,7 +73,7 @@ function htmlCsp(origin: string, eventPreview = false): string {
     "img-src 'self' data: blob:",
     "base-uri 'none'",
     "form-action 'none'",
-    eventPreview ? `frame-ancestors 'self' ${MS_ORIGIN}` : "frame-ancestors 'none'",
+    eventPreview ? publicFrameAncestors : "frame-ancestors 'none'",
   ].join("; ");
 }
 
@@ -213,8 +214,11 @@ export async function handleRequest(request: Request, env: AppEnv): Promise<Resp
     if (!Object.hasOwn(demoAssets, name)) return json({ error: "not_found" }, 404);
     const type = name === "index.html" ? "text/html" : name === "demo.css" ? "text/css" : "text/javascript";
     res = text(demoAssets[name]!, type + "; charset=utf-8", "public, max-age=0, must-revalidate");
+    const document = name === "index.html";
+    const ancestors = document ? publicFrameAncestors : "frame-ancestors 'none'";
     res.headers.set("content-security-policy", "default-src 'none'; script-src " + demoScriptHashes +
-      "; style-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; connect-src 'none'");
+      "; style-src 'self'; base-uri 'none'; form-action 'none'; " + ancestors + "; connect-src 'none'");
+    if (document) res.headers.delete("x-frame-options");
   } else if (url.pathname === "/privacy") {
     res = new Response(renderPrivacy({ telemetryOn: env.TELEMETRY_ENABLED === "1", version: VERSION, checkOn: checkIsPublic(env as unknown as Record<string, string | undefined>), boardOn: env.BOARD_ENABLED === "1" }), {
       status: 200,
