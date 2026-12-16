@@ -35,6 +35,24 @@ function save(n,v){
   const parent=openSync(path.dirname(file(n)),'r');try{fsyncSync(parent)}finally{closeSync(parent)}
  }finally{unlinkSync(temp)}
 }
+const revisionId=value=>typeof value==="string" && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(value);
+function checkReview(review,j,q,attempt,revision){
+ const expected={job:q.id,payer:j.payer,offer:j.offer,oldRevision:attempt.revision,revision,nonce:q.authorizationNonce,
+  scopeSha256:q.scopeSha256,resultSha256:q.resultSha256,amount:q.terms.price.amount,maxExtraBuyerFeeAtomic:"0",expiresAt:q.expiresAt};
+ assert(revisionId(revision) && revisionId(attempt.revision) && attempt.job===q.id && attempt.nonce===q.authorizationNonce);
+ for(const [k,v] of Object.entries(expected))assert.deepEqual(review[k],v,"Release review mismatch: "+k);
+ assert(review.approvedBy?.trim() && Number.isFinite(Date.parse(review.approvedAtUtc)) &&
+  Date.parse(review.approvedAtUtc)<=Date.now() && Date.parse(review.approvedAtUtc)<q.expiresAt,"Invalid release review time");
+ return review;
+}
+function verifyDeliveryRevision(j,q,receipt){
+ const attempt=load("attempt.json"),revision=receipt.releaseRevision;
+ assert(revisionId(revision));
+ if(revision===attempt.revision)return;
+ assert(receipt.originAuthorization==="verified","Chain-only recovery must correspond to the original frozen revision");
+ const record=checkReview(load("release-review-"+revision+".json"),j,q,attempt,revision);
+ assert(Date.parse(record.approvedAtUtc)<=Date.parse(receipt.executedAt),"Release review must precede origin execution");
+}
 function maybe(n){return existsSync(file(n))?load(n):null}
 const utc=()=>new Date().toISOString();
 async function request(action,input,key,policy,signature){
@@ -127,7 +145,7 @@ async function fulfillFinalized(j,q,follow){
     const body=await capture(result,file(sub),(name,data)=>save(sub+'/'+name,data));
     verifyContent(j,q,body);
     assert.equal(body.deliveryMode,q.deliveryMode);assert.equal(body.financial,'SETTLEMENT_VERIFIED');
-    assert.equal(body.releaseRevision,load('attempt.json').revision);
+    verifyDeliveryRevision(j,q,body);
     if(body.originAuthorization==='verified')assert.equal(body.readPurpose,phase);
     if(phase==='delivery'){
      save('delivery.json',body);
@@ -194,6 +212,26 @@ async function main(){
   }return;
  }
  const orig=load('original.json');
+ if(cmd==="review-release" || cmd==="import-release-review"){
+  const attempt=load("attempt.json");
+  let row;
+  if(cmd==="import-release-review"){
+   assert(path.isAbsolute(x),"Use the original private review file's absolute path");privatePath(x);
+   row=JSON.parse(readFileSync(x,"utf8"));
+  }else{
+   assert(revisionId(x) && y?.trim(),"Supply the reviewed Worker revision and real approver name");
+   assert.equal(await version(),x,"The running revision differs");
+   assert(!maybe("paid-post-started.json") && !maybe("response.json") && !maybe("accepted.json"),"Existing submission evidence; use an authentic prior review or recovery");
+   const state=await free("status",{id:orig.id},j.bearer);
+   assert(state.http===200 && state.data.status==="offer_quote" && state.data.purchasable && !state.data.execution && state.data.financial!=="SETTLEMENT_VERIFIED");
+   row={job:orig.id,payer:j.payer,offer:j.offer,oldRevision:attempt.revision,revision:x,nonce:orig.authorizationNonce,
+    scopeSha256:orig.scopeSha256,resultSha256:orig.resultSha256,amount:orig.terms.price.amount,maxExtraBuyerFeeAtomic:"0",expiresAt:orig.expiresAt,approvedBy:y,approvedAtUtc:utc()};
+  }
+  checkReview(row,j,orig,attempt,row.revision);
+  const target="release-review-"+row.revision+".json";
+  if(maybe(target))checkReview(load(target),j,orig,attempt,row.revision);else save(target,row);
+  console.log("Reviewed delivery revision recorded alongside the original attempt. No wallet or paid request.");return;
+ }
  if(cmd==='finish'||cmd==='recover'||(cmd==='submit'&&existsSync(file('attempt.json')))){
   if(orig.deliveryMode==='finalized_nonce_v1'){
    const complete=await fulfillFinalized(j,orig,cmd==='finish');if(!complete)process.exitCode=2;
@@ -218,12 +256,13 @@ async function main(){
    save('qualification-incomplete-'+randomUUID()+'.json',{offer:j.offer,id:q.id,payer:j.payer,scopeSha256:q.scopeSha256,resultSha256:q.resultSha256,authorizationNonce:q.authorizationNonce,originalDeliveryConfirmed:!!body,delivery:'DELIVERY_RECOVERED',gatewayReceipt:response?.gatewayRaw?'observed':'unobserved',originAuthorization:original.originAuthorization,settlementVerification:maybe('settlement-verification.json'),recoveredResult:recovery.data.result});
    console.error('Incomplete qualification saved. Verify the original nonce read-only. No additional payment.');process.exitCode=2;return;
   }
-  assert(a.revision===original.releaseRevision);
+  verifyDeliveryRevision(j,q,original);verifyDeliveryRevision(j,q,recovery.data);
+  assert.equal(original.releaseRevision,recovery.data.releaseRevision);
   const {deliveryToken,readToken,...safe}=original;
   const {readToken:recoveryToken,...safeRecovery}=recovery.data;
   const deferred=q.deliveryMode==='finalized_nonce_v1';
   if(deferred)assert(safe.settlementReceipt?.transaction===decodePaymentResponseHeader(response.gatewayRaw).transaction);
-  const record={format:'bni-offer-qualification-1',offer:j.offer,payer:j.payer,machineRevision:a.revision,quote:q,origin:safe,recovery:safeRecovery,deliveryMode:q.deliveryMode,settlement:decodePaymentResponseHeader(response.gatewayRaw),originalBody:maybe('response-integrity.json'),originalDeliveryConfirmed:!!body&&!deferred,fulfillmentDeliveryConfirmed:!!body,delivery:body?'BUYER_DELIVERY_CONFIRMED':'DELIVERY_RECOVERED'};
+  const record={format:'bni-offer-qualification-1',offer:j.offer,payer:j.payer,machineRevision:original.releaseRevision,attemptRevision:a.revision,quote:q,origin:safe,recovery:safeRecovery,deliveryMode:q.deliveryMode,settlement:decodePaymentResponseHeader(response.gatewayRaw),originalBody:maybe('response-integrity.json'),originalDeliveryConfirmed:!!body&&!deferred,fulfillmentDeliveryConfirmed:!!body,delivery:body?'BUYER_DELIVERY_CONFIRMED':'DELIVERY_RECOVERED'};
   const candidate='qualification-input-'+randomUUID()+'.json';save(candidate,record);
   const proof=JSON.parse(execFileSync(python,[path.join(root,'verify-settlement.py'),file(candidate),'--base-rpc',process.env.BNI_BASE_RPC||'https://mainnet.base.org','--expected-receiver',receiver]));
   if(!maybe('settlement-verification.json'))save('settlement-verification.json',proof);
