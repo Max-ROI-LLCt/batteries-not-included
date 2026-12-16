@@ -85,6 +85,14 @@ async function body(req:Request){
  const parsed=JSON.parse(data+decoder.decode());if(!parsed||typeof parsed!=="object"||Array.isArray(parsed))throw Error();
  return parsed;
 }
+async function publicSettlementEvidence(env: Bindings) {
+ const totals = await env.ORDERS.getByName("v1").totals();
+ const technicalQualifications = totals.technicalQualifications.map(record => {
+   const proof = buyerEvidence.qualifications.find(entry => entry.offer === record.offer && entry.transaction === record.transaction);
+   return proof ? {...record, verifiedDelivery: proof} : record;
+ });
+ return {...totals, technicalQualifications};
+}
 export default {async fetch(req:Request,env:Bindings){
  const u=new URL(req.url);
  // The settlement watcher and the per-offer verified gateway transport have separate release gates.
@@ -127,7 +135,7 @@ export default {async fetch(req:Request,env:Bindings){
  if(u.origin!==ORIGIN || !u.pathname.startsWith(PREFIX+"/") || u.search || u.hash || (req.headers.get("origin") && req.headers.get("origin")!==ORIGIN))return json({error:"unknown_origin"},404);
  const path=u.pathname.slice(PREFIX.length);
  if(req.method==="GET" || req.method==="HEAD"){
-  if(path==="/settlement-summary"){const data=await env.ORDERS.getByName("v1").totals();return req.method==="HEAD"?new Response(null,{headers:json(data).headers}):json(data);}
+  if(path==="/settlement-summary"){const data=await publicSettlementEvidence(env);return req.method==="HEAD"?new Response(null,{headers:json(data).headers}):json(data);}
   const planMode=hasSettlementWatcher && gatewayBound(env.GATEWAY_BOUND_OFFERS,"plan")?env.COMMERCIAL_ENABLED:"0";
   const known:Record<string,unknown>={"/delivery-evidence":buyerEvidence,"/.well-known/mcp.json":discover,"/.well-known/mcp-server.json":registry,"/openapi.json":offerContracts(sale),"/buyer/signatures.json":walletSupport,"/pricing":{walletAuthorization:walletSupport,...coverage,offers:publishedOffers(planMode,sale),checkoutEnabled:planMode==="1" || sale.length>0,qualificationOnly:planMode==="qualification" || (!!env.CONTROLLED_BUYERS && sale.length===0),controlledDelivery:env.FINALIZED_OFFERS?finalizedDelivery:null,controlledCheckoutEnabled:!!env.CONTROLLED_BUYERS && !!env.FINALIZED_OFFERS,controlledOffers:(env.FINALIZED_OFFERS??"").split(",").filter(id=>finalizedOffer(env,id))},"/legal":policies,"/version":{version:registry.version,service:registry.name,sourceSha256:sourceLock.sha256,sourceCommit:env.DEPLOYED_SOURCE_SHA??null,workerVersionId:env.RELEASE?.id??null}};
   if(path==="/llms.txt")return new Response(req.method==="HEAD"?null:instructions+offerInstructions(sale),{headers:{"content-type":"text/plain; charset=utf-8"}});
@@ -156,7 +164,7 @@ export default {async fetch(req:Request,env:Bindings){
  }
  if(path==="/mcp"){
    const includeEvidence=value.method==="tools/call" && (value.params as {name?:string}|undefined)?.name==="readiness_coverage";
-   return rpc(value,sale,includeEvidence?await env.ORDERS.getByName("v1").totals():undefined);
+   return rpc(value,sale,includeEvidence?await publicSettlementEvidence(env):undefined);
  }
  const action=offer??/^\/api\/v1\/(delegate|research|recover-research|preflight|new-order|submission-intent|status|result|delivery-observation|clarify|share-result|shared-result)$/.exec(path)?.[1];if(!action)return json({error:"unknown_path"},404);
  const bearer=/^Bearer ([0-9a-f]{64})$/.exec(req.headers.get("authorization")??"")?.[1];if(!bearer)return json({error:"purchase_scoped_key_required"},401);
