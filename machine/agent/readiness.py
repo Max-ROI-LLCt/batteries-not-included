@@ -101,7 +101,9 @@ def intake(text, state, http=call):
         return "You can use the product itself. Send its name, a label or a public listing, and I’ll check what the sources establish."
     if re.search(r"\b(price|cost|support(?:ed)?|example|what can you)\b",text,re.I):
         c=tool("readiness_coverage",{},http)
-        return "The service covers "+", ".join(x["model"] for x in c["supported"])+". An eligible consolidated plan costs $0.01 USDC. Coverage and evidence are free. Preflight reports whether checkout is open."
+        offers = [item["name"]+" "+item["price"]["decimal"]+" USDC" for item in c.get("accepting", [])]
+        availability = ", ".join(offers) if offers else "No additional paid offers reported"
+        return "Free coverage and evidence: "+", ".join(x["model"] for x in c["supported"])+". Current paid REST offers: "+availability+". Check each operation at https://batteries.kinganlogic.com/readiness/pricing and use free preflight and recovery."
     if re.search(r"\b(status|recover|result|what happened)\b",text,re.I) and state.get("job"):
         r=http("/api/v1/status",{"id":state["job"]},state["key"])
         if r.get("settlement")=="seller_verified":

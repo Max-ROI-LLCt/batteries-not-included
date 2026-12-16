@@ -15,7 +15,7 @@ import {ORIGIN,PREFIX,sha,verifyPayment,purchaseEnabled,type GatewayAuthorizatio
 import policies from "./policies.json";
 import sourceLock from "./source-lock.json";
 import publicEvidence from "./public/evidence/manifest.json";
-interface Bindings {QUOTE_RENEWAL_CHECK?:string;FINALIZED_OFFERS?:string;CONTROLLED_BUYERS?:string;SETTLEMENT_MODE?:string;QUALIFICATION_OWNER_SHA256?:string;ENABLED_PAID_OFFERS?:string;GATEWAY_BOUND_OFFERS?:string;RELEASE?:{id:string};ASSETS?:Fetcher;ORDERS:DurableObjectNamespace<ReadinessOrders>;COMMERCIAL_ENABLED?:string;QUALIFICATION_JOB_ID?:string;EXTRA_CHECKOUT?:string;QUALIFICATION_OFFER?:string;EXTRA_JOB_ID?:string;HUMAN_ENABLED?:string;DELEGATION_PILOT_SECRET?:string;PUBLIC_DELEGATION?:string;PILOT_HUMAN?:{respond(chat:string,text:string):Promise<string>;revoke(chat:string):Promise<void>}}
+interface Bindings {DEPLOYED_SOURCE_SHA?:string;QUOTE_RENEWAL_CHECK?:string;FINALIZED_OFFERS?:string;CONTROLLED_BUYERS?:string;SETTLEMENT_MODE?:string;QUALIFICATION_OWNER_SHA256?:string;ENABLED_PAID_OFFERS?:string;GATEWAY_BOUND_OFFERS?:string;RELEASE?:{id:string};ASSETS?:Fetcher;ORDERS:DurableObjectNamespace<ReadinessOrders>;COMMERCIAL_ENABLED?:string;QUALIFICATION_JOB_ID?:string;EXTRA_CHECKOUT?:string;QUALIFICATION_OFFER?:string;EXTRA_JOB_ID?:string;HUMAN_ENABLED?:string;DELEGATION_PILOT_SECRET?:string;PUBLIC_DELEGATION?:string;PILOT_HUMAN?:{respond(chat:string,text:string):Promise<string>;revoke(chat:string):Promise<void>}}
 export class ReadinessOrders extends DurableObject<Bindings>{
  private orders=new Orders(this.ctx.storage,this.env as unknown as Record<string,string|undefined>);
  async execute(action:string,owner:string,data:unknown,auth?:GatewayAuthorization){
@@ -97,6 +97,7 @@ export default {async fetch(req:Request,env:Bindings){
  if(u.origin===ORIGIN && !u.search && ["GET","HEAD"].includes(req.method)){
    if(["/readiness/buyer/r10.zip","/readiness/buyer/r10-smart.zip","/readiness/buyer/r10-smart-reviewed.zip","/readiness/buyer/r10-native.zip","/readiness/buyer/wallet-verifier-native.mjs","/readiness/buyer/wallet-verifier.mjs","/readiness/buyer/wallet-verifier-reviewed.mjs"].includes(u.pathname) && env.ASSETS)return env.ASSETS.fetch(req);
    if(u.pathname==="/.well-known/mcp.json")return json(discover);
+   if(u.pathname==="/evidence/current.json" || u.pathname==="/readiness/release-index.json")return Response.redirect("https://batteries.kinganlogic.com/release-index.json",302);
    if(u.pathname==="/evidence/manifest.json"){
      // Serve the exact deployment's reviewed file hashes even while static assets propagate.
      const body=req.method==="HEAD"?null:JSON.stringify(publicEvidence,null,2)+"\n";
@@ -106,6 +107,7 @@ export default {async fetch(req:Request,env:Bindings){
    if((u.pathname==="/evidence" || u.pathname.startsWith("/evidence/")) && env.ASSETS){
      const asset=await env.ASSETS.fetch(req);const headers=new Headers(asset.headers);
      headers.set("content-security-policy","default-src 'none'; style-src 'self'; frame-ancestors 'none'; base-uri 'none'");
+     if(["/evidence/","/evidence/index.html","/evidence/proof-index.json"].includes(u.pathname))headers.set("Link",'<https://batteries.kinganlogic.com/release-index.json>; rel="service-meta", <https://batteries.kinganlogic.com/readiness/settlement-summary>; rel="related"');
      headers.set("referrer-policy","no-referrer");headers.set("x-content-type-options","nosniff");return new Response(asset.body,{headers,status:asset.status});
    }
  }
@@ -114,7 +116,7 @@ export default {async fetch(req:Request,env:Bindings){
  if(req.method==="GET" || req.method==="HEAD"){
   if(path==="/settlement-summary"){const data=await env.ORDERS.getByName("v1").totals();return req.method==="HEAD"?new Response(null,{headers:json(data).headers}):json(data);}
   const planMode=hasSettlementWatcher && gatewayBound(env.GATEWAY_BOUND_OFFERS,"plan")?env.COMMERCIAL_ENABLED:"0";
-  const known:Record<string,unknown>={"/.well-known/mcp.json":discover,"/.well-known/mcp-server.json":registry,"/openapi.json":offerContracts(sale),"/buyer/signatures.json":walletSupport,"/pricing":{walletAuthorization:walletSupport,...coverage,offers:publishedOffers(planMode,sale),checkoutEnabled:planMode==="1" || sale.length>0,qualificationOnly:planMode==="qualification" || (!!env.CONTROLLED_BUYERS && sale.length===0),controlledDelivery:env.FINALIZED_OFFERS?finalizedDelivery:null,controlledCheckoutEnabled:!!env.CONTROLLED_BUYERS && !!env.FINALIZED_OFFERS,controlledOffers:(env.FINALIZED_OFFERS??"").split(",").filter(id=>finalizedOffer(env,id))},"/legal":policies,"/version":{version:registry.version,service:registry.name,sourceSha256:sourceLock.sha256,workerVersionId:env.RELEASE?.id??null}};
+  const known:Record<string,unknown>={"/.well-known/mcp.json":discover,"/.well-known/mcp-server.json":registry,"/openapi.json":offerContracts(sale),"/buyer/signatures.json":walletSupport,"/pricing":{walletAuthorization:walletSupport,...coverage,offers:publishedOffers(planMode,sale),checkoutEnabled:planMode==="1" || sale.length>0,qualificationOnly:planMode==="qualification" || (!!env.CONTROLLED_BUYERS && sale.length===0),controlledDelivery:env.FINALIZED_OFFERS?finalizedDelivery:null,controlledCheckoutEnabled:!!env.CONTROLLED_BUYERS && !!env.FINALIZED_OFFERS,controlledOffers:(env.FINALIZED_OFFERS??"").split(",").filter(id=>finalizedOffer(env,id))},"/legal":policies,"/version":{version:registry.version,service:registry.name,sourceSha256:sourceLock.sha256,sourceCommit:env.DEPLOYED_SOURCE_SHA??null,workerVersionId:env.RELEASE?.id??null}};
   if(path==="/llms.txt")return new Response(req.method==="HEAD"?null:instructions+offerInstructions(sale),{headers:{"content-type":"text/plain; charset=utf-8"}});
   if(Object.hasOwn(known,path)){
     const response=json(known[path]);

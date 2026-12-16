@@ -21,6 +21,8 @@
     "inspect_evidence"
   ],
   "commercialEvidence": "https://batteries.kinganlogic.com/evidence/commercial-purchase.json",
+  "settlementSummary": "https://batteries.kinganlogic.com/readiness/settlement-summary",
+  "releaseIndex": "https://batteries.kinganlogic.com/release-index.json",
   "paid_execution": "REST only",
   "purchasedResult": {
     "termsAreAvailability": false,

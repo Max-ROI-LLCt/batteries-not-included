@@ -63,4 +63,6 @@ A commercial HTTP 200 has application/json and the complete frozen product. Read
 
 HTTP request/response schemas: ${BASE}/openapi.json
 Service directory: https://batteries.kinganlogic.com/capabilities/machines.json
+Current release index: https://batteries.kinganlogic.com/release-index.json
+Finalized technical qualifications: ${BASE}/settlement-summary
 Evidence file hashes: https://batteries.kinganlogic.com/evidence/manifest.json`;

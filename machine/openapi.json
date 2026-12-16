@@ -8344,7 +8344,38 @@
     },
     "historicalSettlement": "https://basescan.org/tx/0x18af7e848c3ea9c84bbe0d51948f26265defcc0cdf13ca756cbb39df3d9b8af4",
     "clientSha256": "ddd73f62a82e0ecc35c672f01df3bce98796310e11c5a6d961d5f6cda69176f7",
-    "browserVerifierSha256": "152ef5f73ee0427d5a29eee180219b2c7247619f7322901a354bec784237d369"
+    "browserVerifierSha256": "152ef5f73ee0427d5a29eee180219b2c7247619f7322901a354bec784237d369",
+    "clientRecovery": {
+      "paidPostsPerAttempt": 1,
+      "freeHttpMaxAttemptsPerCall": 4,
+      "finishPollSeconds": 15,
+      "finishMaxMinutesPerRun": 35,
+      "repeatFinish": "If still pending, rerun finish on the same private directory. A 403 or missing gateway receipt starts free authenticated status/result.",
+      "statusFields": [
+        "id",
+        "status",
+        "purchasable",
+        "financial",
+        "execution",
+        "resultSha256"
+      ],
+      "terminalUnused": {
+        "status": "original_attempt_closed_unpaid",
+        "settlementResolution": [
+          "state",
+          "height",
+          "hash",
+          "time"
+        ]
+      },
+      "commands": {
+        "unsignedQuote": "node buyer/client.mjs preflight \"$JOB\"",
+        "approvedDefinitivelyUnsent": "node buyer/client.mjs continue-dispatch \"$JOB\"",
+        "ambiguousOrAttempted": "node buyer/client.mjs finish \"$JOB\"",
+        "verifiedProductAndRecovery": "node buyer/client.mjs export \"$JOB\"",
+        "separateNewElectionAfterFinalizedNonpayment": "node buyer/client.mjs new-order \"$OLD_JOB\" \"$NEW_JOB\""
+      }
+    }
   },
   "x-offer-coverage": {},
   "x-controlled-delivery": {
