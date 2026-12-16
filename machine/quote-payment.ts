@@ -13,8 +13,10 @@ export type BuyerAuthorization={payer:string;nonce:string;validUntil:number;comm
 export const quoteNonce=async(id:string,scope:string,result:string,payer:string,offer:Offer,expires:number)=>
  "0x"+await sha(JSON.stringify(["bni-payment-v1",id,scope,result,payer.toLowerCase(),offerTerms(offer),expires,payTo]));
 export async function inspectAuthorization(req:Request,offer:Offer):Promise<BuyerAuthorization|undefined>{
- const header=req.headers.get("payment-signature");
- if(!header||header.length>12000)return;
+ return inspectPayload(req.headers.get("payment-signature"),offer);
+}
+export async function inspectPayload(header:unknown,offer:Offer):Promise<BuyerAuthorization|undefined>{
+ if(typeof header!=="string" || !header || header.length>12000)return;
  try{
   const x=JSON.parse(atob(header)),terms=offerTerms(offer),a=x.payload?.authorization,sig=x.payload?.signature;
   const accept=x.accepted;

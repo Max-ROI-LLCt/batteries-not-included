@@ -7931,5 +7931,16 @@
       }
     }
   },
-  "x-offer-coverage": {}
+  "x-offer-coverage": {},
+  "x-controlled-delivery": {
+    "mode": "finalized_nonce_v1",
+    "request": {
+      "id": "frozen job UUID",
+      "orderAuthorization": "same base64 x402 v2 payment payload as PAYMENT-SIGNATURE"
+    },
+    "acceptedStatus": 202,
+    "productStatus": 200,
+    "product": "POST /api/v1/result",
+    "availability": "Use the authenticated preflight decision for this buyer and offer."
+  }
 }

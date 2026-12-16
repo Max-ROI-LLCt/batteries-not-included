@@ -2,8 +2,9 @@ import {offerPreview} from "./offer-preview";
 import { publishedOffers } from "./public-offers";
 import {acceptingOffers,offerInstructions} from "./availability";
 import {offerContracts} from "./offer-contract";
-import {inspectAuthorization} from "./quote-payment";
-import {gatewayBound,selectedOffer,qualificationOpen,servicePolicy} from "./offers";
+import {admitted,finalizedDelivery,finalizedOffer} from "./finalized-checkout";
+import {inspectAuthorization,inspectPayload} from "./quote-payment";
+import {offerTerms,gatewayBound,selectedOffer,qualificationOpen,servicePolicy} from "./offers";
 import {DurableObject,WorkerEntrypoint} from "cloudflare:workers";
 import {publicImage} from "./image";
 import {Orders,policy,json} from "./orders";
@@ -12,7 +13,7 @@ import {ORIGIN,PREFIX,sha,verifyPayment,purchaseEnabled,type GatewayAuthorizatio
 import policies from "./policies.json";
 import sourceLock from "./source-lock.json";
 import publicEvidence from "./public/evidence/manifest.json";
-interface Bindings {SETTLEMENT_MODE?:string;QUALIFICATION_OWNER_SHA256?:string;ENABLED_PAID_OFFERS?:string;GATEWAY_BOUND_OFFERS?:string;RELEASE?:{id:string};ASSETS?:Fetcher;ORDERS:DurableObjectNamespace<ReadinessOrders>;COMMERCIAL_ENABLED?:string;QUALIFICATION_JOB_ID?:string;EXTRA_CHECKOUT?:string;QUALIFICATION_OFFER?:string;EXTRA_JOB_ID?:string;HUMAN_ENABLED?:string;DELEGATION_PILOT_SECRET?:string;PUBLIC_DELEGATION?:string;PILOT_HUMAN?:{respond(chat:string,text:string):Promise<string>;revoke(chat:string):Promise<void>}}
+interface Bindings {FINALIZED_OFFERS?:string;CONTROLLED_BUYERS?:string;SETTLEMENT_MODE?:string;QUALIFICATION_OWNER_SHA256?:string;ENABLED_PAID_OFFERS?:string;GATEWAY_BOUND_OFFERS?:string;RELEASE?:{id:string};ASSETS?:Fetcher;ORDERS:DurableObjectNamespace<ReadinessOrders>;COMMERCIAL_ENABLED?:string;QUALIFICATION_JOB_ID?:string;EXTRA_CHECKOUT?:string;QUALIFICATION_OFFER?:string;EXTRA_JOB_ID?:string;HUMAN_ENABLED?:string;DELEGATION_PILOT_SECRET?:string;PUBLIC_DELEGATION?:string;PILOT_HUMAN?:{respond(chat:string,text:string):Promise<string>;revoke(chat:string):Promise<void>}}
 export class ReadinessOrders extends DurableObject<Bindings>{
  private orders=new Orders(this.ctx.storage,this.env as unknown as Record<string,string|undefined>);
  async execute(action:string,owner:string,data:unknown,auth?:GatewayAuthorization){
@@ -44,6 +45,7 @@ export class ReadinessOrders extends DurableObject<Bindings>{
    if(times.length)await this.ctx.storage.setAlarm(Math.max(Date.now()+100,Math.min(...times)));
    else await this.ctx.storage.deleteAlarm();
  }
+ qualifiedOffers():string[]{return this.orders.qualifiedOffers().map(row=>row.id);}
  totals(){return this.orders.publicTotals();}
  human(chat:string,text:string){return this.orders.human(chat,text);}
  revoke(chat:string){this.orders.revoke(chat);}
@@ -68,8 +70,13 @@ export default {async fetch(req:Request,env:Bindings){
  // The settlement watcher and the per-offer verified gateway transport have separate release gates.
  const hasSettlementWatcher=env.SETTLEMENT_MODE==="finalized-base-v1";
  const sale=hasSettlementWatcher?acceptingOffers(env):[];
+ if(env.FINALIZED_OFFERS && hasSettlementWatcher){
+  const qualified=await env.ORDERS.getByName("v1").qualifiedOffers();
+  for(const id of qualified)if(finalizedOffer(env,id))sale.push({...offerTerms(id),policy:servicePolicy(id),proofUrl:ORIGIN+PREFIX+"/settlement-summary"});
+ }
  const discover=sale.length?{...manifest,accepting:sale}:manifest;
  if(u.origin===ORIGIN && !u.search && ["GET","HEAD"].includes(req.method)){
+   if(u.pathname==="/readiness/buyer/r10.zip" && env.ASSETS)return env.ASSETS.fetch(req);
    if(u.pathname==="/.well-known/mcp.json")return json(discover);
    if(u.pathname==="/evidence/manifest.json"){
      // Serve the exact deployment's reviewed file hashes even while static assets propagate.
@@ -88,7 +95,7 @@ export default {async fetch(req:Request,env:Bindings){
  if(req.method==="GET" || req.method==="HEAD"){
   if(path==="/settlement-summary"){const data=await env.ORDERS.getByName("v1").totals();return req.method==="HEAD"?new Response(null,{headers:json(data).headers}):json(data);}
   const planMode=hasSettlementWatcher && gatewayBound(env.GATEWAY_BOUND_OFFERS,"plan")?env.COMMERCIAL_ENABLED:"0";
-  const known:Record<string,unknown>={"/.well-known/mcp.json":discover,"/.well-known/mcp-server.json":registry,"/openapi.json":offerContracts(sale),"/pricing":{...coverage,offers:publishedOffers(planMode,sale),checkoutEnabled:planMode==="1" || sale.length>0,qualificationOnly:planMode==="qualification"},"/legal":policies,"/version":{version:registry.version,service:registry.name,sourceSha256:sourceLock.sha256,workerVersionId:env.RELEASE?.id??null}};
+  const known:Record<string,unknown>={"/.well-known/mcp.json":discover,"/.well-known/mcp-server.json":registry,"/openapi.json":offerContracts(sale),"/pricing":{...coverage,offers:publishedOffers(planMode,sale),checkoutEnabled:planMode==="1" || sale.length>0,qualificationOnly:planMode==="qualification" || (!!env.CONTROLLED_BUYERS && sale.length===0),controlledDelivery:env.FINALIZED_OFFERS?finalizedDelivery:null,controlledCheckoutEnabled:!!env.CONTROLLED_BUYERS && !!env.FINALIZED_OFFERS,controlledOffers:(env.FINALIZED_OFFERS??"").split(",").filter(id=>finalizedOffer(env,id))},"/legal":policies,"/version":{version:registry.version,service:registry.name,sourceSha256:sourceLock.sha256,workerVersionId:env.RELEASE?.id??null}};
   if(path==="/llms.txt")return new Response(req.method==="HEAD"?null:instructions+offerInstructions(sale),{headers:{"content-type":"text/plain; charset=utf-8"}});
   if(Object.hasOwn(known,path)){
     const response=json(known[path]);
@@ -99,12 +106,13 @@ export default {async fetch(req:Request,env:Bindings){
  if(path==="/api/v1/identify-image"){const r=await publicImage(req);return json(r.value,r.status);}
  const offer=selectedOffer(req.url,req.method);
  // An unconfigured route has the same public behavior as an unknown path.
- if(offer && offer!=="plan" && !sale.some(row=>row.id===offer) && env.EXTRA_CHECKOUT!=="qualification")return json({error:"unknown_path"},404);
- let value;try{value=await body(req);}catch{return json({error:"invalid_json_or_size"},400);}
+ if(offer && offer!=="plan" && !finalizedOffer(env,offer) && !sale.some(row=>row.id===offer) && env.EXTRA_CHECKOUT!=="qualification")return json({error:"unknown_path"},404);
+ let value:Record<string,any>;try{value=await body(req);}catch{return json({error:"invalid_json_or_size"},400);}
  if(path==="/mcp")return rpc(value,sale);
  const action=offer??/^\/api\/v1\/(delegate|research|recover-research|preflight|status|result|delivery-observation|clarify|share-result|shared-result)$/.exec(path)?.[1];if(!action)return json({error:"unknown_path"},404);
  const bearer=/^Bearer ([0-9a-f]{64})$/.exec(req.headers.get("authorization")??"")?.[1];if(!bearer)return json({error:"purchase_scoped_key_required"},401);
- if(action==="preflight" && value.offer && value.offer!=="plan" && !sale.some(row=>row.id===value.offer) &&
+ const owner=await sha(bearer);
+ if(action==="preflight" && !admitted(env,value.offer,owner,value.payer) && value.offer && value.offer!=="plan" && !sale.some(row=>row.id===value.offer) &&
     !(env.EXTRA_CHECKOUT==="qualification" && env.QUALIFICATION_OFFER===value.offer && env.QUALIFICATION_OWNER_SHA256===await sha(bearer))){
    const preview=offerPreview(value,Date.now());if(preview)return json(preview.body,preview.code);
  }
@@ -116,11 +124,15 @@ export default {async fetch(req:Request,env:Bindings){
  if(action==="clarify" && env.HUMAN_ENABLED!=="1")return json({error:"clarification_unavailable"},503);
  let authorization:GatewayAuthorization|undefined;
  if(offer && offer!=="plan"){
-   if(!sale.some(row=>row.id===offer) && !qualificationOpen(env.EXTRA_CHECKOUT,env.QUALIFICATION_OFFER,env.EXTRA_JOB_ID,offer,value.id))return json({error:"checkout_disabled"},503);
+   if(!finalizedOffer(env,offer) && !sale.some(row=>row.id===offer) && !qualificationOpen(env.EXTRA_CHECKOUT,env.QUALIFICATION_OFFER,env.EXTRA_JOB_ID,offer,value.id))return json({error:"checkout_disabled"},503);
    if(req.headers.get("bni-policy")!==servicePolicy(offer))return json({error:"terms_acceptance_required"},428);
    try{authorization=await verifyPayment(req,undefined,offer);}catch{return json({error:"signing_keys_unavailable"},503);}
    if(!authorization)return json({error:"gateway_authorization_required"},402);
-   authorization.buyer=await inspectAuthorization(req,offer);
+   if(finalizedOffer(env,offer)){
+    if(Object.keys(value).length!==2 || !Object.hasOwn(value,"id"))return json({error:"job_and_order_authorization_required"},400);
+    authorization.buyer=await inspectPayload(value.orderAuthorization,offer);
+    value={id:value.id}; // Only derived, validated fields cross the storage boundary.
+   }else authorization.buyer=await inspectAuthorization(req,offer);
    if(!authorization.buyer)return json({error:"scoped_buyer_authorization_required"},403);
    if(!hasSettlementWatcher && (!authorization.verifiedBuyerCommitment || authorization.verifiedBuyerCommitment!==authorization.buyer.commitment))
      return json({error:"gateway_authorization_binding_unavailable"},503);
@@ -141,7 +153,7 @@ export default {async fetch(req:Request,env:Bindings){
     authorization.buyerCommitment=commitment;
    }
  }
- const response=await env.ORDERS.getByName("v1").execute(action,await sha(bearer),value,authorization);
+ const response=await env.ORDERS.getByName("v1").execute(action,owner,value,authorization);
  if(!hasSettlementWatcher && (action==="preflight" || action==="status") && response.ok){
    const projection=await response.clone().json() as {offer?:string;terms?:{id?:string};purchasable?:boolean};
    if(projection.purchasable)

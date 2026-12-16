@@ -52,13 +52,14 @@ export function offerContracts(offers: PublicOffer[]) {
     recoveries.push(object({...receiptFields,settlement:{enum:["unverified","seller_verified"]},adjusted:{type:"null"}}));
     shares.push(object({scope:{const:"original purchased result only"},result,resultSha256:hash}));
     const published=offers.find(row=>row.id===key);if(!published)continue;
+    const deferred=published.proofUrl.endsWith("/settlement-summary");
     const error=(message:string)=>shows(message,ref("ServiceError"));
     Object.assign(paths,{["/api/v1/"+key]:{post:{
       operationId:"purchase_"+key, summary:offer.scope,security:[{RecoveryKey:[]}],
       externalDocs:{url:published.proofUrl},"x-x402":{...offer.price,operation:offer.operation,policy:offer.policy},
       parameters:[{in:"header",name:"BNI-Policy",required:true,schema:{const:offer.policy}}],
-      requestBody:{required:true,content:content({...object({id}),additionalProperties:false})},
-      responses:{"200":{...shows("Complete frozen product and immutable application receipt. Initial settlement may be pending. Save the private delivery token.",delivery),headers:{"BNI-Delivery-Token":{schema:text}}},
+      requestBody:{required:true,content:content({...object(deferred?{id,orderAuthorization:text}:{id}),additionalProperties:false})},
+      responses:{...(deferred?{"202":shows("Authorization accepted. POST free result after finalized settlement.",object({id,deliveryMode:{const:"finalized_nonce_v1"},status:{const:"accepted_for_settlement"},resultSha256:hash}))}:{"200":{...shows("Complete frozen product and immutable application receipt. Initial settlement may be pending. Save the private delivery token.",delivery),headers:{"BNI-Delivery-Token":{schema:text}}}}),
        "400":error("Submit only the frozen job ID."),"401":error("A scoped bearer is required."),"402":{description:"Gateway payment challenge or missing origin authorization. Inspect the exact resource, amount and network.",headers:{"PAYMENT-REQUIRED":{schema:text}}},
        "403":error("Buyer authorization or quote binding failed."),"404":error("Unknown job or unavailable route."),"409":error("Use free status and result before any further action."),"428":error("Accept the exact policy."),"503":error("Checkout or signing keys unavailable.")},
     }}});
@@ -76,5 +77,5 @@ export function offerContracts(offers: PublicOffer[]) {
     if (offer.id==="resolve") coverage.resolve=conflicts;
     if (offer.id==="manual" || offer.id==="catalog" || offer.id==="cart") coverage[offer.id]=manualCoverage;
   }
-  return Object.assign(contract,{"x-offer-coverage":coverage});
+  return Object.assign(contract,{"x-offer-coverage":coverage,"x-controlled-delivery":{mode:"finalized_nonce_v1",request:{id:"frozen job UUID",orderAuthorization:"same base64 x402 v2 payment payload as PAYMENT-SIGNATURE"},acceptedStatus:202,productStatus:200,product:"POST /api/v1/result",availability:"Use the authenticated preflight decision for this buyer and offer."}});
 }

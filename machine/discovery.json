@@ -21,6 +21,12 @@
     "payTo": "0x22cf7241E3e24ed0d22d710C86a497084da625cd",
     "nonce": "0x + SHA256(UTF8(JSON.stringify(['bni-payment-v1', id, scopeSha256, resultSha256, payerLowercase, terms, expiresAt, checksumPayTo])))",
     "resultDigest": "SHA256 of compact UTF-8 JSON.stringify(result), preserve member order, no newline",
+    "finalizedCheckout": {
+      "mode": "finalized_nonce_v1",
+      "authorization": "POST the job id and orderAuthorization (the same base64 x402 v2 payload supplied to the gateway in PAYMENT-SIGNATURE).",
+      "accepted": "HTTP 202 acknowledges the application instruction. Retrieve the complete JSON through the free result endpoint after independently matched Base finality.",
+      "client": "https://batteries.kinganlogic.com/readiness/buyer/r10.zip"
+    },
     "buyerHeaders": [
       "Authorization",
       "Content-Type",

@@ -30,8 +30,11 @@ const keys=await generateKeyPair("EdDSA",{extractable:true}),key={...await expor
 const used="0x98de503528ee59b575ef0c0a2576a82497bfc029a5685b209e9ec333479b10a5",transfer="0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef";
 const topic=a=>"0x"+a.slice(2).toLowerCase().padStart(64,"0"),word=n=>"0x"+BigInt(n).toString(16).padStart(64,"0");
 const logs=[],receipts={},blockHash="0x"+sha("local-block");let height=10,reads=0,failedOnce=false;
+const finalized=process.argv.includes("--finalized");
+const group=Object.keys(fixtures).filter(k=>k!=="plan").map(offer=>({offer,account:privateKeyToAccount(generatePrivateKey()),bearer:randomBytes(32).toString("hex")}));
+const admissions=group.map(j=>({payer:j.account.address.toLowerCase(),owners:{[j.offer]:sha(j.bearer)}}));
 const options=open=>convertV4MiniflareOptions({name:"bni-machine-readiness",resourcePersistencePath:dir,modules:true,script:compiled.outputFiles[0].text,compatibilityDate:"2026-12-01",durableObjectsPersist:dir,durableObjects:{ORDERS:{className:"ReadinessOrders",useSQLite:true}},
- bindings:{RELEASE:{id:fixed},COMMERCIAL_ENABLED:open?"1":"0",SETTLEMENT_MODE:"finalized-base-v1",ENABLED_PAID_OFFERS:open?Object.keys(index).join(","):"",GATEWAY_BOUND_OFFERS:Object.keys(offers).join(",")},
+ bindings:{...(finalized?{FINALIZED_OFFERS:group.map(j=>j.offer).join(","),CONTROLLED_BUYERS:JSON.stringify(admissions)}:{}),RELEASE:{id:fixed},COMMERCIAL_ENABLED:open?"1":"0",SETTLEMENT_MODE:"finalized-base-v1",ENABLED_PAID_OFFERS:open&&!finalized?Object.keys(index).join(","):"",GATEWAY_BOUND_OFFERS:Object.keys(offers).join(",")},
  outboundService:async req=>{
  if(req.url==="https://payments.cloudflare.com/certs")return Response.json({keys:[key]});
  assert(["https://mainnet.base.org","https://base-rpc.publicnode.com"].includes(new URL(req.url).origin));const {id,method,params}=await req.json();reads++;
@@ -73,7 +76,7 @@ async function wait(j,condition,limit=85000){
  do{const {body:s}=await post("status",j,{id:j.q.id});if(condition(s))return s;await new Promise(r=>setTimeout(r,500))}while(Date.now()<until);
  throw Error("Alarm did not reach expected state: "+j.offer+" "+JSON.stringify((await post("status",j,{id:j.q.id})).body));
 }
-try{
+async function synchronous(){
  const jobs=await Promise.all(Object.keys(fixtures).map(stage)),j=jobs[0],wrong=await stage("fit");
  const h=await headers(j);
  assert.equal((await post(j.offer,j,{id:j.q.id})).code,428);
@@ -142,4 +145,41 @@ try{
  }finally{counts.close();}
  if(process.argv[2])writeFileSync(process.argv[2],JSON.stringify(envelopes,null,2));
  console.log("PASS six independent synchronous complete HTTP 200s before settlement; Catalog "+cat.bytes.length+" UTF-8 bytes, 25 records, 25 reviews, "+product.csv.length+" CSV characters; concurrent independent buyers, read-only retry, closed checkout restart recovery, finalized payment without origin, durable paid exception, unrelated event, replay rejection. "+reads+" read-only RPC fixture calls.");
-}finally{await mf.dispose();rmSync(dir,{recursive:true,force:true})}
+}
+async function finalizedAcceptance(){
+ const other={account:privateKeyToAccount(generatePrivateKey()),bearer:randomBytes(32).toString("hex")};
+ for(const j of group){
+  const input={offer:j.offer,...fixtures[j.offer],payer:j.account.address.toLowerCase()};
+  const stranger=await post("preflight",other,input);assert.equal(stranger.body.purchasable,false);
+  const wrongPayer=await post("preflight",j,{...input,payer:other.account.address});assert.equal(wrongPayer.body.purchasable,false);
+  j.q=(await post("preflight",j,input)).body;assert(j.q.purchasable && j.q.id && j.q.deliveryMode==="finalized_nonce_v1");
+  const h=await headers(j),signed=h["payment-signature"];delete h["payment-signature"];
+  assert.equal((await post(j.offer,j,{id:j.q.id,orderAuthorization:signed},{"bni-policy":j.q.policy})).code,402);
+  assert.equal((await post(j.offer,j,{id:j.q.id,orderAuthorization:"invalid"},h)).code,403);
+  const result=await post(j.offer,j,{id:j.q.id,orderAuthorization:signed},h);
+  assert.equal(result.code,202,JSON.stringify(result.body));assert(!result.body.result && !result.body.deliveryToken);
+  assert.equal((await post("result",j,{id:j.q.id})).code,202);
+  assert.notEqual((await post(j.offer,j,{id:j.q.id,orderAuthorization:signed},h)).code,202);
+  assert.equal((await post("preflight",j,input)).body.purchasable,false);
+ }
+ await mf.dispose();mf=new Miniflare(options(true));height++;
+ for(const j of group)events(j);
+ for(const j of group){
+  await wait(j,s=>s.financial==="SETTLEMENT_VERIFIED" && s.status==="delivered_at_origin",125000);
+  const first=await post("result",j,{id:j.q.id});
+  assert.equal(first.code,200);assert.equal(sha(JSON.stringify(first.body.result)),j.q.resultSha256);
+  assert.equal(first.body.originAuthorization,"verified");assert.equal(first.body.readPurpose,"delivery");
+  assert.equal((await post("result",other,{id:j.q.id})).code,404);
+  if(j.offer==="catalog"){assert(first.bytes.length>65536);assert.equal(first.body.result.records.length,25);assert.equal(first.body.result.csv.length,28683);}
+  const claim={id:j.q.id,resultSha256:j.q.resultSha256,observation:"BUYER_DELIVERY_CONFIRMED",readToken:first.body.readToken};
+  assert.equal((await post("delivery-observation",j,claim)).code,200);
+  const free=await post("result",j,{id:j.q.id});assert.deepEqual(free.body.result,first.body.result);
+  assert.equal(free.body.readPurpose,"recovery");assert.notEqual(free.body.readToken,first.body.readToken);
+  const last={...claim,observation:"DELIVERY_RECOVERED",publishQualification:true,readToken:free.body.readToken};
+  assert.equal((await post("delivery-observation",j,{...last,gatewayTransaction:"0x"+dummy})).code,409);
+  assert.equal((await post("delivery-observation",j,{...last,gatewayTransaction:first.body.settlementReceipt.transaction})).code,200);
+  const newBuyer=await stage(j.offer);assert(newBuyer.q.purchasable && newBuyer.q.deliveryMode==="finalized_nonce_v1");
+ }
+ console.log("PASS five controlled real-HTTP fixture sales with no forwarded signature, original owner and payer, delayed complete authenticated product, 25-record Catalog, retry, restart, unique finality and second free capture. Five independent new buyers obtained general quotes only after acceptance.");
+}
+try{if(finalized)await finalizedAcceptance();else await synchronous();}finally{await mf.dispose();rmSync(dir,{recursive:true,force:true})}
