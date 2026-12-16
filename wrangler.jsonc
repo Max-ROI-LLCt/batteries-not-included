@@ -9,6 +9,7 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "batteries-not-included",
   "main": "src/worker/index.ts",
+  "version_metadata": { "binding": "RELEASE" },
   "compatibility_date": "2026-12-01",
   "workers_dev": true,
   "assets": { "directory": "./public", "binding": "BRAND_ASSETS", "run_worker_first": true },
@@ -30,6 +31,7 @@
   // PUBLIC_LAUNCH="1" (2026-12-13, owner-approved after the acceptance gate) shows the number and the one-tap START button.
   // Removing it hides both again. Telemetry is the dashboard-confirmed Merry Shipmas contract (src/telemetry/ms.ts).
   "vars": {
+    "DEPLOYED_SOURCE_SHA": "",
 
     "LINQ_PHONE_NUMBER": "+14152946420",
     "AZURE_OPENAI_BASE_URL": "https://npl-q1-oai-0dc85b24.openai.azure.com/openai/v1",

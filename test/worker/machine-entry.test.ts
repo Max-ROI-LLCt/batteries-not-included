@@ -25,6 +25,15 @@ describe("public machine entrance", () => {
     expect((await read("/capabilities/machines.txt")).headers.get("content-type")).toMatch(/text\/plain/);
     expect(await (await read("/openapi.json", "HEAD")).text()).toBe("");
   });
+  it("projects per-offer availability even when global checkout is enabled", async () => {
+    const offers = [{id:"plan",price:"0.01",amountAtomic:"10000",checkoutEnabled:false},{id:"cart",price:"0.20",amountAtomic:"200000",checkoutEnabled:true}].map(o=>({...o,name:o.id.toUpperCase(),operation:machineBase+"/api/v1/"+o.id,scope:"example",asset:"USDC",network:"eip155:8453",qualificationOnly:false,qualification:machineBase+"/settlement-summary"}));
+    vi.stubGlobal("fetch", async (r:Request)=>Response.json(r.url.endsWith("/pricing")?{supported:[],scope:"power",checkoutEnabled:true,amount:"10000",asset:"USDC",offers}:{version:"0.1.0",tools:["readiness_coverage"]}));
+    const data=await (await read("/capabilities/machines.json")).json<{services:{id:string;checkoutEnabled?:boolean}[]}>();
+    expect(data.services.find(x=>x.id==="plan")?.checkoutEnabled).toBe(false);
+    expect(data.services.find(x=>x.id==="cart")?.checkoutEnabled).toBe(true);
+    expect(await (await read("/capabilities/machines")).text()).toContain("CART · 0.20 USDC · Open for eligible orders.");
+    expect(await (await read("/capabilities/machines.txt")).text()).toContain("0.20 USDC open");
+  });
   it("keeps protected surfaces distinct and reports an unreadable upstream", async () => {
     vi.stubGlobal("fetch", async () => new Response("login", { headers: { "content-type": "text/html" } }));
     expect((await read("/capabilities/machines.json")).status).toBe(503);

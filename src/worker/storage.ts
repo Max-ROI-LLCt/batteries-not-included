@@ -1,3 +1,5 @@
+import { checkRelease, recordEvent } from "./release-monitor";
+import pkg from "../../package.json";
 import { ReportOutbox } from "../telemetry/outbox";
 import { sendReport, type TelemetryEnv } from "../telemetry/ms";
 import { DurableObject } from "cloudflare:workers";
@@ -131,7 +133,11 @@ export class AggregateStore extends DurableObject<Env> {
     const current=await this.ctx.storage.getAlarm();
     if(current===null || current>next)await this.ctx.storage.setAlarm(Math.max(Date.now()+50,next));
   }
+  releaseIndex(force = false){return checkRelease(this.ctx.storage,this.env,pkg.version,force);}
+  saveEventRelease(data:unknown){return recordEvent(this.ctx.storage,data);}
   override async alarm(){
+    if(await this.ctx.storage.get("releaseRun")){await this.releaseIndex(true);return;}
+
     const env=this.env as TelemetryEnv;
     const key=env.MS_INGEST_KEY?.trim();
     if(env.TELEMETRY_ENABLED!=="1" || !key)return;

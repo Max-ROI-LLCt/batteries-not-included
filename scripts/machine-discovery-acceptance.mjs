@@ -19,7 +19,7 @@ try {
   const get = path => mf.dispatchFetch('https://batteries.kinganlogic.com' + path, {headers:{authorization:'Bearer private-test-value',cookie:'private=test'}});
   const inventory = await get('/capabilities/machines.json');
   assert.equal(inventory.status,200);assert.equal((await inventory.json()).services[1].checkoutEnabled,false);
-  const html = await (await get('/capabilities/machines')).text();assert.ok(html.includes('0.01 USDC. General checkout is closed.'));
+  const html = await (await get('/capabilities/machines')).text();assert.ok(html.includes('0.01 USDC') && html.includes('General checkout is closed.'));
   assert.equal((await (await get('/pricing')).json()).amount,'10000');
   redirect=true;assert.equal((await get('/pricing')).status,503);
   assert.equal((await get('/capabilities/machines.json')).status,503);

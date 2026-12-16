@@ -63,7 +63,7 @@ const SECURITY_HEADERS: Record<string, string> = {
  */
 import { contactCardPng } from "./brand";
 import { MS_ORIGIN, MS_SCRIPT_URL } from "./landing";
-function htmlCsp(origin: string): string {
+function htmlCsp(origin: string, eventPreview = false): string {
   return [
     "default-src 'none'",
     `script-src 'self' ${origin}/.webmcp/bridge.js ${MS_SCRIPT_URL}`,
@@ -72,7 +72,7 @@ function htmlCsp(origin: string): string {
     "img-src 'self' data: blob:",
     "base-uri 'none'",
     "form-action 'none'",
-    "frame-ancestors 'none'",
+    eventPreview ? `frame-ancestors 'self' ${MS_ORIGIN}` : "frame-ancestors 'none'",
   ].join("; ");
 }
 
@@ -183,10 +183,11 @@ export async function handleRequest(request: Request, env: AppEnv): Promise<Resp
         "content-type": "text/html; charset=utf-8",
         "cache-control": "public, max-age=30",
         link: catalogLinks,
-        "content-security-policy": htmlCsp(url.origin),
+        "content-security-policy": htmlCsp(url.origin, true),
         ...SECURITY_HEADERS,
       },
     });
+    res.headers.delete("x-frame-options");
   } else if (url.pathname === "/.well-known/api-catalog") {
     res = text(JSON.stringify(serviceLinks), "application/linkset+json; charset=utf-8", "public, max-age=60");
   } else if (Object.hasOwn(publicDocuments, url.pathname) || url.pathname === "/version") {
@@ -203,7 +204,7 @@ export async function handleRequest(request: Request, env: AppEnv): Promise<Resp
       res.headers.set("content-security-policy", htmlCsp(url.origin));
       res.headers.set("link", catalogLinks);
     } else if (!inventory) res = json({ error: "machine_discovery_unavailable" }, 503);
-    else if (url.pathname.endsWith(".txt")) res = text([inventory.scope, ...inventory.services.map(s => s.id + " " + s.url), "Coverage: " + JSON.stringify(inventory.coverage), "MCP: " + inventory.mcp.url + " (" + inventory.mcp.tools.join(", ") + ")", "Agent: " + inventory.fetch.address, "Current terms: " + inventory.terms, "Current availability: " + machineBase + "/pricing", "Instructions: " + inventory.documentation].join("\n"), "text/plain; charset=utf-8", "no-store");
+    else if (url.pathname.endsWith(".txt")) res = text([inventory.scope, ...inventory.services.map(s => s.id + " " + s.url + ("amountAtomic" in s ? " "+s.price+" USDC "+(s.checkoutEnabled ? "open" : "closed") : " free")), "Coverage: " + JSON.stringify(inventory.coverage), "MCP: " + inventory.mcp.url + " (" + inventory.mcp.tools.join(", ") + ")", "Agent: " + inventory.fetch.address, "Current terms: " + inventory.terms, "Current availability: " + machineBase + "/pricing", "Instructions: " + inventory.documentation].join("\n"), "text/plain; charset=utf-8", "no-store");
     else res = json(inventory, 200);
   } else if (url.pathname === "/try") {
     res = new Response(null, { status: 308, headers: { location: "/try/", ...SECURITY_HEADERS } });

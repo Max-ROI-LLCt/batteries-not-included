@@ -82,7 +82,8 @@ describe("GET /", () => {
     expect(csp).toContain("script-src 'self' https://example.test/.webmcp/bridge.js https://app.merryshipmas.com/u.js;");
     expect(csp).toContain("connect-src 'self' https://app.merryshipmas.com;");
     expect(csp).not.toMatch(/script-src[^;]*'unsafe/);
-    expect(csp).toContain("frame-ancestors 'none'");
+    expect(csp).toContain("frame-ancestors 'self' https://app.merryshipmas.com");
+    expect(res.headers.get("x-frame-options")).toBeNull();
     expect(res.headers.get("x-content-type-options")).toBe("nosniff");
     expect(res.headers.get("referrer-policy")).toBe("no-referrer");
   });
