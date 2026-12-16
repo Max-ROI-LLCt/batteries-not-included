@@ -41,7 +41,7 @@ export function toolValue(name:string,args:Record<string,unknown>,sale:PublicOff
  if(name==="identify_product")return id;
  if(name==="inspect_evidence")return editions.find(r=>r.model===id.model)?.evidence??{identity:id,available:false};
 }
-export function rpc(body:Record<string,unknown>,sale:PublicOffer[] = []){
+export function rpc(body:Record<string,unknown>,sale:PublicOffer[] = [],publicSettlements?:unknown){
  const fail=(code:number,message:string)=>json({jsonrpc:"2.0",id:body.id??null,error:{code,message}});
  if(body.jsonrpc!=="2.0" || typeof body.method!=="string")return fail(-32600,"Invalid request");
  if(body.method==="notifications/initialized" && body.id===undefined)return new Response(null,{status:202});
@@ -55,7 +55,7 @@ export function rpc(body:Record<string,unknown>,sale:PublicOffer[] = []){
  case "tools/call":{
    const args=params?.arguments??{};if(typeof args!=="object"||Array.isArray(args))return fail(-32602,"Invalid arguments");
    const value=toolValue(params?.name??"",args,sale);if(value===undefined)return fail(-32602,"Unknown tool or arguments");
-   result={content:[{type:"text",text:JSON.stringify(value)}]};break;
+   result={content:[{type:"text",text:JSON.stringify(params?.name==="readiness_coverage" && publicSettlements ? {...value,settlementEvidence:publicSettlements} : value)}]};break;
  }
  default:return fail(-32601,"Method not supported");
  }

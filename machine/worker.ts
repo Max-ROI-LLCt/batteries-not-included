@@ -141,7 +141,10 @@ export default {async fetch(req:Request,env:Bindings){
   }
   return env.ORDERS.getByName("v1").checkRenewal(value.offer,value.apply);
  }
- if(path==="/mcp")return rpc(value,sale);
+ if(path==="/mcp"){
+   const includeEvidence=value.method==="tools/call" && (value.params as {name?:string}|undefined)?.name==="readiness_coverage";
+   return rpc(value,sale,includeEvidence?await env.ORDERS.getByName("v1").totals():undefined);
+ }
  const action=offer??/^\/api\/v1\/(delegate|research|recover-research|preflight|new-order|submission-intent|status|result|delivery-observation|clarify|share-result|shared-result)$/.exec(path)?.[1];if(!action)return json({error:"unknown_path"},404);
  const bearer=/^Bearer ([0-9a-f]{64})$/.exec(req.headers.get("authorization")??"")?.[1];if(!bearer)return json({error:"purchase_scoped_key_required"},401);
  const owner=await sha(bearer);
