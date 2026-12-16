@@ -1,4 +1,4 @@
-import {finalizedHead,scan,type Watch} from "./settlement";
+import {finalizedHead,scan,transientRpcError,type Watch} from "./settlement";
 import {admitted,finalizedDelivery,finalizedOffer} from "./finalized-checkout";
 import {acceptingOffers} from "./availability";
 import {gatewayBound,canonicalScope,isOffer,offerTerms,qualificationOpen,servicePolicy,type Offer} from "./offers";
@@ -42,6 +42,7 @@ export class Orders {
   });
   db.sql.exec("CREATE TABLE IF NOT EXISTS delivery_exceptions(job TEXT PRIMARY KEY,reason TEXT NOT NULL,recorded INTEGER NOT NULL)");
   db.sql.exec("CREATE TABLE IF NOT EXISTS delivery_reads(job TEXT PRIMARY KEY,first TEXT NOT NULL,second TEXT NOT NULL)");
+  db.sql.exec("CREATE TABLE IF NOT EXISTS quote_anchor(slot INTEGER PRIMARY KEY CHECK(slot=1),height INTEGER NOT NULL,observed INTEGER NOT NULL)");
   db.sql.exec("CREATE TABLE IF NOT EXISTS used(digest TEXT PRIMARY KEY, expires INTEGER NOT NULL)");
  }
  qualifiedOffers(){
@@ -81,6 +82,22 @@ export class Orders {
       f.nonce!==await quoteNonce(id,f.scopeSha256,f.resultSha256,f.payer,f.offer,expires))throw Error("frozen_commitment_mismatch");
    return f;
  }
+ private anchorRead?:Promise<number>;
+ private async quoteStart(){
+  const last=this.db.sql.exec("SELECT height,observed FROM quote_anchor WHERE slot=1").toArray()[0];
+  const age=last?Date.now()-Number(last.observed):Infinity;
+  // An older finalized block is a conservative lower scan bound for a quote
+  // which has never been offered for payment. It cannot certify a settlement.
+  if(last && age>=0 && age<60000)return Number(last.height);
+  if(!this.anchorRead)this.anchorRead=finalizedHead().then(head=>{
+   this.db.sql.exec("INSERT OR REPLACE INTO quote_anchor VALUES(1,?,?)",head.height,Date.now());
+   return head.height;
+  }).finally(()=>{this.anchorRead=undefined;});
+  try{return await this.anchorRead;}catch(e){
+   if(last && age>=0 && age<3600000 && transientRpcError(e))return Number(last.height);
+   throw e;
+  }
+ }
  async arm(id:string){
    const row=this.one("id",id);
    if(!row || !row.receipt || row.state!=="offer_quote" || row.expires<=Date.now())throw Error("quote_unavailable");
@@ -88,11 +105,11 @@ export class Orders {
    const f=await this.validFrozen(id,row.data,row.receipt,row.expires);
    const commitment=await sha(JSON.stringify([f.payer,f.nonce]));
    const watch=this.watch(id);
-   const head=watch?null:await finalizedHead();
+   const start=watch?null:await this.quoteStart();
    this.db.transactionSync(()=>{
     const current=this.one("id",id);
     if(!current || current.expires<=Date.now() || current.receipt!==row.receipt || current.state!=="offer_quote")throw Error("quote_changed");
-    if(head)this.db.sql.exec("INSERT INTO payment_watch(job,payer,nonce,amount,cursor,quote_until,due) VALUES(?,?,?,?,?,?,?) ON CONFLICT(job) DO NOTHING",id,f.payer,f.nonce,f.purchaseTerms.price.amount,head.height,row.expires,Date.now()+30000);
+    if(start!==null)this.db.sql.exec("INSERT INTO payment_watch(job,payer,nonce,amount,cursor,quote_until,due) VALUES(?,?,?,?,?,?,?) ON CONFLICT(job) DO NOTHING",id,f.payer,f.nonce,f.purchaseTerms.price.amount,start,row.expires,Date.now()+30000);
     this.db.sql.exec("INSERT OR IGNORE INTO frozen_purchases VALUES(?,?,?,?,?,?)",id,row.receipt!,revision,commitment,row.owner,row.data);
    });
  }
@@ -155,10 +172,11 @@ export class Orders {
  }
  async advanceSettlement(){
   const due=this.db.sql.exec("SELECT * FROM payment_watch WHERE due<=? ORDER BY due LIMIT 3",Date.now()).toArray() as unknown as Watch[];
+  const heads=new Map<string,ReturnType<typeof finalizedHead>>();
   for(const w of due){
    try{
     if(w.proof){await this.finishRecovery(w);continue;}
-    const outcome=await scan(w);
+    const outcome=await scan(w,heads);
     this.db.transactionSync(()=>{
      const live=this.watch(w.job);if(!live || live.proof || live.cursor!==w.cursor)return;
      if(outcome.proof){

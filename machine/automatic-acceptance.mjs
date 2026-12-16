@@ -33,11 +33,13 @@ const logs=[],receipts={},blockHash="0x"+sha("local-block");let height=10,reads=
 const finalized=process.argv.includes("--finalized");
 const group=Object.keys(fixtures).filter(k=>k!=="plan").map(offer=>({offer,account:privateKeyToAccount(generatePrivateKey()),bearer:randomBytes(32).toString("hex")}));
 const admissions=group.map(j=>({payer:j.account.address.toLowerCase(),owners:{[j.offer]:sha(j.bearer)}}));
+let anchorFailover=0;
 const options=open=>convertV4MiniflareOptions({name:"bni-machine-readiness",resourcePersistencePath:dir,modules:true,script:compiled.outputFiles[0].text,compatibilityDate:"2026-12-01",durableObjectsPersist:dir,durableObjects:{ORDERS:{className:"ReadinessOrders",useSQLite:true}},
  bindings:{...(finalized?{FINALIZED_OFFERS:group.map(j=>j.offer).join(","),CONTROLLED_BUYERS:JSON.stringify(admissions)}:{}),RELEASE:{id:fixed},COMMERCIAL_ENABLED:open?"1":"0",SETTLEMENT_MODE:"finalized-base-v1",ENABLED_PAID_OFFERS:open&&!finalized?Object.keys(index).join(","):"",GATEWAY_BOUND_OFFERS:Object.keys(offers).join(",")},
  outboundService:async req=>{
  if(req.url==="https://payments.cloudflare.com/certs")return Response.json({keys:[key]});
  assert(["https://mainnet.base.org","https://base-rpc.publicnode.com"].includes(new URL(req.url).origin));const {id,method,params}=await req.json();reads++;
+ if(finalized && !anchorFailover && method==="eth_chainId" && req.url.startsWith("https://base-rpc.publicnode.com")){anchorFailover++;return new Response("rate limit",{status:429});}
  let result;const block={number:"0x"+height.toString(16),hash:blockHash,transactions:Object.keys(receipts),timestamp:"0x"+Math.floor(Date.now()/1000).toString(16)};
  if(method==="eth_chainId")result="0x2105";
  else if(method==="eth_getBlockByNumber")result=params[0]==="finalized"?block:{...block,number:params[0]};
@@ -180,6 +182,7 @@ async function finalizedAcceptance(){
   assert.equal((await post("delivery-observation",j,{...last,gatewayTransaction:first.body.settlementReceipt.transaction})).code,200);
   const newBuyer=await stage(j.offer);assert(newBuyer.q.purchasable && newBuyer.q.deliveryMode==="finalized_nonce_v1");
  }
+ assert.equal(anchorFailover,1);
  console.log("PASS five controlled real-HTTP fixture sales with no forwarded signature, original owner and payer, delayed complete authenticated product, 25-record Catalog, retry, restart, unique finality and second free capture. Five independent new buyers obtained general quotes only after acceptance.");
 }
 try{if(finalized)await finalizedAcceptance();else await synchronous();}finally{await mf.dispose();rmSync(dir,{recursive:true,force:true})}

@@ -24,23 +24,38 @@ async function rpc<K extends keyof Methods>(method:K,params:unknown[],endpoint=e
  if(body.id!==1 || body.jsonrpc!=="2.0" || body.error || body.result==null)throw Error("base_rpc_incomplete");
  return body.result;
 }
+type Head={height:number;time:number};
+type HeadReads=Map<string,Promise<Head>>;
+async function readHead(endpoint:string){
+ if(quantity(await rpc("eth_chainId",[],endpoint))!==8453)throw Error("wrong_chain");
+ const head=await rpc("eth_getBlockByNumber",["finalized",false],endpoint);
+ return {height:quantity(head.number),time:quantity(head.timestamp)*1000};
+}
+export function transientRpcError(e:unknown){return !(e instanceof Error) || ["base_rpc_unavailable","base_rpc_incomplete","TimeoutError","AbortError","TypeError","SyntaxError"].includes(e.message) || ["TimeoutError","AbortError","TypeError","SyntaxError"].includes(e.name);}
 export async function finalizedHead(){
- if(quantity(await rpc("eth_chainId",[]))!==8453)throw Error("wrong_chain");
- const head=await rpc("eth_getBlockByNumber",["finalized",false]);return {height:quantity(head.number),time:quantity(head.timestamp)*1000};
+ try{return await readHead(eventRpc);}catch(e){if(!transientRpcError(e))throw e;return readHead(confirmationRpc);}
 }
 export interface Watch {job:string;payer:string;nonce:string;amount:string;cursor:number;quote_until:number;due:number;attempts:number;origin:string|null;proof:string|null;observation:string|null}
-export async function scan(w:Watch){
- const head=await finalizedHead(),end=Math.min(head.height,w.cursor+499);
+export async function scan(w:Watch,heads:HeadReads=new Map()){
+ try{return await scanSource(w,heads,eventRpc,confirmationRpc);}catch(e){
+  if(!transientRpcError(e))throw e;
+  return scanSource(w,heads,confirmationRpc,eventRpc);
+ }
+}
+async function scanSource(w:Watch,heads:HeadReads,source:string,independentSource:string){
+ if(!heads.has(source))heads.set(source,readHead(source));
+ const head=await heads.get(source)!,
+end=Math.min(head.height,w.cursor+499);
  if(end<w.cursor)return {next:w.cursor};
  const sender=addressTopic(w.payer),recipient=addressTopic(payTo),topics=[used,sender,w.nonce];
- const found=await rpc("eth_getLogs",[{address:asset,fromBlock:hex(w.cursor),toBlock:hex(end),topics}]);
+ const found=await rpc("eth_getLogs",[{address:asset,fromBlock:hex(w.cursor),toBlock:hex(end),topics}],source);
  if(!Array.isArray(found))throw Error("invalid_logs");
  if(!found.length)return {next:end+1,expired:end===head.height && head.time>w.quote_until};
  if(found.length!==1)throw Error("ambiguous_authorization");
  const hit=found[0]!,tx=hit.transactionHash;
  if(!/^0x[\da-f]{64}$/.test(tx)||hit.removed ||hit.address.toLowerCase()!==asset ||JSON.stringify(hit.topics)!==JSON.stringify(topics) ||quantity(hit.blockNumber)<w.cursor ||quantity(hit.blockNumber)>end)throw Error("unexpected_log");
- const receipt=await rpc("eth_getTransactionReceipt",[tx]);
- const block=await rpc("eth_getBlockByNumber",[hit.blockNumber,false]);
+ const receipt=await rpc("eth_getTransactionReceipt",[tx],source);
+ const block=await rpc("eth_getBlockByNumber",[hit.blockNumber,false],source);
  if(receipt.transactionHash!==tx || quantity(receipt.status)!==1 || receipt.blockHash!==hit.blockHash || block.hash!==hit.blockHash ||
    block.number!==hit.blockNumber || receipt.blockNumber!==block.number || !block.transactions.includes(tx) || quantity(block.timestamp)*1000>=w.quote_until)
    throw Error("unconfirmed_receipt");
@@ -51,9 +66,9 @@ export async function scan(w:Watch){
  for(const l of [a,d])if(l.removed || l.blockHash!==block.hash || l.blockNumber!==block.number || l.transactionHash!==tx)throw Error("log_inclusion");
  if(JSON.stringify(a.topics)!==JSON.stringify(topics) || a.logIndex!==hit.logIndex || JSON.stringify(d.topics)!==JSON.stringify([transfer,sender,recipient]) ||
    !/^0x[0-9a-f]{64}$/i.test(d.data) || BigInt(d.data)!==BigInt(w.amount) || quantity(a.logIndex)+1!==quantity(d.logIndex))throw Error("transfer_mismatch");
- const secondChain=await rpc("eth_chainId",[],confirmationRpc);
- const independent=await rpc("eth_getBlockByNumber",[block.number,false],confirmationRpc);
- const final=await rpc("eth_getBlockByNumber",["finalized",false],confirmationRpc);
+ const secondChain=await rpc("eth_chainId",[],independentSource);
+ const independent=await rpc("eth_getBlockByNumber",[block.number,false],independentSource);
+ const final=await rpc("eth_getBlockByNumber",["finalized",false],independentSource);
  if(quantity(secondChain)!==8453 || quantity(final.number)<quantity(block.number) || independent.number!==block.number ||
    independent.hash!==block.hash || !independent.transactions.includes(tx))throw Error("independent_finality_pending");
  return {next:end+1,proof:{network:token.chain,asset,payer:w.payer,authorizationNonce:w.nonce,finality:"finalized",recipient:payTo,amount:w.amount,transaction:tx,blockHash:block.hash,blockNumber:quantity(block.number),

@@ -26,7 +26,7 @@ export class ReadinessOrders extends DurableObject<Bindings>{
    const q=await answer.clone().json() as {id:string;purchasable?:boolean;status?:string};
    if(q.purchasable){
     if(q.status!=="offer_quote")return json({...q,purchasable:false,action:"Include offer and payer to prepare a nonce-bound quote."});
-    try{await this.orders.arm(q.id);}catch{return json({error:"settlement_observer_unavailable"},503);}
+    try{await this.orders.arm(q.id);}catch(e){const reason=e instanceof Error && /^[a-z_]{1,60}$/.test(e.message)?e.message:"read_unavailable";return json({error:"settlement_observer_unavailable",reason},503);}
    }
   }
   if(auth && this.orders.nextWatch()!==null)await this.wake(Date.now()+100);
