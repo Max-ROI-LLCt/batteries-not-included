@@ -1,4 +1,4 @@
-import {finalizedHead,scan,transientRpcError,type Watch} from "./settlement";
+import {unusedAfterExpiry,finalizedHead,scan,transientRpcError,type Watch} from "./settlement";
 import {admitted,finalizedDelivery,finalizedOffer} from "./finalized-checkout";
 import {acceptingOffers} from "./availability";
 import {gatewayBound,canonicalScope,isOffer,offerTerms,qualificationOpen,servicePolicy,type Offer} from "./offers";
@@ -43,6 +43,8 @@ export class Orders {
   db.sql.exec("CREATE TABLE IF NOT EXISTS delivery_exceptions(job TEXT PRIMARY KEY,reason TEXT NOT NULL,recorded INTEGER NOT NULL)");
   db.sql.exec("CREATE TABLE IF NOT EXISTS delivery_reads(job TEXT PRIMARY KEY,first TEXT NOT NULL,second TEXT NOT NULL)");
   db.sql.exec("CREATE TABLE IF NOT EXISTS quote_anchor(slot INTEGER PRIMARY KEY CHECK(slot=1),height INTEGER NOT NULL,observed INTEGER NOT NULL)");
+  db.sql.exec("CREATE TABLE IF NOT EXISTS payment_intents(owner TEXT PRIMARY KEY,job TEXT NOT NULL)");
+  db.sql.exec("CREATE TABLE IF NOT EXISTS quote_renewals(job TEXT PRIMARY KEY,owner TEXT NOT NULL,expires INTEGER NOT NULL,nonce TEXT NOT NULL,final_block TEXT NOT NULL,recorded INTEGER NOT NULL)");
   db.sql.exec("CREATE TABLE IF NOT EXISTS used(digest TEXT PRIMARY KEY, expires INTEGER NOT NULL)");
  }
  qualifiedOffers(){
@@ -177,6 +179,10 @@ export class Orders {
    try{
     if(w.proof){await this.finishRecovery(w);continue;}
     const outcome=await scan(w,heads);
+    if(outcome.expired && !w.origin && JSON.parse(this.frozen(w)?.quote??"{}").offer!=="plan"){
+     const proof=await unusedAfterExpiry(w.payer,w.nonce,w.quote_until);
+     if(!proof)throw Error("nonce_finality_pending");
+    }
     this.db.transactionSync(()=>{
      const live=this.watch(w.job);if(!live || live.proof || live.cursor!==w.cursor)return;
      if(outcome.proof){
@@ -193,6 +199,8 @@ export class Orders {
     if(saved?.proof)await this.finishRecovery(saved);
    }catch(e){
     const reason=e instanceof Error && /^[a-z_]+$/.test(e.message)?e.message:"base_read_incomplete";
+    if(["ambiguous_authorization","unexpected_log","unconfirmed_receipt","ambiguous_receipt","log_inclusion","transfer_mismatch","independent_finality_pending"].includes(reason))
+     this.db.sql.exec("INSERT OR IGNORE INTO payment_intents SELECT owner,id FROM orders WHERE id=?",w.job);
     this.db.sql.exec("UPDATE payment_watch SET last_error=?,attempts=attempts+1,due=? WHERE job=? AND due IS NOT NULL",reason,Date.now()+Math.min(600000,10000*2**Math.min(w.attempts,6)),w.job);
    }
   }
@@ -316,8 +324,52 @@ export class Orders {
    this.db.sql.exec("UPDATE orders SET receipt=? WHERE id=? AND owner=? AND state='delegate'",JSON.stringify(progress),row.id,owner);
    const updated=this.one("owner",owner);return updated?this.projection(updated):json({error:"unknown_job"},404);
  }
- private one(where:string,key:string){return this.db.sql.exec("SELECT * FROM orders WHERE "+where+"=? AND (expires>? OR id IN (SELECT job FROM payment_watch WHERE due IS NOT NULL OR job IN (SELECT job FROM delivery_exceptions) OR (origin IS NOT NULL OR proof IS NOT NULL) AND job IN (SELECT id FROM orders WHERE state<>'delivered_at_origin')))",key,Date.now()).toArray()[0] as unknown as RecordRow|undefined;}
- clean(){this.db.sql.exec("DELETE FROM connections WHERE job NOT IN (SELECT id FROM orders WHERE expires>?)",Date.now());this.db.sql.exec("DELETE FROM shares WHERE expires<=?",Date.now());this.db.sql.exec("DELETE FROM research WHERE expires<=?",Date.now());this.db.sql.exec("DELETE FROM orders WHERE expires<=? AND id NOT IN (SELECT job FROM payment_watch WHERE due IS NOT NULL OR job IN (SELECT job FROM delivery_exceptions) OR (origin IS NOT NULL OR proof IS NOT NULL) AND job IN (SELECT id FROM orders WHERE state<>'delivered_at_origin'))",Date.now());this.db.sql.exec("DELETE FROM payment_watch WHERE job NOT IN (SELECT id FROM orders) AND job NOT IN (SELECT job FROM delivery_exceptions) AND due IS NULL");this.db.sql.exec("DELETE FROM qualification_observations WHERE job NOT IN (SELECT id FROM orders)");this.db.sql.exec("DELETE FROM frozen_purchases WHERE job NOT IN (SELECT id FROM orders) AND job NOT IN (SELECT job FROM payment_watch)");this.db.sql.exec("DELETE FROM delivery_reads WHERE job NOT IN (SELECT id FROM orders)");this.db.sql.exec("DELETE FROM used WHERE expires<=?",Date.now());}
+ private one(where:string,key:string){return this.db.sql.exec("SELECT * FROM orders WHERE "+where+"=? AND (expires>? OR id IN (SELECT job FROM payment_watch WHERE due IS NOT NULL OR job IN (SELECT job FROM delivery_exceptions) OR job IN (SELECT job FROM payment_intents) AND job IN (SELECT id FROM orders WHERE state<>'delivered_at_origin') OR (origin IS NOT NULL OR proof IS NOT NULL) AND job IN (SELECT id FROM orders WHERE state<>'delivered_at_origin')))",key,Date.now()).toArray()[0] as unknown as RecordRow|undefined;}
+ // Retain a small replay marker across ordinary result retention. Recovery keeps using the original id.
+ private rememberAttempts(){
+  this.db.sql.exec(`INSERT OR IGNORE INTO payment_intents(owner,job)
+   SELECT o.owner,o.id FROM orders o JOIN payment_watch w ON w.job=o.id
+   WHERE w.origin IS NOT NULL OR w.proof IS NOT NULL OR w.tx IS NOT NULL OR w.observation IS NOT NULL
+   OR w.last_error IN ('ambiguous_authorization','unexpected_log','unconfirmed_receipt','ambiguous_receipt','log_inclusion','transfer_mismatch','independent_finality_pending')
+   OR o.settled IS NOT NULL OR o.state IN ('accepted_for_settlement','delivered_at_origin')
+   OR EXISTS(SELECT 1 FROM delivery_exceptions WHERE job=o.id)`);
+ }
+ reservation(owner:string){
+  const row=this.db.sql.exec("SELECT id,state,expires FROM orders WHERE owner=?",owner).toArray()[0];
+  if(!row)return {state:this.db.sql.exec("SELECT 1 FROM payment_intents WHERE owner=?",owner).toArray().length?"recovery_only":"no_retained_reservation",expires:null};
+  const watch=this.watch(String(row.id));
+  return {state:watch?.proof?"settlement_verified":watch?.origin?"origin_executed":String(row.state),expires:Number(row.expires)};
+ }
+ private unsigned(row:RecordRow){
+  return this.db.sql.exec(`SELECT w.payer,w.nonce,w.quote_until FROM orders o
+   JOIN payment_watch w ON w.job=o.id JOIN frozen_purchases f ON f.job=o.id AND f.owner=o.owner AND f.quote=o.receipt AND f.scope=o.data
+   WHERE o.id=? AND o.owner=? AND o.state='offer_quote' AND o.expires=? AND o.settled IS NULL AND o.delivery IS NULL
+   AND w.quote_until=o.expires AND w.origin IS NULL AND w.proof IS NULL AND w.tx IS NULL AND w.observation IS NULL
+   AND NOT EXISTS(SELECT 1 FROM used WHERE digest=f.commitment)
+   AND NOT EXISTS(SELECT 1 FROM payment_intents WHERE owner=o.owner)
+   AND NOT EXISTS(SELECT 1 FROM recognized_sales WHERE job=o.id)
+   AND NOT EXISTS(SELECT 1 FROM qualification_observations WHERE job=o.id)
+   AND NOT EXISTS(SELECT 1 FROM delivery_exceptions WHERE job=o.id)`,row.id,row.owner,row.expires).toArray()[0];
+ }
+ private async retireUnsigned(row:RecordRow){
+  const candidate=this.unsigned(row);
+  if(!candidate)return;
+  const f=await this.validFrozen(row.id,row.data,row.receipt!,row.expires);
+  if(f.payer!==candidate.payer || f.nonce!==candidate.nonce)return;
+  let proof;
+  try{proof=await unusedAfterExpiry(f.payer,f.nonce,row.expires);}catch{return;}
+  if(!proof)return;
+  const hash=proof.hash;
+  this.db.transactionSync(()=>{
+   const current=this.unsigned(row);
+   if(current?.nonce!==f.nonce || current?.payer!==f.payer)return;
+   this.db.sql.exec("INSERT OR IGNORE INTO quote_renewals VALUES(?,?,?,?,?,?)",row.id,row.owner,row.expires,f.nonce,hash,Date.now());
+   this.db.sql.exec("DELETE FROM payment_watch WHERE job=?",row.id);
+   this.db.sql.exec("DELETE FROM frozen_purchases WHERE job=?",row.id);
+   this.db.sql.exec("DELETE FROM orders WHERE id=? AND owner=?",row.id,row.owner);
+  });
+ }
+ clean(){this.rememberAttempts();this.db.sql.exec("DELETE FROM quote_renewals WHERE recorded<?",Date.now()-ttl);this.db.sql.exec("DELETE FROM connections WHERE job NOT IN (SELECT id FROM orders WHERE expires>?)",Date.now());this.db.sql.exec("DELETE FROM shares WHERE expires<=?",Date.now());this.db.sql.exec("DELETE FROM research WHERE expires<=?",Date.now());this.db.sql.exec("DELETE FROM orders WHERE expires<=? AND id NOT IN (SELECT job FROM payment_watch WHERE due IS NOT NULL OR job IN (SELECT job FROM delivery_exceptions) OR job IN (SELECT job FROM payment_intents) AND job IN (SELECT id FROM orders WHERE state<>'delivered_at_origin') OR (origin IS NOT NULL OR proof IS NOT NULL) AND job IN (SELECT id FROM orders WHERE state<>'delivered_at_origin'))",Date.now());this.db.sql.exec("DELETE FROM payment_watch WHERE job NOT IN (SELECT id FROM orders) AND job NOT IN (SELECT job FROM delivery_exceptions) AND due IS NULL");this.db.sql.exec("DELETE FROM qualification_observations WHERE job NOT IN (SELECT id FROM orders)");this.db.sql.exec("DELETE FROM frozen_purchases WHERE job NOT IN (SELECT id FROM orders) AND job NOT IN (SELECT job FROM payment_watch)");this.db.sql.exec("DELETE FROM delivery_reads WHERE job NOT IN (SELECT id FROM orders)");this.db.sql.exec("DELETE FROM used WHERE expires<=?",Date.now());}
  private nativeReader(){
    return configuredNativeDocuments(this.env,async()=>{
      if(this.env.NATIVE_PILOT_ONCE==="1")return this.db.sql.exec("INSERT OR IGNORE INTO native_budget VALUES(-1)").rowsWritten===1;
@@ -462,11 +514,15 @@ export class Orders {
    }
    if(selected!=="plan" && !admitted(this.env,selected,owner,payerAddress) && !this.qualifiedOffers().some(o=>o.id===selected) && !this.reviewing(selected,owner) && !acceptingOffers(this.env).some(row=>row.id===selected))
      return json({error:"invalid_scope"},400);
-   const earlier=this.one("owner",owner);
+   let earlier=this.one("owner",owner);
+   if(earlier?.data===encoded && earlier.state==="offer_quote" && earlier.expires<=Date.now() && selected!=="plan"){
+    await this.retireUnsigned(earlier);
+    earlier=this.one("owner",owner);
+   }
    if(earlier && earlier.data!==encoded)return json({error:"intent_already_bound"},409);
    const describe=(row:RecordRow)=>{
     const f=JSON.parse(row.receipt!);
-    return json({...(f.deliveryMode?{deliveryMode:f.deliveryMode}:{}),id:row.id,eligible:true,purchasable:row.state==="offer_quote" && row.expires>Date.now() && this.extraOpen(f.offer,row.id,row.owner,f.payer),status:row.state,
+    return json({...(f.deliveryMode?{deliveryMode:f.deliveryMode}:{}),id:row.id,eligible:true,purchasable:row.state==="offer_quote" && row.expires>Date.now() && !this.db.sql.exec("SELECT 1 FROM payment_intents WHERE owner=?",row.owner).toArray().length && this.extraOpen(f.offer,row.id,row.owner,f.payer),status:row.state,
      terms:f.purchaseTerms,policy:servicePolicy(f.offer),resultSha256:f.resultSha256,scopeSha256:f.scopeSha256,
      authorizationNonce:f.nonce,expiresAt:row.expires,limitations:f.result.limitations,recovery:"Use the same bearer with the free status and result operations. Never resubmit an uncertain payment."});
    };
@@ -492,6 +548,8 @@ export class Orders {
    return this.db.transactionSync(()=>{
     const row=this.one("owner",owner);
     if(row)return row.data===encoded?describe(row):json({error:"intent_already_bound"},409);
+    if(this.db.sql.exec("SELECT 1 FROM payment_intents WHERE owner=? UNION ALL SELECT 1 FROM frozen_purchases WHERE owner=? LIMIT 1",owner,owner).toArray().length)
+     return json({eligible:true,purchasable:false,status:"use_original_recovery"});
     if(staged.expires<=Date.now())return json({error:"quote_expired"},409);
     if(Number(this.db.sql.exec("SELECT count(*) AS n FROM orders").one().n)>=120)return json({error:"capacity"},429);
     this.db.sql.exec("INSERT INTO orders(id,owner,data,state,expires,receipt) VALUES(?,?,?,'offer_quote',?,?)",id,owner,encoded,staged.expires,frozen);

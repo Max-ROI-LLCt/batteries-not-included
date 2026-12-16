@@ -41,7 +41,8 @@ function manualCsv(rows:Brief[]){
 type Stage={offer:Offer;result:Record<string,unknown>;expires:number;limitations:string[]};
 export function stageOffer(input:Record<string,unknown>,now:number):Stage|undefined {
  if(!isOffer(input.offer) || input.offer==="plan")return;
- const id=input.offer, until=(rows:Brief[])=>Math.min(now+900000,...rows.map(r=>Date.parse(r.reviewedAt)+reviewLifetimeMs));
+ let sourceDeadline=now+2*60*60*1000;
+ const id=input.offer, until=(rows:Brief[])=>Math.min(sourceDeadline,...rows.map(r=>Date.parse(r.reviewedAt)+reviewLifetimeMs));
  const finish=(result:Record<string,unknown>,rows:Brief[],limitations:string[]):Stage=>({offer:id,result:{scope:offerTerms(id).scope,...result,limitations,
   meters:{modelCalls:0,searchCalls:0,hostedSessions:0,marginalProviderCharge:null,sourceCurationCost:null}},expires:until(rows),limitations});
  if(id==="manual"){
@@ -93,7 +94,7 @@ export function stageOffer(input:Record<string,unknown>,now:number):Stage|undefi
  for(const q of plan.products){
   const r=manual(q,now),legacy=liveEdition(q,now);
   if(r){reviewed.push(r);docs.push({model:r.model,source:r.source,sha256:r.sha256,passages:r.evidence});resolved.push({name:r.model,model:r.model,identified:true,findings:[finding(r)]});}
-  else if(legacy){docs.push({model:legacy.model,sources:legacy.evidence});resolved.push({name:legacy.name,model:legacy.model,identified:true,findings:[reviewedFinding(legacy)]});}
+  else if(legacy){sourceDeadline=Math.min(sourceDeadline,Date.parse(legacy.reviewedAt)+reviewLifetimeMs);docs.push({model:legacy.model,sources:legacy.evidence});resolved.push({name:legacy.name,model:legacy.model,identified:true,findings:[reviewedFinding(legacy)]});}
   else return;
  }
  const state=household(plan,resolved);

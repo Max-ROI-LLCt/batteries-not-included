@@ -13,7 +13,7 @@ import {ORIGIN,PREFIX,sha,verifyPayment,purchaseEnabled,type GatewayAuthorizatio
 import policies from "./policies.json";
 import sourceLock from "./source-lock.json";
 import publicEvidence from "./public/evidence/manifest.json";
-interface Bindings {FINALIZED_OFFERS?:string;CONTROLLED_BUYERS?:string;SETTLEMENT_MODE?:string;QUALIFICATION_OWNER_SHA256?:string;ENABLED_PAID_OFFERS?:string;GATEWAY_BOUND_OFFERS?:string;RELEASE?:{id:string};ASSETS?:Fetcher;ORDERS:DurableObjectNamespace<ReadinessOrders>;COMMERCIAL_ENABLED?:string;QUALIFICATION_JOB_ID?:string;EXTRA_CHECKOUT?:string;QUALIFICATION_OFFER?:string;EXTRA_JOB_ID?:string;HUMAN_ENABLED?:string;DELEGATION_PILOT_SECRET?:string;PUBLIC_DELEGATION?:string;PILOT_HUMAN?:{respond(chat:string,text:string):Promise<string>;revoke(chat:string):Promise<void>}}
+interface Bindings {QUOTE_RENEWAL_CHECK?:string;FINALIZED_OFFERS?:string;CONTROLLED_BUYERS?:string;SETTLEMENT_MODE?:string;QUALIFICATION_OWNER_SHA256?:string;ENABLED_PAID_OFFERS?:string;GATEWAY_BOUND_OFFERS?:string;RELEASE?:{id:string};ASSETS?:Fetcher;ORDERS:DurableObjectNamespace<ReadinessOrders>;COMMERCIAL_ENABLED?:string;QUALIFICATION_JOB_ID?:string;EXTRA_CHECKOUT?:string;QUALIFICATION_OFFER?:string;EXTRA_JOB_ID?:string;HUMAN_ENABLED?:string;DELEGATION_PILOT_SECRET?:string;PUBLIC_DELEGATION?:string;PILOT_HUMAN?:{respond(chat:string,text:string):Promise<string>;revoke(chat:string):Promise<void>}}
 export class ReadinessOrders extends DurableObject<Bindings>{
  private orders=new Orders(this.ctx.storage,this.env as unknown as Record<string,string|undefined>);
  async execute(action:string,owner:string,data:unknown,auth?:GatewayAuthorization){
@@ -32,6 +32,19 @@ export class ReadinessOrders extends DurableObject<Bindings>{
   if(auth && this.orders.nextWatch()!==null)await this.wake(Date.now()+100);
   if(action==="delegate" && this.orders.pendingResearch())await this.wake(Date.now());
   return answer;
+ }
+ // Deployment-scoped maintenance can only run ordinary free preflight on the
+ // preconfigured scopes. Return timing and state, never order ids, nonces or results.
+ async checkRenewal(offer:string,apply:boolean){
+  const config=JSON.parse(this.env.QUOTE_RENEWAL_CHECK??"null");
+  if(!config || Date.now()>=config.until || !Object.hasOwn(config.scopes,offer))return json({error:"unavailable"},404);
+  const {payer,owners,scopes}=config,owner=owners[offer],scope=scopes[offer];
+  if(scope.offer!==offer || !admitted(this.env,offer,owner,payer))return json({error:"unavailable"},404);
+  const before=this.orders.reservation(owner);
+  if(!apply)return json({offer,before,admitted:true});
+  const answer=await this.execute("preflight",owner,{...scope,payer});
+  const q=await answer.json() as {purchasable?:boolean;eligible?:boolean;expiresAt?:number;status?:string;error?:string;reason?:string};
+  return json({offer,before,admitted:true,eligible:q.eligible,purchasable:q.purchasable,expiresAt:q.expiresAt,status:q.status,error:q.error,reason:q.reason},answer.status);
  }
  private async wake(at:number){const current=await this.ctx.storage.getAlarm();if(current===null || current>at)await this.ctx.storage.setAlarm(at);}
  override async alarm(){
@@ -108,6 +121,13 @@ export default {async fetch(req:Request,env:Bindings){
  // An unconfigured route has the same public behavior as an unknown path.
  if(offer && offer!=="plan" && !finalizedOffer(env,offer) && !sale.some(row=>row.id===offer) && env.EXTRA_CHECKOUT!=="qualification")return json({error:"unknown_path"},404);
  let value:Record<string,any>;try{value=await body(req);}catch{return json({error:"invalid_json_or_size"},400);}
+ if(path==="/ops/quote-renewal"){
+  const config=JSON.parse(env.QUOTE_RENEWAL_CHECK??"null");
+  const capability=/^Bearer ([0-9a-f]{64})$/.exec(req.headers.get("authorization")??"")?.[1];
+  if(!config || !(Date.now()<config.until) || !capability || await sha(capability)!==config.tokenSha256 ||
+     typeof value.offer!=="string" || typeof value.apply!=="boolean")return json({error:"unknown_path"},404);
+  return env.ORDERS.getByName("v1").checkRenewal(value.offer,value.apply);
+ }
  if(path==="/mcp")return rpc(value,sale);
  const action=offer??/^\/api\/v1\/(delegate|research|recover-research|preflight|status|result|delivery-observation|clarify|share-result|shared-result)$/.exec(path)?.[1];if(!action)return json({error:"unknown_path"},404);
  const bearer=/^Bearer ([0-9a-f]{64})$/.exec(req.headers.get("authorization")??"")?.[1];if(!bearer)return json({error:"purchase_scoped_key_required"},401);

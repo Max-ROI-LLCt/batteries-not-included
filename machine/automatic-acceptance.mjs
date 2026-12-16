@@ -34,14 +34,19 @@ const finalized=process.argv.includes("--finalized");
 const group=Object.keys(fixtures).filter(k=>k!=="plan").map(offer=>({offer,account:privateKeyToAccount(generatePrivateKey()),bearer:randomBytes(32).toString("hex")}));
 const admissions=group.map(j=>({payer:j.account.address.toLowerCase(),owners:{[j.offer]:sha(j.bearer)}}));
 let anchorFailover=0;
+const consumed=new Set();let lag=false,unreadable=false;
 const options=open=>convertV4MiniflareOptions({name:"bni-machine-readiness",resourcePersistencePath:dir,modules:true,script:compiled.outputFiles[0].text,compatibilityDate:"2026-12-01",durableObjectsPersist:dir,durableObjects:{ORDERS:{className:"ReadinessOrders",useSQLite:true}},
  bindings:{...(finalized?{FINALIZED_OFFERS:group.map(j=>j.offer).join(","),CONTROLLED_BUYERS:JSON.stringify(admissions)}:{}),RELEASE:{id:fixed},COMMERCIAL_ENABLED:open?"1":"0",SETTLEMENT_MODE:"finalized-base-v1",ENABLED_PAID_OFFERS:open&&!finalized?Object.keys(index).join(","):"",GATEWAY_BOUND_OFFERS:Object.keys(offers).join(",")},
  outboundService:async req=>{
  if(req.url==="https://payments.cloudflare.com/certs")return Response.json({keys:[key]});
  assert(["https://mainnet.base.org","https://base-rpc.publicnode.com"].includes(new URL(req.url).origin));const {id,method,params}=await req.json();reads++;
  if(finalized && !anchorFailover && method==="eth_chainId" && req.url.startsWith("https://base-rpc.publicnode.com")){anchorFailover++;return new Response("rate limit",{status:429});}
- let result;const block={number:"0x"+height.toString(16),hash:blockHash,transactions:Object.keys(receipts),timestamp:"0x"+Math.floor(Date.now()/1000).toString(16)};
- if(method==="eth_chainId")result="0x2105";
+ let result;const block={number:"0x"+height.toString(16),hash:blockHash,transactions:Object.keys(receipts),timestamp:"0x"+Math.floor((Date.now()-(lag?60000:0))/1000).toString(16)};
+ if(method==="eth_call"){
+  assert.equal(params[0].to,asset.toLowerCase());assert.match(params[0].data,/^0xe94a0102[0-9a-f]{128}$/);assert.equal(params[1],block.number);
+  if(unreadable)return new Response("",{status:503});
+  result=word(consumed.has("0x"+params[0].data.slice(-64))?1:0);
+ }else if(method==="eth_chainId")result="0x2105";
  else if(method==="eth_getBlockByNumber")result=params[0]==="finalized"?block:{...block,number:params[0]};
  else if(method==="eth_getLogs"){const f=params[0];assert.equal(f.address,asset.toLowerCase());result=logs.filter(l=>JSON.stringify(l.topics)===JSON.stringify(f.topics)&&Number(l.blockNumber)>=Number(f.fromBlock)&&Number(l.blockNumber)<=Number(f.toBlock));}
  else if(method==="eth_getTransactionReceipt"){
@@ -60,7 +65,7 @@ async function stage(offer){
  const account=privateKeyToAccount(generatePrivateKey()),j={offer,account,bearer:randomBytes(32).toString("hex")};
  const res=await post("preflight",j,{offer,...fixtures[offer],payer:account.address.toLowerCase()});assert.equal(res.body.purchasable,true,JSON.stringify(res));j.q=res.body;return j;
 }
-async function headers(j,nonce=j.q.authorizationNonce,validBefore=Math.floor(j.q.expiresAt/1000)){
+async function headers(j,nonce=j.q.authorizationNonce,validBefore=Math.min(Math.floor(j.q.expiresAt/1000),Math.floor(Date.now()/1000)+3600)){
  const {offer,account}=j,a={from:account.address,to:payTo,value:offers[offer].atomic,validAfter:"0",validBefore:String(validBefore),nonce};
  const fields=[["from","address"],["to","address"],["value","uint256"],["validAfter","uint256"],["validBefore","uint256"],["nonce","bytes32"]].map(([name,type])=>({name,type}));
  const signature=await account.signTypedData({domain:{name:"USD Coin",version:"2",chainId:8453,verifyingContract:asset},primaryType:"TransferWithAuthorization",types:{TransferWithAuthorization:fields},message:a});
@@ -185,4 +190,46 @@ async function finalizedAcceptance(){
  assert.equal(anchorFailover,1);
  console.log("PASS five controlled real-HTTP fixture sales with no forwarded signature, original owner and payer, delayed complete authenticated product, 25-record Catalog, retry, restart, unique finality and second free capture. Five independent new buyers obtained general quotes only after acceptance.");
 }
-try{if(finalized)await finalizedAcceptance();else await synchronous();}finally{await mf.dispose();rmSync(dir,{recursive:true,force:true})}
+async function renewalAcceptance(){
+ // Construct expired but internally valid pre-upgrade quotes in an offline fixture database.
+ const inputs=group.map(j=>({offer:j.offer,...fixtures[j.offer],payer:j.account.address.toLowerCase()}));
+ for(const [i,j] of group.entries()){
+  j.q=(await post("preflight",j,inputs[i])).body;
+  assert(j.q.purchasable && j.q.expiresAt>Date.now()+7190000);
+ }
+ await mf.dispose();
+ const file=readdirSync(dir,{recursive:true}).find(n=>{
+  if(!n.endsWith(".sqlite"))return false;const d=new DatabaseSync(join(dir,n));
+  try{return !!d.prepare("SELECT 1 FROM sqlite_master WHERE name='orders'").get();}finally{d.close();}
+ });
+ const db=new DatabaseSync(join(dir,file)),expires=Date.now()-15000;
+ for(const j of group){
+  const id=j.q.id,f=JSON.parse(db.prepare("SELECT receipt FROM orders WHERE id=?").get(id).receipt);
+  f.nonce="0x"+sha(JSON.stringify(["bni-payment-v1",id,f.scopeSha256,f.resultSha256,f.payer,f.purchaseTerms,expires,payTo]));
+  j.oldNonce=f.nonce;
+  db.prepare("UPDATE orders SET expires=?,receipt=? WHERE id=?").run(expires,JSON.stringify(f),id);
+  db.prepare("UPDATE frozen_purchases SET quote=?,commitment=? WHERE job=?").run(JSON.stringify(f),sha(JSON.stringify([f.payer,f.nonce])),id);
+  db.prepare("UPDATE payment_watch SET nonce=?,quote_until=?,due=?,attempts=3 WHERE job=?").run(f.nonce,expires,Date.now()+600000,id);
+ }
+ const [fit,manual,cart,resolve,catalog]=group;
+ db.prepare("UPDATE payment_watch SET origin='{}' WHERE job=?").run(manual.q.id);
+ db.prepare("UPDATE payment_watch SET last_error='ambiguous_receipt' WHERE job=?").run(resolve.q.id);
+ consumed.add(cart.oldNonce);
+ db.close();
+ mf=new Miniflare(options(true));
+ const reload=(i)=>post("preflight",group[i],inputs[i]);
+ for(const i of [1,2,3]){
+  const held=(await reload(i)).body;assert.equal(held.id,group[i].q.id);assert.equal(held.purchasable,false);
+ }
+ lag=true;assert.equal((await reload(0)).body.purchasable,false);lag=false;
+ unreadable=true;assert.equal((await reload(4)).body.purchasable,false);unreadable=false;
+ for(const [i,j] of [[0,fit],[4,catalog]]){
+  const [a,b]=await Promise.all([reload(i),reload(i)]);assert.equal(a.body.id,b.body.id);
+  assert(a.body.purchasable && a.body.expiresAt>Date.now()+7190000);assert.notEqual(a.body.id,j.q.id);
+  assert.notEqual(a.body.authorizationNonce,j.oldNonce);assert.equal(a.body.resultSha256,j.q.resultSha256);
+  assert.equal((await post("result",j,{id:a.body.id})).code,202);
+  const stale=await post(j.offer,j,{id:j.q.id,orderAuthorization:"invalid"});assert(stale.code>=400);
+ }
+ console.log("PASS expired original quotes across restart, concurrent idempotent renewal, two-hour window, consumed nonce, origin attempt, ambiguous receipt, delayed finality, failed RPC, unchanged result and unpaid recovery guard.");
+}
+try{if(process.argv.includes("--renewal"))await renewalAcceptance();else if(finalized)await finalizedAcceptance();else await synchronous();}finally{await mf.dispose();rmSync(dir,{recursive:true,force:true})}

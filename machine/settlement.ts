@@ -16,7 +16,7 @@ function quantity(value:unknown){
 type Log={address:string;topics:string[];data:string;transactionHash:string;blockNumber:string;blockHash:string;logIndex:string;removed?:boolean};
 type Block={number:string;timestamp:string;hash:string;transactions:string[]};
 type Receipt={transactionHash:string;status:string;blockHash:string;blockNumber:string;logs:Log[]};
-type Methods={eth_chainId:string;eth_getBlockByNumber:Block;eth_getLogs:Log[];eth_getTransactionReceipt:Receipt};
+type Methods={eth_call:string;eth_chainId:string;eth_getBlockByNumber:Block;eth_getLogs:Log[];eth_getTransactionReceipt:Receipt};
 async function rpc<K extends keyof Methods>(method:K,params:unknown[],endpoint=eventRpc):Promise<Methods[K]>{
  const response=await fetch(endpoint,{method:"POST",redirect:"manual",signal:AbortSignal.timeout(8000),headers:{"content-type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:1,method,params})});
  if(!response.ok)throw Error("base_rpc_unavailable");
@@ -35,6 +35,20 @@ export function transientRpcError(e:unknown){return !(e instanceof Error) || ["b
 export async function finalizedHead(){
  try{return await readHead(eventRpc);}catch(e){if(!transientRpcError(e))throw e;return readHead(confirmationRpc);}
 }
+// Native USDC's EIP-3009 state is permanent for both used and canceled nonces.
+export async function unusedAfterExpiry(payer:string, nonce:string, deadline:number){
+ if(!/^0x[0-9a-f]{40}$/.test(payer) || !/^0x[0-9a-f]{64}$/.test(nonce) || !Number.isSafeInteger(deadline) || Date.now()<deadline)return;
+ const sources=[eventRpc,confirmationRpc];
+ const heads=await Promise.all(sources.map(readHead));
+ const height=Math.min(...heads.map(h=>h.height));
+ const blocks=await Promise.all(sources.map(endpoint=>rpc("eth_getBlockByNumber",[hex(height),false],endpoint)));
+ const block=blocks[0]!;
+ if(!/^0x[0-9a-f]{64}$/.test(block.hash) || !blocks.every(b=>b.hash===block.hash && quantity(b.number)===height && b.timestamp===block.timestamp) ||
+    quantity(block.timestamp)*1000<deadline)return;
+ const call={to:asset,data:"0xe94a0102"+addressTopic(payer).slice(2)+nonce.slice(2)};
+ const states=await Promise.all(sources.map(endpoint=>rpc("eth_call",[call,hex(height)],endpoint)));
+ if(states.every(value=>value==="0x"+"0".repeat(64)))return {height,hash:block.hash,time:quantity(block.timestamp)*1000};
+}
 export interface Watch {job:string;payer:string;nonce:string;amount:string;cursor:number;quote_until:number;due:number;attempts:number;origin:string|null;proof:string|null;observation:string|null}
 export async function scan(w:Watch,heads:HeadReads=new Map()){
  try{return await scanSource(w,heads,eventRpc,confirmationRpc);}catch(e){
@@ -46,7 +60,7 @@ async function scanSource(w:Watch,heads:HeadReads,source:string,independentSourc
  if(!heads.has(source))heads.set(source,readHead(source));
  const head=await heads.get(source)!,
 end=Math.min(head.height,w.cursor+499);
- if(end<w.cursor)return {next:w.cursor};
+ if(end<w.cursor)return {next:w.cursor,expired:end===head.height && head.time>w.quote_until};
  const sender=addressTopic(w.payer),recipient=addressTopic(payTo),topics=[used,sender,w.nonce];
  const found=await rpc("eth_getLogs",[{address:asset,fromBlock:hex(w.cursor),toBlock:hex(end),topics}],source);
  if(!Array.isArray(found))throw Error("invalid_logs");

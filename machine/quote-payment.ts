@@ -26,7 +26,7 @@ export async function inspectPayload(header:unknown,offer:Offer):Promise<BuyerAu
     a.value!==terms.price.amount||!/^0x[\da-f]{64}$/i.test(a.nonce)||!/^0x[\da-f]{130}$/i.test(sig))return;
   const seconds=(n:unknown)=>typeof n==="string"&&/^\d{1,12}$/.test(n)?Number(n):NaN;
   const start=seconds(a.validAfter),end=seconds(a.validBefore),now=Date.now()/1000;
-  if(!Number.isSafeInteger(start)||!Number.isSafeInteger(end)||now<=start||now>=end)return;
+  if(!Number.isSafeInteger(start)||!Number.isSafeInteger(end)||now<=start||now>=end || (offer!=="plan" && end>now+3600))return;
   const verified=await verifyTypedData({address:a.from as Address,
    domain:{name:"USD Coin",version:"2",chainId:8453,verifyingContract:token.contract},
    types:transferTypes,primaryType:"TransferWithAuthorization",message:{from:a.from,to:payTo,value:BigInt(a.value),validAfter:BigInt(start),validBefore:BigInt(end),nonce:a.nonce},
