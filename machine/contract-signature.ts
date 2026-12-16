@@ -44,23 +44,27 @@ export async function contractSignature(address:Hex,digest:Hex,signature:Hex){
   if(!cache.has(key)){
    if(cache.size>=24)throw Error("wallet_verifier_read_limit");
    cache.set(key,(async()=>{
-    let first:string|undefined,result:any[]|undefined;
-    for(const endpoint of endpoints){
-     let v;try{v=await query(endpoint,calls);}catch{continue;}
-     const encoded=JSON.stringify(v);if(first!==undefined){if(encoded!==first)throw Error("state_disagreement");return v;}
-     first=encoded;result=v;
+    const values:string[]=[];
+    for(let i=0;i<endpoints.length;i+=2){
+     const pair=await Promise.allSettled(endpoints.slice(i,i+2).map(endpoint=>query(endpoint,calls)));
+     for(const r of pair)if(r.status==="fulfilled")values.push(JSON.stringify(r.value));
+     if(values.some(v=>v!==values[0]))throw Error("state_disagreement");
+     if(values.length>=2)return JSON.parse(values[0]!);
     }
-    throw Error(result?"state_quorum_incomplete":"state_unavailable");
+    throw Error(values.length?"state_quorum_incomplete":"state_unavailable");
    })());
   }return cache.get(key)!;
  };
  const common=createCustomCommon({chainId:8453},Mainnet,{hardfork:"prague"});
+ // Account code, nonce and balance refer to the same block. Batch them once per
+ // address so a validator with delegate calls stays within the Worker's subrequest budget.
+ const accountState=(account:Address)=>state(["eth_getCode","eth_getTransactionCount","eth_getBalance"].map(method=>[method,[account.toString(),tag]] as RequestItem));
  class PublicState extends SimpleStateManager{
-  override async getCode(account:Address){return hexToBytes(fieldHex((await state([["eth_getCode",[account.toString(),tag]]]))[0]));}
+  override async getCode(account:Address){return hexToBytes(fieldHex((await accountState(account))[0]));}
   override async getAccount(account:Address){
    const old=await super.getAccount(account);if(old)return old;
-   const where=account.toString(),[nonce,balance]=await state([["eth_getTransactionCount",[where,tag]],["eth_getBalance",[where,tag]]]);
-   const code=await this.getCode(account);
+   const [bytes,nonce,balance]=await accountState(account);
+   const code=hexToBytes(fieldHex(bytes));
    if(!code.length && !BigInt(nonce) && !BigInt(balance))return;
    const actual=new Account(BigInt(nonce),BigInt(balance),undefined,hexToBytes(keccak256(code)));await super.putAccount(account,actual);return actual;
   }

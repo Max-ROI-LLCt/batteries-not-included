@@ -7,6 +7,7 @@ import {offerTerms,token,type Offer} from "./offers";
 import {sha} from "./payment";
 
 export const payTo="0x22cf7241E3e24ed0d22d710C86a497084da625cd" as const;
+export class WalletVerificationUnavailable extends Error {}
 export type BuyerAuthorization={payer:string;nonce:string;validUntil:number;commitment:string};
 export const quoteNonce=async(id:string,scope:string,result:string,payer:string,offer:Offer,expires:number)=>
  "0x"+await sha(JSON.stringify(["bni-payment-v1",id,scope,result,payer.toLowerCase(),offerTerms(offer),expires,payTo]));
@@ -27,7 +28,9 @@ export async function inspectPayload(header:unknown,offer:Offer):Promise<BuyerAu
   if(!Number.isSafeInteger(start)||!Number.isSafeInteger(end)||now<=start||now>=end || (offer!=="plan" && end>now+3600))return;
   const typed={domain:{name:"USD Coin",version:"2",chainId:8453,verifyingContract:token.contract},
    types:transferTypes,primaryType:"TransferWithAuthorization" as const,message:{from:a.from as Address,to:payTo,value:BigInt(a.value),validAfter:BigInt(start),validBefore:BigInt(end),nonce:a.nonce as Hex}};
-  if(!await verifyWalletAuthorization(typed,sig,a.from))return;
+  let verified;
+  try{verified=await verifyWalletAuthorization(typed,sig,a.from);}catch{throw new WalletVerificationUnavailable("wallet_verification_unavailable");}
+  if(!verified)return;
   return {payer:a.from.toLowerCase(),nonce:a.nonce.toLowerCase(),validUntil:end*1000,commitment:await sha(JSON.stringify([a.from.toLowerCase(),a.nonce.toLowerCase()]))};
- }catch{return;}
+ }catch(e){if(e instanceof WalletVerificationUnavailable)throw e;return;}
 }

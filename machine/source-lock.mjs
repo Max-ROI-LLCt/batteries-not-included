@@ -5,7 +5,7 @@ import {createHash} from "node:crypto";
 const hash=value=>createHash("sha256").update(value).digest("hex");
 const {metafile}=await build({entryPoints:["machine/worker.ts"],metafile:true,preserveSymlinks:true,bundle:true,write:false,platform:"browser",external:["cloudflare:workers"]});
 const files=new Set(Object.keys(metafile.inputs).filter(p=>p!=="machine/source-lock.json"));
-for(const path of ["machine/public/readiness/buyer/r10.zip","machine/public/readiness/buyer/r10-smart.zip","machine/public/readiness/buyer/wallet-verifier.mjs","machine/wrangler.jsonc","machine/package-lock.json","machine/agent/agent.py","machine/agent/readiness.py","machine/agent/requirements.txt","machine/agent/AGENT-PROFILE.txt","machine/agent/profile.json"])files.add(path);
+for(const path of ["machine/public/readiness/buyer/r10.zip","machine/public/readiness/buyer/r10-smart.zip","machine/public/readiness/buyer/r10-smart-reviewed.zip","machine/public/readiness/buyer/wallet-verifier-reviewed.mjs","machine/public/readiness/buyer/wallet-verifier.mjs","machine/wrangler.jsonc","machine/package-lock.json","machine/agent/agent.py","machine/agent/readiness.py","machine/agent/requirements.txt","machine/agent/AGENT-PROFILE.txt","machine/agent/profile.json"])files.add(path);
 for(const entry of readdirSync("machine/public/evidence",{withFileTypes:true})){
   if(entry.isFile())files.add("machine/public/evidence/"+entry.name);
   else if(entry.isDirectory() && entry.name==="qualifications"){

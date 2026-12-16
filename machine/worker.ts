@@ -5,7 +5,7 @@ import { publishedOffers } from "./public-offers";
 import {acceptingOffers,offerInstructions} from "./availability";
 import {offerContracts} from "./offer-contract";
 import {admitted,finalizedDelivery,finalizedOffer} from "./finalized-checkout";
-import {inspectAuthorization,inspectPayload} from "./quote-payment";
+import {inspectAuthorization,inspectPayload,WalletVerificationUnavailable} from "./quote-payment";
 import {offerTerms,gatewayBound,selectedOffer,qualificationOpen,servicePolicy} from "./offers";
 import {DurableObject,WorkerEntrypoint} from "cloudflare:workers";
 import {publicImage} from "./image";
@@ -37,16 +37,26 @@ export class ReadinessOrders extends DurableObject<Bindings>{
  }
  // Deployment-scoped maintenance can only run ordinary free preflight on the
  // preconfigured scopes. Return timing and state, never order ids, nonces or results.
- async checkRenewal(offer:string,apply:boolean){
+ async checkRenewal(offer:string,apply:boolean,hold=false){
   const config=JSON.parse(this.env.QUOTE_RENEWAL_CHECK??"null");
   if(!config || Date.now()>=config.until || !Object.hasOwn(config.scopes,offer))return json({error:"unavailable"},404);
   const {payer,owners,scopes}=config,owner=owners[offer],scope=scopes[offer];
   if(scope.offer!==offer || !admitted(this.env,offer,owner,payer))return json({error:"unavailable"},404);
+  if(hold){
+   const report=config.reportedAttempts?.[offer];
+   if(!report || !Number.isSafeInteger(report.expires) || typeof report.reference!=="string")return json({error:"report_unavailable"},404);
+   const held=this.orders.holdReported(owner,offer,report.expires,report.reference);if(held)await this.wake(Date.now()+100);
+   return json({offer,held,before:this.orders.reservation(owner)});
+  }
   const before=this.orders.reservation(owner);
   if(!apply)return json({offer,before,admitted:true});
   const answer=await this.execute("preflight",owner,{...scope,payer});
   const q=await answer.json() as {purchasable?:boolean;eligible?:boolean;expiresAt?:number;status?:string;error?:string;reason?:string};
   return json({offer,before,admitted:true,eligible:q.eligible,purchasable:q.purchasable,expiresAt:q.expiresAt,status:q.status,error:q.error,reason:q.reason},answer.status);
+ }
+ async holdRejected(owner:string,id:string,offer:string,reason:string,contextDigest:string){
+  const held=this.orders.holdSubmission(owner,id,offer,reason,contextDigest);
+  if(held)await this.wake(Date.now()+100);
  }
  private async wake(at:number){const current=await this.ctx.storage.getAlarm();if(current===null || current>at)await this.ctx.storage.setAlarm(at);}
  override async alarm(){
@@ -91,7 +101,7 @@ export default {async fetch(req:Request,env:Bindings){
  }
  const discover=sale.length?{...manifest,accepting:sale}:manifest;
  if(u.origin===ORIGIN && !u.search && ["GET","HEAD"].includes(req.method)){
-   if(["/readiness/buyer/r10.zip","/readiness/buyer/r10-smart.zip","/readiness/buyer/wallet-verifier.mjs"].includes(u.pathname) && env.ASSETS)return env.ASSETS.fetch(req);
+   if(["/readiness/buyer/r10.zip","/readiness/buyer/r10-smart.zip","/readiness/buyer/r10-smart-reviewed.zip","/readiness/buyer/wallet-verifier.mjs","/readiness/buyer/wallet-verifier-reviewed.mjs"].includes(u.pathname) && env.ASSETS)return env.ASSETS.fetch(req);
    if(u.pathname==="/.well-known/mcp.json")return json(discover);
    if(u.pathname==="/evidence/manifest.json"){
      // Serve the exact deployment's reviewed file hashes even while static assets propagate.
@@ -133,7 +143,7 @@ export default {async fetch(req:Request,env:Bindings){
    if(!v || typeof v.signature!=="string" || v.signature.length!==450 || !/^0x[a-f0-9]{64}$/i.test(v.digest))return json({error:"invalid_historical_fixture"},400);
    try{return json({verified:await contractSignature(config.payer,v.digest,v.signature)});}catch(e){return json({error:"historical_state_unavailable",reason:e instanceof Error?e.message:"unavailable"},503);}
   }
-  return env.ORDERS.getByName("v1").checkRenewal(value.offer,value.apply);
+  return env.ORDERS.getByName("v1").checkRenewal(value.offer,value.apply,value.hold===true);
  }
  if(path==="/mcp")return rpc(value,sale);
  const action=offer??/^\/api\/v1\/(delegate|research|recover-research|preflight|status|result|delivery-observation|clarify|share-result|shared-result)$/.exec(path)?.[1];if(!action)return json({error:"unknown_path"},404);
@@ -157,9 +167,21 @@ export default {async fetch(req:Request,env:Bindings){
    if(!authorization)return json({error:"gateway_authorization_required"},402);
    if(finalizedOffer(env,offer)){
     if(Object.keys(value).length!==2 || !Object.hasOwn(value,"id"))return json({error:"job_and_order_authorization_required"},400);
-    authorization.buyer=await inspectPayload(value.orderAuthorization,offer);
+    if(typeof value.id!=="string")return json({error:"invalid_job"},400);
+    try{authorization.buyer=await inspectPayload(value.orderAuthorization,offer);}
+    catch(e){
+     if(!(e instanceof WalletVerificationUnavailable))throw e;
+     await env.ORDERS.getByName("v1").holdRejected(owner,value.id,offer,"wallet_state_read_unavailable",authorization.authorization);
+     return json({error:"wallet_verification_unavailable",action:"use_free_status_and_result"},503);
+    }
+    if(!authorization.buyer){
+     await env.ORDERS.getByName("v1").holdRejected(owner,value.id,offer,"order_authorization_rejected",authorization.authorization);
+     return json({error:"scoped_buyer_authorization_required",action:"use_free_status_and_result"},403);
+    }
     value={id:value.id}; // Only derived, validated fields cross the storage boundary.
-   }else authorization.buyer=await inspectAuthorization(req,offer);
+   }else {
+    try{authorization.buyer=await inspectAuthorization(req,offer);}catch{return json({error:"wallet_verification_unavailable",action:"use_free_status_and_result"},503);}
+   }
    if(!authorization.buyer)return json({error:"scoped_buyer_authorization_required"},403);
    if(!hasSettlementWatcher && (!authorization.verifiedBuyerCommitment || authorization.verifiedBuyerCommitment!==authorization.buyer.commitment))
      return json({error:"gateway_authorization_binding_unavailable"},503);
@@ -171,7 +193,7 @@ export default {async fetch(req:Request,env:Bindings){
    try{authorization=await verifyPayment(req);}catch{return json({error:"signing_keys_unavailable"},503);}
    if(!authorization)return json({error:"gateway_authorization_required"},402);
    if(hasSettlementWatcher){
-    authorization.buyer=await inspectAuthorization(req,"plan");
+    try{authorization.buyer=await inspectAuthorization(req,"plan");}catch{return json({error:"wallet_verification_unavailable",action:"use_free_status_and_result"},503);}
     if(!authorization.buyer)return json({error:"scoped_buyer_authorization_required"},403);
    }
    const commitment=req.headers.get("BNI-Authorization-Commitment");
@@ -180,7 +202,10 @@ export default {async fetch(req:Request,env:Bindings){
     authorization.buyerCommitment=commitment;
    }
  }
- const response=await env.ORDERS.getByName("v1").execute(action,owner,value,authorization);
+ const orders=env.ORDERS.getByName("v1");
+ const response=await orders.execute(action,owner,value,authorization);
+ if(authorization && finalizedOffer(env,offer) && typeof value.id==="string" && response.status>=400)
+  await orders.holdRejected(owner,value.id,offer,"gateway_submission_not_fulfilled",authorization.authorization);
  if(!hasSettlementWatcher && (action==="preflight" || action==="status") && response.ok){
    const projection=await response.clone().json() as {offer?:string;terms?:{id?:string};purchasable?:boolean};
    if(projection.purchasable)

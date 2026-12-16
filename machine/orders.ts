@@ -43,6 +43,7 @@ export class Orders {
   db.sql.exec("CREATE TABLE IF NOT EXISTS delivery_exceptions(job TEXT PRIMARY KEY,reason TEXT NOT NULL,recorded INTEGER NOT NULL)");
   db.sql.exec("CREATE TABLE IF NOT EXISTS delivery_reads(job TEXT PRIMARY KEY,first TEXT NOT NULL,second TEXT NOT NULL)");
   db.sql.exec("CREATE TABLE IF NOT EXISTS quote_anchor(slot INTEGER PRIMARY KEY CHECK(slot=1),height INTEGER NOT NULL,observed INTEGER NOT NULL)");
+  db.sql.exec("CREATE TABLE IF NOT EXISTS submission_holds(job TEXT PRIMARY KEY,kind TEXT NOT NULL,observed INTEGER NOT NULL,reference TEXT NOT NULL,unused TEXT)");
   db.sql.exec("CREATE TABLE IF NOT EXISTS payment_intents(owner TEXT PRIMARY KEY,job TEXT NOT NULL)");
   db.sql.exec("CREATE TABLE IF NOT EXISTS quote_renewals(job TEXT PRIMARY KEY,owner TEXT NOT NULL,expires INTEGER NOT NULL,nonce TEXT NOT NULL,final_block TEXT NOT NULL,recorded INTEGER NOT NULL)");
   db.sql.exec("CREATE TABLE IF NOT EXISTS used(digest TEXT PRIMARY KEY, expires INTEGER NOT NULL)");
@@ -178,6 +179,19 @@ export class Orders {
   for(const w of due){
    try{
     if(w.proof){await this.finishRecovery(w);continue;}
+    if(!w.origin && Date.now()>=w.quote_until && this.db.sql.exec("SELECT 1 FROM submission_holds WHERE job=? AND unused IS NULL",w.job).toArray().length){
+     // A finalized unused nonce after the frozen quote deadline conclusively closes
+     // this single submission. A used or indeterminate nonce stays on log reconciliation.
+     let unused;
+     try{unused=await unusedAfterExpiry(w.payer,w.nonce,w.quote_until);}catch{/* Continue the matching-event scan. */}
+     if(unused){
+      this.db.transactionSync(()=>{
+       if(this.watch(w.job)?.proof || this.watch(w.job)?.origin)return;
+       this.db.sql.exec("UPDATE submission_holds SET unused=? WHERE job=?",JSON.stringify({state:"unused_after_quote_expiry",...unused}),w.job);
+       this.db.sql.exec("UPDATE payment_watch SET due=NULL,last_error='finalized_unused_after_quote_expiry' WHERE job=?",w.job);
+      });continue;
+     }
+    }
     const outcome=await scan(w,heads);
     if(outcome.expired && !w.origin && JSON.parse(this.frozen(w)?.quote??"{}").offer!=="plan"){
      const proof=await unusedAfterExpiry(w.payer,w.nonce,w.quote_until);
@@ -334,11 +348,26 @@ export class Orders {
    OR o.settled IS NOT NULL OR o.state IN ('accepted_for_settlement','delivered_at_origin')
    OR EXISTS(SELECT 1 FROM delivery_exceptions WHERE job=o.id)`);
  }
+ holdSubmission(owner:string,id:string,offer:string,kind:string,reference:string,expectedExpiry?:number){
+  return this.db.transactionSync(()=>{
+   const row=this.one("id",id);
+   if(!row || row.owner!==owner || row.state!=="offer_quote" || !row.receipt || JSON.parse(row.receipt).offer!==offer ||
+     (expectedExpiry!==undefined && row.expires!==expectedExpiry) || !this.watch(id))return false;
+   this.db.sql.exec("INSERT OR IGNORE INTO submission_holds(job,kind,observed,reference) VALUES(?,?,?,?)",id,kind,Date.now(),reference);
+   this.db.sql.exec("INSERT OR IGNORE INTO payment_intents VALUES(?,?)",owner,id);
+   this.db.sql.exec("UPDATE payment_watch SET due=coalesce(min(due,?),?) WHERE job=? AND proof IS NULL",Date.now()+100,Date.now()+100,id);
+   return true;
+  });
+ }
+ holdReported(owner:string,offer:string,expires:number,reference:string){
+  const r=this.one("owner",owner);
+  return !!r && this.holdSubmission(owner,r.id,offer,"buyer_reported_single_post",reference,expires);
+ }
  reservation(owner:string){
   const row=this.db.sql.exec("SELECT id,state,expires FROM orders WHERE owner=?",owner).toArray()[0];
   if(!row)return {state:this.db.sql.exec("SELECT 1 FROM payment_intents WHERE owner=?",owner).toArray().length?"recovery_only":"no_retained_reservation",expires:null};
   const watch=this.watch(String(row.id));
-  const monitor=this.db.sql.exec(`SELECT w.last_error AS watcherError,w.attempts AS readRetries,w.cursor AS scanFrom,w.due AS nextRead,
+  const monitor=this.db.sql.exec(`SELECT w.last_error AS watcherError,w.attempts AS readRetries,(SELECT kind FROM submission_holds WHERE job=o.id) AS submissionHold,(SELECT unused FROM submission_holds WHERE job=o.id) AS finalizedUnused,w.cursor AS scanFrom,w.due AS nextRead,
    (f.job IS NOT NULL) AS hasSnapshot,(f.quote=o.receipt AND f.scope=o.data AND f.owner=o.owner) AS snapshotMatches,
    EXISTS(SELECT 1 FROM payment_intents WHERE owner=o.owner) AS paymentLocked,
    EXISTS(SELECT 1 FROM delivery_exceptions WHERE job=o.id) AS hasException
@@ -666,7 +695,10 @@ export class Orders {
   const w=this.watch(r.id);
   if(w){
    if(action==="status" && this.db.sql.exec("SELECT 1 FROM delivery_exceptions WHERE job=?",r.id).toArray().length)return json({id:r.id,status:r.state,purchasable:false,...this.transitions(w)});
-   if(action==="status")return json({id:r.id,status:r.state,quoteExpiresAt:w.quote_until,authorizationValidBefore:w.origin?(JSON.parse(w.origin).authorizationValidBefore??null):null,authorizationMaxSeconds:3600,resultSha256:JSON.parse(r.receipt!).resultSha256,purchasable:r.state==="offer_quote" && w.quote_until>Date.now() && !this.db.sql.exec("SELECT 1 FROM payment_intents WHERE owner=?",r.owner).toArray().length && this.extraOpen(JSON.parse(r.receipt!).offer,r.id,r.owner,w.payer),...this.transitions(w),exception:this.db.sql.exec("SELECT last_error FROM payment_watch WHERE job=?",r.id).one().last_error});
+   const held=this.db.sql.exec("SELECT kind,unused FROM submission_holds WHERE job=?",r.id).toArray()[0],submissionHold=held?.kind;
+   if(held?.unused && !w.proof && (action==="status" || action==="result"))
+    return json({id:r.id,status:"original_attempt_closed_unpaid",purchasable:false,submissionHold,settlementResolution:JSON.parse(String(held.unused)),resultSha256:JSON.parse(r.receipt!).resultSha256},action==="result"?409:200);
+   if(action==="status")return json({id:r.id,status:r.state,submissionHold:submissionHold??null,quoteExpiresAt:w.quote_until,authorizationValidBefore:w.origin?(JSON.parse(w.origin).authorizationValidBefore??null):null,authorizationMaxSeconds:3600,resultSha256:JSON.parse(r.receipt!).resultSha256,purchasable:r.state==="offer_quote" && w.quote_until>Date.now() && !this.db.sql.exec("SELECT 1 FROM payment_intents WHERE owner=?",r.owner).toArray().length && this.extraOpen(JSON.parse(r.receipt!).offer,r.id,r.owner,w.payer),...this.transitions(w),exception:this.db.sql.exec("SELECT last_error FROM payment_watch WHERE job=?",r.id).one().last_error});
    if(action==="delivery-observation"){
     const v=input as {resultSha256?:string;observation?:string;publishQualification?:boolean};
     if(!["BUYER_DELIVERY_CONFIRMED","DELIVERY_RECOVERED","DELIVERY_EXCEPTION"].includes(v.observation??"") || v.resultSha256!==JSON.parse(r.receipt!).resultSha256 || (!w.origin && !w.proof) || (v.observation!=="DELIVERY_EXCEPTION" && r.state!=="delivered_at_origin"))return json({error:"invalid_observation"},409);
@@ -686,6 +718,7 @@ export class Orders {
     });
     return json({id:r.id,...this.transitions(this.watch(r.id)!)});
    }
+   if(isOffer(action) && submissionHold)return json({error:"previous_submission_use_free_recovery"},409);
    if(isOffer(action))return auth?this.recordOrigin(action,r,auth,body as Record<string,unknown>,w):json({error:"gateway_authorization_required"},402);
    if(action==="result" && w.proof){
     if(this.db.sql.exec("SELECT 1 FROM delivery_exceptions WHERE job=?",r.id).toArray().length)return json({id:r.id,status:"DELIVERY_EXCEPTION",...this.transitions(w),action:"Retain this job and payment evidence. Never resubmit payment."},409);

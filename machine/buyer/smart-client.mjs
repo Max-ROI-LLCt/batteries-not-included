@@ -297,6 +297,8 @@ async function main(){
    const input=JSON.stringify(typed,(_,v)=>typeof v==='bigint'?v.toString():v);
    save('wallet-request.json',JSON.parse(input));
    const signature=execFileSync(y,[],{input,encoding:'utf8',stdio:['pipe','pipe','inherit'],maxBuffer:65536}).trim();
+   const hexSignature=/^0x(?:[0-9a-f]{2})+$/i.test(signature);
+   save("wallet-return-metadata.json",{at:utc(),hex:hexSignature,bytes:hexSignature?(signature.length-2)/2:null});
    assert(await verifyWalletAuthorization(typed,signature,j.payer),'Wallet authorization failed EOA or deployed ERC-1271 verification');
    return signature;
   }};
@@ -311,6 +313,7 @@ async function main(){
   try{
    save('paid-post-started.json',{id:q.id,nonce:q.authorizationNonce,at:utc()});
    const res=await request(j.offer,{id:q.id,orderAuthorization:payment},j.bearer,q.policy,payment);
+   save("paid-transport.json",{at:utc(),http:res.status,cfRay:res.headers.get("cf-ray"),gatewayReceiptPresent:res.headers.has("payment-response")});
    const accepted=await capture(res,dir,save,202);
    assert.equal(accepted.id,q.id);assert.equal(accepted.resultSha256,q.resultSha256);
    assert.equal(accepted.status,'accepted_for_settlement');assert(!accepted.result);
