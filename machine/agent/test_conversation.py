@@ -103,6 +103,15 @@ class Conversation(unittest.TestCase):
         self.assertEqual(self.state["inventory"],{"AA":4})
         self.assertNotIn("/api/v1/preflight",[x[0] for x in self.service.calls])
 
+    def test_commercial_language_household_roles_and_model_numbers(self):
+        self.assertIn("0.10 USDC",self.turn("What do you charge for checking one manual?"))
+        self.assertIn("15-minute",self.turn("Should my helper give you a phone number to confirm one answer?"))
+        reply=self.turn("I own both 80-548900 and LER2938 alongside six AAA and four AA in my drawer. Cite the documentation.")
+        self.assertIn("1 AAA left",reply)
+        for ambiguous in ("I have -2 AA", "I have 3.5 AA", "I have 2 to 4 AA"):
+            self.assertIn("exact whole quantity",self.turn(ambiguous))
+            self.assertEqual(self.state["inventory"]["AA"],4)
+
     def test_dynamic_price_and_scope_lock(self):
         self.assertIn("0.073 USDC",self.turn("Get a quote for LER2938"))
         old=copy.deepcopy(self.state)

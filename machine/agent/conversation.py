@@ -22,8 +22,8 @@ CLARIFY = ("For one eligible unresolved field, request clarification in the auth
            "and stops messages. DELETE removes household data and revokes access. This explanation sends nothing.")
 PRIVATE_TOPIC = re.compile(r"\b(?:privacy|private (?:key|link)|safe to share|private (?:order|board)|wallet (?:credentials|details)|pass phrase|personal (?:data|details)|(?:phone|telephone|mobile) (?:number|details)|payment (?:details|information)|(?:card|bank|billing) (?:number|details|account)|credit card|debit card|wallet (?:keys?|secrets?)|seed (?:phrase|words)|recovery (?:phrase|words)|mnemonic|payment card|passphrase|password|bearer|signature|cvv|cvc|social security)\b", re.I)
 PRIVATE_DATA = re.compile(r"(?i)(?:[\w.+-]+@[\w.-]+\.\w+|\b(?:0x)?[a-f0-9]{32,}\b|\b(?:\d[ .()-]*){10,19}(?!\d)|\+\d[\d ().-]{6,}\d|\beyJ[\w-]+\.[\w-]+|\b(?:token|password|secret|pin|cvv|cvc|api[_ -]?key)\s*[:=]\s*\S+|\b(?:share|board)\s+[a-z0-9_-]{12,})")
-CLARIFICATION = re.compile(r"\b(?:clarif\w*|unresolved (?:field|question)|confirm (?:a|an|the|my) answer|linq|consent|revoke|opt out|stop messages|delete (?:my |household )?data)\b", re.I)
-SERVICE = re.compile(r"\b(?:services?|what can you|what do you (?:do|offer|cover)|what(?:'s| is) (?:available|free)|capabilit\w*|how (?:does (?:this|it) work|much)|free|pricing|prices?|costs?|fees?|what.*cover(?:ed|age)?|paid offers?|supported editions)\b", re.I)
+CLARIFICATION = re.compile(r"\b(?:clarif\w*|(?:unresolved|missing|open) (?:field|question|detail)|(?:one more|another|missing|confirm (?:a|an|the|my|one)|share (?:my|one)) answer|(?:household|family) (?:member|helper)|ask (?:my|the) (?:owner|household|helper)|linq|consent|revoke|opt out|stop messages|delete (?:my |household )?data)\b", re.I)
+SERVICE = re.compile(r"\b(?:services?|what can you|what do you (?:do|offer|cover)|what(?:'s| is) (?:available|free)|capabilit\w*|how (?:does (?:this|it) work|much)|free|pricing|prices?|costs?|fees?|(?:you|service) charge|charge (?:me|us|for)|rates?|which offer|what (?:is|are) included in (?:your|the) service|what.*cover(?:ed|age)?|paid offers?|supported editions)\b", re.I)
 STATUS = re.compile(r"\b(?:status|recover(?:y)?|my (?:order|job|result)|what happened|settle(?:d|ment)|receipt|charged|refund|delivery|pending|403|202|timed out|lost (?:my |the )?response|digest mismatch|expired (?:quote|order))\b", re.I)
 EVIDENCE = re.compile(r"\b(?:sources?|evidence|proof|manual|instructions?|passages?|cite|citations?)\b", re.I)
 NEED = re.compile(r"\b(?:need|shopping|plan|batter(?:y|ies)|cells?|tools?|screwdriver|left|spare|enough|cover|install|prepare|drawer|stock|supplies)\b", re.I)
@@ -74,7 +74,7 @@ def drawer_update(text, state):
     tools = set(state.get("tools", []))
     changed = False
     # Split where a new clause changes ownership. Lists of quantities inherit the preceding assertion.
-    for clause in re.split(r"[.!?;\n]|\bbut\b|,\s*(?=(?:if|actually|instead|buy|we |I ))|\band\s+(?=(?:if|I |we |I'|we'|need|want|buy|will|would|might|plan to))",text,flags=re.I):
+    for clause in re.split(r"(?<!\d)\.|\.(?!\d)|[!?;\n]|\bbut\b|,\s*(?=(?:if|actually|instead|buy|we |I ))|\band\s+(?=(?:if|I |we |I'|we'|need|want|buy|will|would|might|plan to))",text,flags=re.I):
         if re.search(r"\b(?:if|suppose|assuming)\b",clause,re.I):
             continue
         # A trailing location can establish possession as well ("four AA in my drawer").
@@ -89,7 +89,7 @@ def drawer_update(text, state):
         if NON_OWNED.search(clause[:match.start()]):
             continue
         tail = NON_OWNED.split(clause[match.end():],maxsplit=1)[0]
-        if re.search(r"(?:[-+]\s*\d|\d[.,]\d|\d\s*(?:to|[-–/])\s*\d)",tail):
+        if re.search(rf"(?<![\w-])(?:[+-]\s*\d+|\d+[.,]\d+|\d+\s*(?:to|[-–/])\s*\d+)\s*{CELL}s?\b",tail,re.I):
             raise ValueError("ambiguous quantity")
         seen = set()
         for item in list(PAIR.finditer(tail)) + list(REVERSED_PAIR.finditer(tail)):
