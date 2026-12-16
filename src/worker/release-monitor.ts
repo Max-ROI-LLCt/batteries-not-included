@@ -28,16 +28,37 @@ async function machine<T>(env: ReleaseEnv, path: string, body?: unknown): Promis
   if (!response.ok) throw Error("machine_readback_failed");
   return response.json<T>();
 }
+const githubRepo = "Max-ROI-LLCt/batteries-not-included";
+async function publishedMain() {
+  const options = {headers: {"user-agent": "BNI-public-release-check/1", accept: "application/json"}, redirect: "manual" as const, signal: AbortSignal.timeout(8000)};
+  const ref = await fetch("https://api.github.com/repos/" + githubRepo + "/git/ref/heads/main", options);
+  if (!ref.ok) throw Error("github_ref_unavailable");
+  const commit = (await ref.json<{object:{type:string;sha:string}}>()).object;
+  if (commit.type !== "commit" || !hex.test(commit.sha)) throw Error("github_ref_invalid");
+  const pkg = await fetch("https://raw.githubusercontent.com/" + githubRepo + "/" + commit.sha + "/package.json", options);
+  if (!pkg.ok) throw Error("github_package_unavailable");
+  const {name,version} = await pkg.json<{name:string;version:string}>();
+  if (name !== "batteries-not-included" || !/^\d+\.\d+\.\d+$/.test(version)) throw Error("github_package_invalid");
+  return {branch:"main", commit:commit.sha, packageVersion:version, source:"https://github.com/" + githubRepo + "/tree/" + commit.sha};
+}
 async function readRelease(env: ReleaseEnv, consumerVersion: string) {
-  const [version, pricing, evidence, protocol] = await Promise.all([
+  const [version, pricing, evidence, protocol, github] = await Promise.all([
     machine<{version:string;workerVersionId:string;sourceSha256:string;sourceCommit?:string}>(env,"/version"),
     machine<{offers:Offer[];walletAuthorization:{version:string;clientSha256:string}}>(env,"/pricing"),
     machine<{minimumPublishedCohort:number;technicalQualifications:Qualification[]}>(env,"/settlement-summary"),
     machine<{result:{content:{text:string}[]}}>(env,"/mcp",{jsonrpc:"2.0",id:1,method:"tools/call",params:{name:"readiness_coverage",arguments:{}}}),
+    publishedMain(),
   ]);
-  const accepting = JSON.parse(protocol.result.content[0]!.text).accepting as {id:string}[];
+  const coverage = JSON.parse(protocol.result.content[0]!.text) as {accepting:{id:string;operation:string;price:{amount:string;decimal:string}}[]; settlementEvidence?:typeof evidence};
+  const accepting = coverage.accepting;
   const active = pricing.offers.filter(o=>o.checkoutEnabled).map(o=>o.id).sort();
   if (JSON.stringify(active)!==JSON.stringify(accepting.map(o=>o.id).sort())) throw Error("pricing_mcp_disagreement");
+  for (const offer of accepting) {
+    const rest = pricing.offers.find(row => row.id === offer.id);
+    if (!rest || rest.operation !== offer.operation || rest.amountAtomic !== offer.price.amount || rest.price !== offer.price.decimal) throw Error("offer_terms_disagreement");
+  }
+  if (!coverage.settlementEvidence || JSON.stringify(coverage.settlementEvidence.technicalQualifications) !== JSON.stringify(evidence.technicalQualifications) ||
+    coverage.settlementEvidence.minimumPublishedCohort !== evidence.minimumPublishedCohort) throw Error("settlement_mcp_disagreement");
   const source = version.sourceCommit ?? (version.workerVersionId==="718c0155-f994-4a0f-918e-3757003ed347" ? "3b44af1841c3fd8bcb78c456371a7c555addc2a0" : "");
   if (!hex.test(source) || !hex.test(env.DEPLOYED_SOURCE_SHA??"") || !uuid.test(version.workerVersionId) || !uuid.test(env.RELEASE?.id??"")) throw Error("unmapped_deployment");
   const qualifications = evidence.technicalQualifications.map(q=>{
@@ -45,7 +66,7 @@ async function readRelease(env: ReleaseEnv, consumerVersion: string) {
     return {offer:q.offer,amountAtomic:q.amount,transaction:q.transaction,blockNumber:q.blockNumber,blockHash:q.blockHash,originWorker:q.releaseRevision,originCommit:qualifiedSources[q.releaseRevision]??(q.releaseRevision===version.workerVersionId?source:null),deliveryEvidence:q.deliveryEvidence};
   });
   if (new Set(qualifications.map(q=>q.transaction)).size!==qualifications.length) throw Error("duplicate_public_qualification");
-  return {schema:"bni-public-release-index-1",observedAt:new Date().toISOString(),consumer:{version:consumerVersion,worker:env.RELEASE!.id,commit:env.DEPLOYED_SOURCE_SHA},machine:{version:version.version,worker:version.workerVersionId,commit:source,sourceSha256:version.sourceSha256},
+  return {schema:"bni-public-release-index-1",observedAt:new Date().toISOString(),github,consumer:{version:consumerVersion,worker:env.RELEASE!.id,commit:env.DEPLOYED_SOURCE_SHA},machine:{version:version.version,worker:version.workerVersionId,commit:source,sourceSha256:version.sourceSha256},
     buyer:{contractVersion:pricing.walletAuthorization.version,clientSha256:pricing.walletAuthorization.clientSha256,contract:machineBase+"/buyer/signatures.json",resultSchema:"bni-purchased-result-1"},
     openOffers:active,minimumPublishedCohort:evidence.minimumPublishedCohort,technicalQualifications:qualifications,
     historicalPlan:{originWorker:"8b7baa6a-22eb-4681-bc6e-b8e533d4be3e",originCommit:"9fc4eee16e02d505a26a26ac48df61e52ddb4cb3",transaction:"0x18af7e848c3ea9c84bbe0d51948f26265defcc0cdf13ca756cbb39df3d9b8af4",amountAtomic:"10000",evidence:PUBLIC_ORIGIN+"/evidence/commercial-purchase.json"},
