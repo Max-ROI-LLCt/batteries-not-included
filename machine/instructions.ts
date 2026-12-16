@@ -65,4 +65,5 @@ HTTP request/response schemas: ${BASE}/openapi.json
 Service directory: https://batteries.kinganlogic.com/capabilities/machines.json
 Current release index: https://batteries.kinganlogic.com/release-index.json
 Finalized technical qualifications: ${BASE}/settlement-summary
+For original evidence file bytes, GET the manifest filename with Accept: application/octet-stream. Browser HTML views can include edge scripts.
 Evidence file hashes: https://batteries.kinganlogic.com/evidence/manifest.json`;

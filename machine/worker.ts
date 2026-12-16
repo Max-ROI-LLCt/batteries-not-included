@@ -105,7 +105,18 @@ export default {async fetch(req:Request,env:Bindings){
        "x-content-type-options":"nosniff","referrer-policy":"no-referrer"}});
    }
    if((u.pathname==="/evidence" || u.pathname.startsWith("/evidence/")) && env.ASSETS){
-     const asset=await env.ASSETS.fetch(req);const headers=new Headers(asset.headers);
+     // Keep the original HTML verifiable even when the public edge decorates browser pages.
+     const page = u.pathname === "/evidence/index.html" ? "/evidence/" :
+       u.pathname === "/evidence/investigations.html" ? "/evidence/investigations" : undefined;
+     const exact = page && (req.headers.get("accept") ?? "").split(",").some(type => type.trim() === "application/octet-stream");
+     const asset = await env.ASSETS.fetch(exact ? new Request(new URL(page, u), req) : req);
+     const headers = new Headers(asset.headers);
+     if (page) headers.append("vary", "Accept");
+     if (exact && asset.ok) {
+       headers.set("content-type", "application/octet-stream");
+       headers.set("content-disposition", 'attachment; filename="' + u.pathname.split("/").pop() + '"');
+       headers.set("cache-control", "no-store, no-transform");
+     }
      headers.set("content-security-policy","default-src 'none'; style-src 'self'; frame-ancestors 'none'; base-uri 'none'");
      if(["/evidence/","/evidence/index.html","/evidence/proof-index.json"].includes(u.pathname))headers.set("Link",'<https://batteries.kinganlogic.com/release-index.json>; rel="service-meta", <https://batteries.kinganlogic.com/readiness/settlement-summary>; rel="related"');
      headers.set("referrer-policy","no-referrer");headers.set("x-content-type-options","nosniff");return new Response(asset.body,{headers,status:asset.status});
