@@ -176,6 +176,16 @@ export class Orders {
     provenance:offer==="catalog"?"/result/records":offer==="manual"?"/result/record":offer==="resolve"?"/result/findings":"/result/evidence",
     recovery:{method:"POST",url:"https://batteries.kinganlogic.com/readiness/api/v1/result",body:{id},authorization:"same purchase-scoped bearer",retentionSeconds:86400}};
  }
+ private closeUnusedHold(job:string,proof:{height:number;hash:string;time:number}){
+  return this.db.transactionSync(()=>{
+   const live=this.watch(job);
+   if(!live || live.proof || live.origin)return false;
+   const update=this.db.sql.exec("UPDATE submission_holds SET unused=? WHERE job=? AND unused IS NULL",JSON.stringify({state:"unused_after_quote_expiry",...proof}),job);
+   if(!update.rowsWritten)return false;
+   this.db.sql.exec("UPDATE payment_watch SET due=NULL,last_error='finalized_unused_after_quote_expiry' WHERE job=?",job);
+   return true;
+  });
+ }
  async advanceSettlement(){
   const due=this.db.sql.exec("SELECT * FROM payment_watch WHERE due<=? ORDER BY due LIMIT 3",Date.now()).toArray() as unknown as Watch[];
   const heads=new Map<string,ReturnType<typeof finalizedHead>>();
@@ -187,18 +197,14 @@ export class Orders {
      // this single submission. A used or indeterminate nonce stays on log reconciliation.
      let unused;
      try{unused=await unusedAfterExpiry(w.payer,w.nonce,w.quote_until);}catch{/* Continue the matching-event scan. */}
-     if(unused){
-      this.db.transactionSync(()=>{
-       if(this.watch(w.job)?.proof || this.watch(w.job)?.origin)return;
-       this.db.sql.exec("UPDATE submission_holds SET unused=? WHERE job=?",JSON.stringify({state:"unused_after_quote_expiry",...unused}),w.job);
-       this.db.sql.exec("UPDATE payment_watch SET due=NULL,last_error='finalized_unused_after_quote_expiry' WHERE job=?",w.job);
-      });continue;
-     }
+     if(unused && this.closeUnusedHold(w.job,unused))continue;
     }
     const outcome=await scan(w,heads);
     if(outcome.expired && !w.origin && JSON.parse(this.frozen(w)?.quote??"{}").offer!=="plan"){
      const proof=await unusedAfterExpiry(w.payer,w.nonce,w.quote_until);
      if(!proof)throw Error("nonce_finality_pending");
+     // A hold may have arrived during the scan, or its initial quorum read may have failed.
+     if(this.closeUnusedHold(w.job,proof))continue;
     }
     this.db.transactionSync(()=>{
      const live=this.watch(w.job);if(!live || live.proof || live.cursor!==w.cursor)return;
