@@ -1,0 +1,74 @@
+{
+  "schema": "bni-technical-delivery-evidence-1",
+  "scope": "Independent buyer qualifications on Base. BNI reproduced the quoted result hash from each delivered and recovered product and cross-checked the finalized transactions with two Base readers. The source passage counts and HTTP byte counts come from the buyer’s export.",
+  "buyerExportSha256": "e3fd2e0128df3eb1355ed9857b23d58c747b46d2d42dae668a6f42e360ef5374",
+  "archiveBytes": 93316,
+  "archiveFiles": 58,
+  "verifiedFileChecksums": 57,
+  "qualifications": [
+    {
+      "offer": "fit",
+      "transaction": "0xf1ab40b51feb862d2a00e218012fc1969243ee90dcd9ee0b4f2647662029108a",
+      "resultSha256": "12374de9fee1c0a19c2c778238c380b84f077bfea97a78360ce56cb8ae478157",
+      "quotedDeliveredRecoveredMatch": true,
+      "acknowledgmentHttp": 202,
+      "deliveryHttp": 200,
+      "recoveryHttp": 200,
+      "deliveredBytes": 3567,
+      "recoveredBytes": 3589,
+      "buyerVerifiedSourcePassages": 2
+    },
+    {
+      "offer": "manual",
+      "transaction": "0x116fb5a4dce79344a490eb89f5cf5f339716843831f5a6f5aebc0c753527ac7d",
+      "resultSha256": "fc1d9c7cdb07b94fbc8d16b17ea29c027cc1af1eef7cf6b5c6baa162bb7e69b2",
+      "quotedDeliveredRecoveredMatch": true,
+      "acknowledgmentHttp": 202,
+      "deliveryHttp": 200,
+      "recoveryHttp": 200,
+      "deliveredBytes": 4119,
+      "recoveredBytes": 4141,
+      "buyerVerifiedSourcePassages": 7
+    },
+    {
+      "offer": "cart",
+      "transaction": "0x368935845fc86e8ad8b7a88bec239fdc5fff3358a6239c9841c9edda5d4c22c8",
+      "resultSha256": "d309c78bfad876bd20b1c6557713a72a81fa635c07f82b7855ab321c90cdb52e",
+      "quotedDeliveredRecoveredMatch": true,
+      "acknowledgmentHttp": 202,
+      "deliveryHttp": 200,
+      "recoveryHttp": 200,
+      "deliveredBytes": 10262,
+      "recoveredBytes": 10284,
+      "buyerVerifiedSourcePassages": 16
+    },
+    {
+      "offer": "resolve",
+      "transaction": "0xc7089094c0fb659be0ee73a9d87148c5bd92f1d3679f9d8fa316d03b0db07116",
+      "resultSha256": "301bca1315733fbceb5ecc6702dd5ed3bc09873cf4491411a10443564cfd565a",
+      "quotedDeliveredRecoveredMatch": true,
+      "acknowledgmentHttp": 202,
+      "deliveryHttp": 200,
+      "recoveryHttp": 200,
+      "deliveredBytes": 3899,
+      "recoveredBytes": 3921,
+      "buyerVerifiedSourcePassages": 2
+    },
+    {
+      "offer": "catalog",
+      "transaction": "0x9644db2930a30b31e3f5afd389d7a40d8ef3e72640670fb0c738adf72a66ac08",
+      "resultSha256": "30fac01d4c97693428d8a66f54ab1cc63b48e85c8eafe9acefa7e225a61c7f1c",
+      "quotedDeliveredRecoveredMatch": true,
+      "acknowledgmentHttp": 202,
+      "deliveryHttp": 200,
+      "recoveryHttp": 200,
+      "deliveredBytes": 68155,
+      "recoveredBytes": 68177,
+      "buyerVerifiedSourcePassages": 162,
+      "distinctRecords": 25,
+      "csvDataRows": 25,
+      "reviewQueueEntries": 25,
+      "csvCharacters": 28683
+    }
+  ]
+}

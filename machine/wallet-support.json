@@ -78,6 +78,19 @@
       "ambiguousOrAttempted": "node buyer/client.mjs finish \"$JOB\"",
       "verifiedProductAndRecovery": "node buyer/client.mjs export \"$JOB\"",
       "separateNewElectionAfterFinalizedNonpayment": "node buyer/client.mjs new-order \"$OLD_JOB\" \"$NEW_JOB\""
+    },
+    "operations": {
+      "freshUnsignedQuote": "preflight",
+      "originalStatus": "status",
+      "originalResult": "result",
+      "recordDispatch": "submission-intent",
+      "distinctOrderAfterVerifiedNonpayment": "new-order",
+      "confirmDelivery": "delivery-observation"
+    },
+    "deadlines": {
+      "quoteUnixMs": "preflight.expiresAt or status.quoteExpiresAt",
+      "authorizationUnixSeconds": "the signed EIP-3009 validBefore",
+      "observedAuthorizationUnixMs": "status.authorizationValidBefore when present"
     }
   }
 }

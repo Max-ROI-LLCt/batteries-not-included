@@ -1,3 +1,4 @@
+import buyerEvidence from "./technical-delivery.json";
 import {unusedAfterExpiry,finalizedHead,scan,transientRpcError,type Watch} from "./settlement";
 import {admitted,finalizedDelivery,finalizedOffer} from "./finalized-checkout";
 import {acceptingOffers} from "./availability";
@@ -64,7 +65,12 @@ export class Orders {
  }
  publicTotals(){
    const rows=this.db.sql.exec("SELECT offer,fulfilled FROM settlement_counts WHERE fulfilled>=10 ORDER BY offer").toArray();
-   return {network:"eip155:8453",asset:"USDC",finality:"finalized",minimumPublishedCohort:10,offers:rows,technicalQualifications:this.db.sql.exec("SELECT record FROM public_settlements ORDER BY rowid DESC LIMIT 100").toArray().map(r=>JSON.parse(String(r.record))),historicalEvidence:"https://batteries.kinganlogic.com/evidence/commercial-purchase.json"};
+   const qualifications = this.db.sql.exec("SELECT record FROM public_settlements ORDER BY rowid DESC LIMIT 100").toArray().map(row => {
+     const record = JSON.parse(String(row.record));
+     const proof = buyerEvidence.qualifications.find(entry => entry.offer === record.offer && entry.transaction === record.transaction);
+     return proof ? {...record, verifiedDelivery: proof} : record;
+   });
+   return {network:"eip155:8453",asset:"USDC",finality:"finalized",minimumPublishedCohort:10,offers:rows,technicalQualifications:qualifications,historicalEvidence:"https://batteries.kinganlogic.com/evidence/commercial-purchase.json"};
  }
  private watch(id:string){return this.db.sql.exec("SELECT * FROM payment_watch WHERE job=?",id).toArray()[0] as unknown as Watch|undefined;}
  nextWatch(){return this.db.sql.exec("SELECT min(due) AS due FROM payment_watch WHERE due IS NOT NULL").one().due;}

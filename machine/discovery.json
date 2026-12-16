@@ -1,4 +1,5 @@
 {
+  "qualifiedDeliveryEvidence": "https://batteries.kinganlogic.com/readiness/delivery-evidence",
   "name": "com.kinganlogic/batteries-not-included",
   "version": "0.1.0",
   "mcp": "https://batteries.kinganlogic.com/readiness/mcp",
