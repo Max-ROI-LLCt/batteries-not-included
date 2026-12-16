@@ -338,7 +338,12 @@ export class Orders {
   const row=this.db.sql.exec("SELECT id,state,expires FROM orders WHERE owner=?",owner).toArray()[0];
   if(!row)return {state:this.db.sql.exec("SELECT 1 FROM payment_intents WHERE owner=?",owner).toArray().length?"recovery_only":"no_retained_reservation",expires:null};
   const watch=this.watch(String(row.id));
-  return {state:watch?.proof?"settlement_verified":watch?.origin?"origin_executed":String(row.state),expires:Number(row.expires)};
+  const monitor=this.db.sql.exec(`SELECT w.last_error AS watcherError,w.attempts AS readRetries,
+   (f.job IS NOT NULL) AS hasSnapshot,(f.quote=o.receipt AND f.scope=o.data AND f.owner=o.owner) AS snapshotMatches,
+   EXISTS(SELECT 1 FROM payment_intents WHERE owner=o.owner) AS paymentLocked,
+   EXISTS(SELECT 1 FROM delivery_exceptions WHERE job=o.id) AS hasException
+   FROM orders o LEFT JOIN payment_watch w ON w.job=o.id LEFT JOIN frozen_purchases f ON f.job=o.id WHERE o.id=?`,row.id).toArray()[0];
+  return {monitor,state:watch?.proof?"settlement_verified":watch?.origin?"origin_executed":String(row.state),expires:Number(row.expires)};
  }
  private unsigned(row:RecordRow){
   return this.db.sql.exec(`SELECT w.payer,w.nonce,w.quote_until FROM orders o
@@ -353,12 +358,12 @@ export class Orders {
  }
  private async retireUnsigned(row:RecordRow){
   const candidate=this.unsigned(row);
-  if(!candidate)return;
+  if(!candidate)return "original_order_requires_recovery";
   const f=await this.validFrozen(row.id,row.data,row.receipt!,row.expires);
-  if(f.payer!==candidate.payer || f.nonce!==candidate.nonce)return;
+  if(f.payer!==candidate.payer || f.nonce!==candidate.nonce)return "frozen_nonce_mismatch";
   let proof;
-  try{proof=await unusedAfterExpiry(f.payer,f.nonce,row.expires);}catch{return;}
-  if(!proof)return;
+  try{proof=await unusedAfterExpiry(f.payer,f.nonce,row.expires);}catch(e){return e instanceof Error?e.message:"nonce_check_unavailable";}
+  if(!proof)return "waiting_for_nonce_proof";
   const hash=proof.hash;
   this.db.transactionSync(()=>{
    const current=this.unsigned(row);
@@ -514,15 +519,16 @@ export class Orders {
    }
    if(selected!=="plan" && !admitted(this.env,selected,owner,payerAddress) && !this.qualifiedOffers().some(o=>o.id===selected) && !this.reviewing(selected,owner) && !acceptingOffers(this.env).some(row=>row.id===selected))
      return json({error:"invalid_scope"},400);
+   let renewalReason:string|undefined;
    let earlier=this.one("owner",owner);
    if(earlier?.data===encoded && earlier.state==="offer_quote" && earlier.expires<=Date.now() && selected!=="plan"){
-    await this.retireUnsigned(earlier);
+    renewalReason=await this.retireUnsigned(earlier);
     earlier=this.one("owner",owner);
    }
    if(earlier && earlier.data!==encoded)return json({error:"intent_already_bound"},409);
    const describe=(row:RecordRow)=>{
     const f=JSON.parse(row.receipt!);
-    return json({...(f.deliveryMode?{deliveryMode:f.deliveryMode}:{}),id:row.id,eligible:true,purchasable:row.state==="offer_quote" && row.expires>Date.now() && !this.db.sql.exec("SELECT 1 FROM payment_intents WHERE owner=?",row.owner).toArray().length && this.extraOpen(f.offer,row.id,row.owner,f.payer),status:row.state,
+    return json({...(renewalReason && row.expires<=Date.now()?{reason:renewalReason}:{}),...(f.deliveryMode?{deliveryMode:f.deliveryMode}:{}),id:row.id,eligible:true,purchasable:row.state==="offer_quote" && row.expires>Date.now() && !this.db.sql.exec("SELECT 1 FROM payment_intents WHERE owner=?",row.owner).toArray().length && this.extraOpen(f.offer,row.id,row.owner,f.payer),status:row.state,
      terms:f.purchaseTerms,policy:servicePolicy(f.offer),resultSha256:f.resultSha256,scopeSha256:f.scopeSha256,
      authorizationNonce:f.nonce,expiresAt:row.expires,limitations:f.result.limitations,recovery:"Use the same bearer with the free status and result operations. Never resubmit an uncertain payment."});
    };

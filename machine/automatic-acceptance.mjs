@@ -39,7 +39,7 @@ const options=open=>convertV4MiniflareOptions({name:"bni-machine-readiness",reso
  bindings:{...(finalized?{FINALIZED_OFFERS:group.map(j=>j.offer).join(","),CONTROLLED_BUYERS:JSON.stringify(admissions)}:{}),RELEASE:{id:fixed},COMMERCIAL_ENABLED:open?"1":"0",SETTLEMENT_MODE:"finalized-base-v1",ENABLED_PAID_OFFERS:open&&!finalized?Object.keys(index).join(","):"",GATEWAY_BOUND_OFFERS:Object.keys(offers).join(",")},
  outboundService:async req=>{
  if(req.url==="https://payments.cloudflare.com/certs")return Response.json({keys:[key]});
- assert(["https://mainnet.base.org","https://base-rpc.publicnode.com"].includes(new URL(req.url).origin));const {id,method,params}=await req.json();reads++;
+ assert(["https://mainnet.base.org","https://base-rpc.publicnode.com","https://base.gateway.tenderly.co","https://base.drpc.org"].includes(new URL(req.url).origin));const {id,method,params}=await req.json();reads++;
  if(finalized && !anchorFailover && method==="eth_chainId" && req.url.startsWith("https://base-rpc.publicnode.com")){anchorFailover++;return new Response("rate limit",{status:429});}
  let result;const block={number:"0x"+height.toString(16),hash:blockHash,transactions:Object.keys(receipts),timestamp:"0x"+Math.floor((Date.now()-(lag?60000:0))/1000).toString(16)};
  if(method==="eth_call"){

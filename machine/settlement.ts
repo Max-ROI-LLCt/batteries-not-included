@@ -38,16 +38,26 @@ export async function finalizedHead(){
 // Native USDC's EIP-3009 state is permanent for both used and canceled nonces.
 export async function unusedAfterExpiry(payer:string, nonce:string, deadline:number){
  if(!/^0x[0-9a-f]{40}$/.test(payer) || !/^0x[0-9a-f]{64}$/.test(nonce) || !Number.isSafeInteger(deadline) || Date.now()<deadline)return;
- const sources=[eventRpc,confirmationRpc];
- const heads=await Promise.all(sources.map(readHead));
- const height=Math.min(...heads.map(h=>h.height));
- const blocks=await Promise.all(sources.map(endpoint=>rpc("eth_getBlockByNumber",[hex(height),false],endpoint)));
- const block=blocks[0]!;
- if(!/^0x[0-9a-f]{64}$/.test(block.hash) || !blocks.every(b=>b.hash===block.hash && quantity(b.number)===height && b.timestamp===block.timestamp) ||
-    quantity(block.timestamp)*1000<deadline)return;
+ const sources=[eventRpc,confirmationRpc,"https://base.gateway.tenderly.co","https://base.drpc.org"];
+ // Select one finalized height witnessed by independent providers; an unavailable
+ // endpoint must neither unlock a nonce nor prevent confirmation by two others.
+ const heads=await Promise.allSettled(sources.map(readHead));
+ const ready=heads.flatMap((r,i)=>r.status==="fulfilled" && r.value.time>=deadline?[{endpoint:sources[i]!,height:r.value.height}]:[]);
+ if(ready.length<2)throw Error("waiting_for_finalized_heads");
+ const height=Math.min(...ready.map(r=>r.height));
  const call={to:asset,data:"0xe94a0102"+addressTopic(payer).slice(2)+nonce.slice(2)};
- const states=await Promise.all(sources.map(endpoint=>rpc("eth_call",[call,hex(height)],endpoint)));
- if(states.every(value=>value==="0x"+"0".repeat(64)))return {height,hash:block.hash,time:quantity(block.timestamp)*1000};
+ const observations=await Promise.allSettled(ready.map(async ({endpoint})=>{
+  const block=await rpc("eth_getBlockByNumber",[hex(height),false],endpoint);
+  if(quantity(block.number)!==height || !/^0x[0-9a-f]{64}$/.test(block.hash) || quantity(block.timestamp)*1000<deadline)throw Error("invalid_finalized_block");
+  const state=await rpc("eth_call",[call,hex(height)],endpoint);
+  return {hash:block.hash,time:quantity(block.timestamp)*1000,state};
+ }));
+ const valid=observations.flatMap(r=>r.status==="fulfilled"?[r.value]:[]);
+ if(valid.length<2)throw Error("waiting_for_nonce_quorum");
+ const first=valid[0]!;
+ if(!valid.every(v=>v.hash===first.hash && v.time===first.time))throw Error("finalized_block_disagreement");
+ if(!valid.every(v=>v.state==="0x"+"0".repeat(64)))throw Error("authorization_state_not_unused");
+ return {height,hash:first.hash,time:first.time};
 }
 export interface Watch {job:string;payer:string;nonce:string;amount:string;cursor:number;quote_until:number;due:number;attempts:number;origin:string|null;proof:string|null;observation:string|null}
 export async function scan(w:Watch,heads:HeadReads=new Map()){
